@@ -350,6 +350,7 @@ namespace ExamPanic.Gameplay
                     if (MoveToward(warningStandPos, runSpeed) || stateTimer <= 0f)
                     {
                         AudioManager.Instance?.PlayDeskSlam();
+                        AudioManager.Instance?.PlayVoiceTeacherWarning();
                         ExamPhaseController.Instance?.TriggerCameraShake(0.38f, 0.14f);
                         DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "HEY!! Eyes on YOUR OWN paper! That is your ONLY warning!", 3.6f);
                         EnterState(InvigilatorState.WarningSlam, 2.9f);
@@ -408,6 +409,7 @@ namespace ExamPanic.Gameplay
                         {
                             washroomDoorOpenedForSearch = true;
                             AudioManager.Instance?.PlayDoorClick();
+                            AudioManager.Instance?.PlayVoiceTeacherOverdue();
                             OpenWashroomDoorForSearch();
                             DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "*DOOR CLICKS OPEN* \"Are you in here?! Your 30 seconds are UP!\"", 3.0f);
                         }

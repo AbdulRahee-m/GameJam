@@ -343,6 +343,7 @@ namespace ExamPanic.Gameplay
             SetExamSubstate(ExamSubstate.Seated);
             SetPhase(GamePhase.ExamPhase);
             AudioManager.Instance?.PlayBGM(true);
+            AudioManager.Instance?.PlayVoiceTeacherStart();
             ExamPhaseController.Instance?.BeginExam(CheatInventory.Instance.AssignedSeatCode, CurrentDeal);
 
             DialogueUI.Instance?.ShowInnerThought(

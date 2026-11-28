@@ -2,16 +2,52 @@ using UnityEngine;
 
 namespace ExamPanic.Gameplay
 {
+    public enum MusicMood
+    {
+        None,
+        Corridor,
+        RoomPrep,
+        ExamWriting,
+        ExamCheating
+    }
+
     /// <summary>
-    /// Modular Audio Manager with drag-and-drop AudioClip Inspector slots
-    /// plus lightweight WebGL-safe procedural fallback SFX (including corridor heels,
-    /// pencil-case crash, door click, paper rustle, bell, and heartbeat).
+    /// Full Dynamic Zone & State Audio Engine (WebGL-safe):
+    /// - Smooth dual-deck music crossfader switching automatically between:
+    ///   1) Corridor / Lobby upbeat school walk (bgmCorridor)
+    ///   2) Inside-Room sneaky prep music (bgmRoomPrep) when entering any room
+    ///   3) Exam focused writing groove (bgmExamWriting)
+    ///   4) Exam active cheating / high suspicion / washroom pass stealth tension (bgmExamCheating)
+    /// - Corridor student chatter ambience that fades out cleanly whenever you step inside a room!
+    /// - Dedicated NPC voice channel with automatic music/ambience ducking so spoken ElevenLabs clips stay crystal clear!
+    /// - Lightweight procedural fallback SFX for sound effects.
     /// </summary>
     public class AudioManager : MonoBehaviour
     {
         public static AudioManager Instance { get; private set; }
 
-        [Header("Assign Your Real Audio Clips Later (Optional — Procedural Fallbacks Active When Empty)")]
+        [Header("Dynamic Looping Music (Auto-Wired from Assets/Audio/Music/)")]
+        public AudioClip bgmCorridor;
+        public AudioClip bgmRoomPrep;
+        public AudioClip bgmExamWriting;
+        public AudioClip bgmExamCheating;
+
+        [Header("Corridor Student Chatter Ambience (Auto-Wired from Assets/Audio/Ambience/)")]
+        public AudioClip corridorStudentsAmbience;
+
+        [Header("Spoken NPC Voice Clips (Auto-Wired from Assets/Audio/Voices/)")]
+        public AudioClip voiceKaiBottleAsk;
+        public AudioClip voiceKaiBottleThanks;
+        public AudioClip voiceKaiExamFavor;
+        public AudioClip voiceLibraryAsk;
+        public AudioClip voiceLibraryThanks;
+        public AudioClip voiceTeacherStart;
+        public AudioClip voiceTeacherPass;
+        public AudioClip voiceTeacherWarning;
+        public AudioClip voiceTeacherOverdue;
+        public AudioClip voiceTeacherCaught;
+
+        [Header("Optional Custom SFX Overrides (Procedural Fallbacks Active When Empty)")]
         public AudioClip schoolBellSFX;
         public AudioClip dialogueBlipSFX;
         public AudioClip pickupSuccessSFX;
@@ -27,18 +63,29 @@ namespace ExamPanic.Gameplay
         public AudioClip pencilCaseCrashSFX;
         public AudioClip doorClickSFX;
 
-        [Header("Optional Background Music")]
-        public AudioClip prepMusicBGM;
-        public AudioClip examTenseBGM;
-
-        [Range(0f, 1f)] public float sfxVolume = 0.72f;
-        [Range(0f, 1f)] public float bgmVolume = 0.35f;
+        [Header("Mix Volumes")]
+        [Range(0f, 1f)] public float sfxVolume = 0.68f;
+        [Range(0f, 1f)] public float musicVolume = 0.28f;
+        [Range(0f, 1f)] public float corridorAmbienceVolume = 0.36f;
+        [Range(0f, 1f)] public float voiceVolume = 0.96f;
 
         private AudioSource sfxSource;
-        private AudioSource bgmSource;
+        private AudioSource voiceSource;
+        private AudioSource ambienceSource;
+        private AudioSource bgmSourceA;
+        private AudioSource bgmSourceB;
+        private bool usingDeckA = true;
+        private MusicMood currentMood = MusicMood.None;
+        private float crossfadeT = 1f;
+        private float cheatMusicHoldTimer;
+        private float voiceDuckFactor = 1f;
 
+        private Transform playerTransform;
         private AudioClip fbBell, fbBlip, fbSuccess, fbRip, fbRustle, fbAlert, fbSlam, fbPrank, fbHeart, fbWin, fbCaught;
         private AudioClip fbShoe, fbCrash, fbDoorClick;
+
+        public MusicMood CurrentMood => currentMood;
+        public bool IsPlayerInCorridorZone { get; private set; } = true;
 
         private void Awake()
         {
@@ -49,50 +96,216 @@ namespace ExamPanic.Gameplay
             }
             Instance = this;
 
-            sfxSource = gameObject.AddComponent<AudioSource>();
-            sfxSource.playOnAwake = false;
-            sfxSource.spatialBlend = 0f;
-
-            bgmSource = gameObject.AddComponent<AudioSource>();
-            bgmSource.playOnAwake = false;
-            bgmSource.loop = true;
-            bgmSource.spatialBlend = 0f;
+            sfxSource      = CreateChannel(false);
+            voiceSource    = CreateChannel(false);
+            ambienceSource = CreateChannel(true);
+            bgmSourceA     = CreateChannel(true);
+            bgmSourceB     = CreateChannel(true);
 
             BuildProceduralFallbacks();
         }
 
-        public void PlayBGM(bool isExamPhase)
+        private void Start()
         {
-            AudioClip clip = isExamPhase ? examTenseBGM : prepMusicBGM;
-            if (clip == null) { bgmSource.Stop(); return; }
-            if (bgmSource.clip == clip && bgmSource.isPlaying) return;
-            bgmSource.clip = clip;
-            bgmSource.volume = bgmVolume;
-            bgmSource.Play();
+            GameObject p = GameObject.FindWithTag("Player");
+            if (p != null) playerTransform = p.transform;
+
+            if (corridorStudentsAmbience != null)
+            {
+                ambienceSource.clip = corridorStudentsAmbience;
+                ambienceSource.volume = 0f;
+                ambienceSource.Play();
+            }
         }
 
-        public void StopBGM() => bgmSource.Stop();
+        private void Update()
+        {
+            if (playerTransform == null)
+            {
+                GameObject p = GameObject.FindWithTag("Player");
+                if (p != null) playerTransform = p.transform;
+            }
 
-        public void PlayBell()            => PlaySFX(schoolBellSFX,      fbBell,      0.85f);
-        public void PlayDialogueBlip()    => PlaySFX(dialogueBlipSFX,    fbBlip,      0.22f);
-        public void PlayPickupSuccess()   => PlaySFX(pickupSuccessSFX,   fbSuccess,   0.70f);
-        public void PlayPageRip()         => PlaySFX(pageRipSFX,         fbRip,       0.75f);
-        public void PlayPaperRustle()     => PlaySFX(paperRustleSFX,     fbRustle,    0.35f);
-        public void PlayTeacherAlert()    => PlaySFX(teacherAlertSFX,    fbAlert,     0.75f);
-        public void PlayDeskSlam()        => PlaySFX(deskSlamSFX,        fbSlam,      0.92f);
-        public void PlayPrankAlarm()      => PlaySFX(prankAlarmSFX,      fbPrank,     0.80f);
-        public void PlayHeartbeat()       => PlaySFX(heartbeatSFX,       fbHeart,     0.55f);
-        public void PlayWin()             => PlaySFX(examWinSFX,         fbWin,       0.85f);
-        public void PlayCaught()          => PlaySFX(caughtBuzzerSFX,    fbCaught,    0.90f);
-        public void PlayShoeStep(float vol = 0.72f) => PlaySFX(shoeFootstepSFX, fbShoe, vol);
-        public void PlayPencilCaseCrash() => PlaySFX(pencilCaseCrashSFX, fbCrash,     0.95f);
-        public void PlayDoorClick()       => PlaySFX(doorClickSFX,       fbDoorClick, 0.78f);
+            float dt = Time.unscaledDeltaTime;
+
+            // 1. Voice ducking: smoothly duck music & corridor chatter while an NPC speaks!
+            float targetDuck = (voiceSource != null && voiceSource.isPlaying) ? 0.45f : 1.0f;
+            voiceDuckFactor = Mathf.MoveTowards(voiceDuckFactor, targetDuck, dt * 3.5f);
+
+            // 2. Determine live spatial zone (Corridor/Lobby vs Inside a Room!)
+            bool inCorridor = IsPositionInCorridorOrLobby(playerTransform != null ? playerTransform.position : Vector3.zero);
+            IsPlayerInCorridorZone = inCorridor;
+
+            // 3. Determine desired dynamic MusicMood & Corridor Ambience level!
+            GamePhase phase = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentPhase : GamePhase.StartMenu;
+            MusicMood desiredMood = MusicMood.Corridor;
+            float targetAmbience = 0f;
+
+            if (phase == GamePhase.StartMenu || phase == GamePhase.IntroCutscene || phase == GamePhase.OpeningDialogue)
+            {
+                desiredMood = MusicMood.Corridor;
+                targetAmbience = corridorAmbienceVolume * 0.65f;
+            }
+            else if (phase == GamePhase.PrepPhase || phase == GamePhase.BellRush)
+            {
+                if (inCorridor)
+                {
+                    desiredMood = MusicMood.Corridor;
+                    targetAmbience = corridorAmbienceVolume;
+                }
+                else
+                {
+                    // Stepped INSIDE a room (Class 102, Library, Washroom, Teacher's Room, etc.) ->
+                    // Corridor student chatter disappears & sneaky room prep music fades in!
+                    desiredMood = MusicMood.RoomPrep;
+                    targetAmbience = 0f;
+                }
+            }
+            else if (phase == GamePhase.SeatingCutscene)
+            {
+                desiredMood = MusicMood.ExamWriting;
+                targetAmbience = 0f;
+            }
+            else if (phase == GamePhase.ExamPhase)
+            {
+                targetAmbience = 0f;
+                ExamPhaseController ex = ExamPhaseController.Instance;
+                bool cheatingNow = ex != null && (ex.IsVisiblyCheating || ex.CurrentAction == ExamAction.WaterBottle ||
+                                                  ex.SuspicionPercent >= 32f || ex.IsAway);
+                if (cheatingNow) cheatMusicHoldTimer = 2.4f;
+                else if (cheatMusicHoldTimer > 0f) cheatMusicHoldTimer -= dt;
+
+                desiredMood = cheatMusicHoldTimer > 0f ? MusicMood.ExamCheating : MusicMood.ExamWriting;
+            }
+            else if (phase == GamePhase.GameOver)
+            {
+                desiredMood = MusicMood.None;
+                targetAmbience = 0f;
+            }
+
+            // 4. Trigger smooth music crossfade when mood changes
+            if (desiredMood != currentMood)
+                SwitchMusicMood(desiredMood);
+
+            // 5. Update dual-deck crossfade volumes + corridor ambience fade
+            if (crossfadeT < 1f)
+                crossfadeT = Mathf.MoveTowards(crossfadeT, 1f, dt * 0.95f);
+
+            AudioSource activeDeck   = usingDeckA ? bgmSourceA : bgmSourceB;
+            AudioSource inactiveDeck = usingDeckA ? bgmSourceB : bgmSourceA;
+
+            float moodBoost = currentMood == MusicMood.ExamCheating ? 1.18f : 1.0f;
+            float targetBgmVol = (currentMood == MusicMood.None ? 0f : musicVolume * moodBoost) * voiceDuckFactor;
+
+            if (activeDeck != null)
+                activeDeck.volume = Mathf.Lerp(0f, targetBgmVol, crossfadeT);
+            if (inactiveDeck != null)
+            {
+                inactiveDeck.volume = Mathf.Lerp(inactiveDeck.volume, 0f, dt * 2.2f);
+                if (inactiveDeck.volume <= 0.004f && inactiveDeck.isPlaying)
+                    inactiveDeck.Stop();
+            }
+
+            if (ambienceSource != null && corridorStudentsAmbience != null)
+            {
+                if (!ambienceSource.isPlaying && targetAmbience > 0.01f) ambienceSource.Play();
+                ambienceSource.volume = Mathf.MoveTowards(ambienceSource.volume, targetAmbience * voiceDuckFactor, dt * 0.65f);
+            }
+        }
+
+        private void SwitchMusicMood(MusicMood next)
+        {
+            currentMood = next;
+            AudioClip clip = next switch
+            {
+                MusicMood.Corridor     => bgmCorridor,
+                MusicMood.RoomPrep     => bgmRoomPrep,
+                MusicMood.ExamWriting  => bgmExamWriting,
+                MusicMood.ExamCheating => bgmExamCheating,
+                _ => null
+            };
+
+            if (clip == null)
+            {
+                crossfadeT = 0f;
+                return;
+            }
+
+            AudioSource currentActive = usingDeckA ? bgmSourceA : bgmSourceB;
+            if (currentActive.clip == clip && currentActive.isPlaying) return;
+
+            usingDeckA = !usingDeckA;
+            AudioSource nextDeck = usingDeckA ? bgmSourceA : bgmSourceB;
+            nextDeck.clip = clip;
+            nextDeck.volume = 0f;
+            nextDeck.Play();
+            crossfadeT = 0f;
+        }
+
+        public static bool IsPositionInCorridorOrLobby(Vector3 p)
+        {
+            if (p.z < 0.1f) return true; // Main Lobby
+            if (p.z >= 36.0f) return false; // Inside Exam Hall
+            return p.x >= -2.25f && p.x <= 2.25f; // Main Corridor width [-2.2, +2.2]
+        }
+
+        // Legacy compatibility calls
+        public void PlayBGM(bool isExamPhase) { /* Driven automatically by live zone & state in Update() */ }
+        public void StopBGM() => SwitchMusicMood(MusicMood.None);
+
+        // ==================== SPOKEN NPC VOICE CLIPS ====================
+
+        public void PlayVoice(AudioClip clip)
+        {
+            if (clip == null || voiceSource == null) return;
+            voiceSource.Stop();
+            voiceSource.clip = clip;
+            voiceSource.volume = voiceVolume;
+            voiceSource.Play();
+        }
+
+        public void PlayVoiceKaiBottleAsk()    => PlayVoice(voiceKaiBottleAsk);
+        public void PlayVoiceKaiBottleThanks() => PlayVoice(voiceKaiBottleThanks);
+        public void PlayVoiceKaiExamFavor()    => PlayVoice(voiceKaiExamFavor);
+        public void PlayVoiceLibraryAsk()      => PlayVoice(voiceLibraryAsk);
+        public void PlayVoiceLibraryThanks()   => PlayVoice(voiceLibraryThanks);
+        public void PlayVoiceTeacherStart()    => PlayVoice(voiceTeacherStart);
+        public void PlayVoiceTeacherPass()     => PlayVoice(voiceTeacherPass);
+        public void PlayVoiceTeacherWarning()  => PlayVoice(voiceTeacherWarning);
+        public void PlayVoiceTeacherOverdue()  => PlayVoice(voiceTeacherOverdue);
+        public void PlayVoiceTeacherCaught()   => PlayVoice(voiceTeacherCaught);
+
+        // ==================== SFX ====================
+
+        public void PlayBell()                    => PlaySFX(schoolBellSFX,      fbBell,      0.85f);
+        public void PlayDialogueBlip()            => PlaySFX(dialogueBlipSFX,    fbBlip,      0.20f);
+        public void PlayPickupSuccess()           => PlaySFX(pickupSuccessSFX,   fbSuccess,   0.70f);
+        public void PlayPageRip()                 => PlaySFX(pageRipSFX,         fbRip,       0.75f);
+        public void PlayPaperRustle()             => PlaySFX(paperRustleSFX,     fbRustle,    0.35f);
+        public void PlayTeacherAlert()            => PlaySFX(teacherAlertSFX,    fbAlert,     0.72f);
+        public void PlayDeskSlam()                => PlaySFX(deskSlamSFX,        fbSlam,      0.90f);
+        public void PlayPrankAlarm()              => PlaySFX(prankAlarmSFX,      fbPrank,     0.78f);
+        public void PlayHeartbeat()               => PlaySFX(heartbeatSFX,       fbHeart,     0.55f);
+        public void PlayWin()                     => PlaySFX(examWinSFX,         fbWin,       0.85f);
+        public void PlayCaught()                  => PlaySFX(caughtBuzzerSFX,    fbCaught,    0.85f);
+        public void PlayShoeStep(float vol = 0.72f) => PlaySFX(shoeFootstepSFX,  fbShoe,      vol);
+        public void PlayPencilCaseCrash()         => PlaySFX(pencilCaseCrashSFX, fbCrash,     0.92f);
+        public void PlayDoorClick()               => PlaySFX(doorClickSFX,       fbDoorClick, 0.78f);
 
         private void PlaySFX(AudioClip custom, AudioClip fallback, float scale)
         {
             AudioClip clip = custom != null ? custom : fallback;
             if (clip != null && sfxSource != null)
                 sfxSource.PlayOneShot(clip, sfxVolume * scale);
+        }
+
+        private AudioSource CreateChannel(bool loop)
+        {
+            AudioSource s = gameObject.AddComponent<AudioSource>();
+            s.playOnAwake = false;
+            s.loop = loop;
+            s.spatialBlend = 0f;
+            return s;
         }
 
         private void BuildProceduralFallbacks()

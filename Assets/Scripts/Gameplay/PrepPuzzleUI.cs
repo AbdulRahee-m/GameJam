@@ -127,6 +127,7 @@ namespace ExamPanic.Gameplay
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            AudioManager.Instance?.PlayVoiceKaiBottleAsk();
             RefreshBottleUI();
         }
 
@@ -145,6 +146,7 @@ namespace ExamPanic.Gameplay
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            if (!librarySolved) AudioManager.Instance?.PlayVoiceLibraryAsk();
             RefreshLibraryUI();
         }
 
@@ -340,6 +342,7 @@ namespace ExamPanic.Gameplay
             }
 
             AudioManager.Instance?.PlayPickupSuccess();
+            AudioManager.Instance?.PlayVoiceKaiBottleThanks();
             Close();
 
             string msg = dryEarly
@@ -419,6 +422,7 @@ namespace ExamPanic.Gameplay
                         GameFlowManager.Instance.Ledger.LibraryBlockIndex2 = b2;
                     }
                     AudioManager.Instance?.PlayPickupSuccess();
+            AudioManager.Instance?.PlayVoiceLibraryThanks();
                     Close();
                     DialogueUI.Instance?.ShowInnerThought("YOU", $"Traced a SECOND exam block (Q{b2 + 1}) before the cart rolled away! My crib sheet is stacked!", 4.2f);
                 }
@@ -500,6 +504,7 @@ namespace ExamPanic.Gameplay
             }
 
             AudioManager.Instance?.PlayPickupSuccess();
+            AudioManager.Instance?.PlayVoiceLibraryThanks();
 
             string clueStr = (deal != null && b1 >= 0 && b1 < deal.Blocks.Length)
                 ? deal.Blocks[b1].question.clueText

@@ -1,0 +1,12 @@
+Royalty-Free Music Attribution (Creative Commons Attribution 4.0 International — CC BY 4.0)
+All four background music tracks are composed by Kevin MacLeod (incompetech.com):
+
+- bgm_corridor.mp3      : "Carefree" by Kevin MacLeod (incompetech.com)
+- bgm_room_prep.mp3     : "Sneaky Snitch" by Kevin MacLeod (incompetech.com)
+- bgm_exam_writing.mp3  : "Investigations" by Kevin MacLeod (incompetech.com)
+- bgm_exam_cheating.mp3 : "Hidden Agenda" by Kevin MacLeod (incompetech.com)
+
+Licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+
+NPC Voice Lines & Corridor Ambience: Generated with ElevenLabs.

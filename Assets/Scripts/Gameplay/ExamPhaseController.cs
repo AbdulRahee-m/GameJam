@@ -719,7 +719,7 @@ namespace ExamPanic.Gameplay
             KaiAskedBlockIndex = writtenIdx;
             KaiState = KaiFavorState.RequestActive;
             if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.KaiRequestedBlock = writtenIdx;
-            AudioManager.Instance?.PlayDialogueBlip();
+            AudioManager.Instance?.PlayVoiceKaiExamFavor();
 
             bool helpedBottle = GameFlowManager.Instance != null && GameFlowManager.Instance.Ledger.SolvedKaiBottle;
             string line = helpedBottle
@@ -871,6 +871,7 @@ namespace ExamPanic.Gameplay
                 "Thirty seconds! Back in your seat before the bell! (Hint: Check behind MIRROR 2 in the Restroom!)",
                 4.2f
             );
+            AudioManager.Instance?.PlayVoiceTeacherPass();
         }
 
         private void UpdateWashroomPassExcursion(float dt)
@@ -1024,6 +1025,7 @@ namespace ExamPanic.Gameplay
                     GameFlowManager.Instance.SetExamSubstate(ExamSubstate.ReturningToSeat);
                 }
                 AudioManager.Instance?.PlayDeskSlam();
+                AudioManager.Instance?.PlayVoiceTeacherOverdue();
                 DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "Your 30 seconds are UP! Back to your desk. NOW! (Warning recorded — mirror slip unavailable)", 4.6f);
             }
         }
@@ -1077,6 +1079,7 @@ namespace ExamPanic.Gameplay
             caughtSequenceRunning = true;
             IsHoldingExposedMirrorNote = false;
             AudioManager.Instance?.PlayCaught();
+            AudioManager.Instance?.PlayVoiceTeacherCaught();
             TriggerCameraShake(0.65f, 0.22f);
             InvigilatorAI.Instance?.TriggerCaughtSequence();
 

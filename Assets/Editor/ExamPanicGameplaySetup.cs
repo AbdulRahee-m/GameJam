@@ -19,7 +19,8 @@ namespace ExamPanic.EditorTools
             if (mgr == null) mgr = new GameObject("ExamPanic_GameManager");
 
             EnsureComp<CheatInventory>(mgr);
-            EnsureComp<AudioManager>(mgr);
+            AudioManager audioMgr = EnsureComp<AudioManager>(mgr);
+            WireAllAudioClips(audioMgr);
             EnsureComp<CutsceneManager>(mgr);
             EnsureComp<DialogueUI>(mgr);
             EnsureComp<ObjectiveHUD>(mgr);
@@ -81,6 +82,48 @@ namespace ExamPanic.EditorTools
                 EditorUtility.SetDirty(asset);
             }
             AssetDatabase.SaveAssets();
+        }
+
+        private static void WireAllAudioClips(AudioManager am)
+        {
+            if (am == null) return;
+            AssetDatabase.Refresh();
+
+            am.bgmCorridor              = LoadAndOptimizeAudio("Assets/Audio/Music/bgm_corridor.mp3", true);
+            am.bgmRoomPrep              = LoadAndOptimizeAudio("Assets/Audio/Music/bgm_room_prep.mp3", true);
+            am.bgmExamWriting           = LoadAndOptimizeAudio("Assets/Audio/Music/bgm_exam_writing.mp3", true);
+            am.bgmExamCheating          = LoadAndOptimizeAudio("Assets/Audio/Music/bgm_exam_cheating.mp3", true);
+            am.corridorStudentsAmbience = LoadAndOptimizeAudio("Assets/Audio/Ambience/ambience_corridor_students.mp3", true);
+
+            am.voiceKaiBottleAsk        = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_kai_bottle_ask.mp3", false);
+            am.voiceKaiBottleThanks     = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_kai_bottle_thanks.mp3", false);
+            am.voiceKaiExamFavor        = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_kai_exam_favor.mp3", false);
+            am.voiceLibraryAsk          = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_library_ask.mp3", false);
+            am.voiceLibraryThanks       = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_library_thanks.mp3", false);
+            am.voiceTeacherStart        = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_teacher_start.mp3", false);
+            am.voiceTeacherPass         = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_teacher_pass.mp3", false);
+            am.voiceTeacherWarning      = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_teacher_warning.mp3", false);
+            am.voiceTeacherOverdue      = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_teacher_overdue.mp3", false);
+            am.voiceTeacherCaught       = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_teacher_caught.mp3", false);
+
+            EditorUtility.SetDirty(am);
+            Debug.Log("[ExamPanicGameplaySetup] Wired 15/15 AudioClips (4 dynamic BGM tracks + corridor student chatter + 10 ElevenLabs NPC voices) with WebGL Vorbis optimization!");
+        }
+
+        private static AudioClip LoadAndOptimizeAudio(string assetPath, bool isLoopingMusic)
+        {
+            AudioImporter imp = AssetImporter.GetAtPath(assetPath) as AudioImporter;
+            if (imp != null)
+            {
+                AudioImporterSampleSettings settings = imp.defaultSampleSettings;
+                settings.compressionFormat = AudioCompressionFormat.Vorbis;
+                settings.quality = isLoopingMusic ? 0.50f : 0.65f;
+                settings.loadType = isLoopingMusic ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+                imp.defaultSampleSettings = settings;
+                imp.forceToMono = !isLoopingMusic;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<AudioClip>(assetPath);
         }
 
         private static void AttachCrookedCornerSlip(string mirrorName, string slipName, Vector3 localOffset)

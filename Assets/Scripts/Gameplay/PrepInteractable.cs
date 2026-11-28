@@ -35,9 +35,13 @@ namespace ExamPanic.Gameplay
 
         private GameObject beaconObj;
         private Vector3 beaconBaseLocalPos;
+        private Transform playerTr;
+        private float voiceProximityCooldown;
 
         private void Start()
         {
+            GameObject p = GameObject.FindWithTag("Player");
+            if (p != null) playerTr = p.transform;
             BuildFloatingBeacon();
             if (CheatInventory.Instance != null)
                 CheatInventory.Instance.OnInventoryChanged += RefreshBeaconState;
@@ -57,11 +61,32 @@ namespace ExamPanic.Gameplay
 
         private void Update()
         {
+            if (voiceProximityCooldown > 0f) voiceProximityCooldown -= Time.deltaTime;
+
             if (beaconObj != null && beaconObj.activeSelf)
             {
                 float bob = Mathf.Sin(Time.time * 3.2f) * 0.08f;
                 beaconObj.transform.localPosition = beaconBaseLocalPos + new Vector3(0f, bob, 0f);
                 beaconObj.transform.Rotate(Vector3.up, 75f * Time.deltaTime, Space.World);
+            }
+
+            // Speak automatically when player walks near Kai (Class 102) or Library Aide during Prep!
+            if (voiceProximityCooldown <= 0f && playerTr != null && IsAvailable() &&
+                GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase &&
+                (PrepPuzzleUI.Instance == null || !PrepPuzzleUI.Instance.IsOpen))
+            {
+                if (kind == PrepInteractionKind.CopyClass102Bottle && Vector3.Distance(playerTr.position, transform.position) <= 3.6f)
+                {
+                    voiceProximityCooldown = 20f;
+                    AudioManager.Instance?.PlayVoiceKaiBottleAsk();
+                }
+                else if (kind == PrepInteractionKind.RipLibraryPage &&
+                         (CheatInventory.Instance == null || !CheatInventory.Instance.Has(CheatTool.LibraryRippedPage)) &&
+                         Vector3.Distance(playerTr.position, transform.position) <= 3.6f)
+                {
+                    voiceProximityCooldown = 20f;
+                    AudioManager.Instance?.PlayVoiceLibraryAsk();
+                }
             }
         }
 
