@@ -21,9 +21,20 @@ namespace ExamPanic.NPC
         PrincipalReview
     }
 
+    public enum InvigilatorPose
+    {
+        IdlePodium,
+        PatrolWalking,
+        TelegraphFakeTurn,
+        SuspiciousLean,
+        WarningDeskSlam,
+        DistractedRun,
+        CaughtPointing
+    }
+
     /// <summary>
     /// Drives real rigged Humanoid 3D characters (VRM 1.0 / VRoid) with calibrated,
-    /// zero-clipping posture & natural multi-frequency animations across all 10 school zones.
+    /// zero-clipping posture & expressive multi-frequency animations across all 10 school zones.
     /// </summary>
     public class AmbientNPCAnimator : MonoBehaviour
     {
@@ -31,6 +42,24 @@ namespace ExamPanic.NPC
         public bool seated;
         public float phaseOffset;
         public float seatDropMeters = 0.36f;
+
+        private InvigilatorPose invigilatorPose = InvigilatorPose.IdlePodium;
+        private float lookAwayTimer;
+        private float lookAwayYaw;
+        private float slamAnimTimer;
+
+        public void SetLookAwayOverride(float duration, float yawDeg)
+        {
+            lookAwayTimer = duration;
+            lookAwayYaw = yawDeg;
+        }
+
+        public void SetInvigilatorPose(InvigilatorPose pose)
+        {
+            if (pose == InvigilatorPose.WarningDeskSlam && invigilatorPose != InvigilatorPose.WarningDeskSlam)
+                slamAnimTimer = 0f;
+            invigilatorPose = pose;
+        }
 
         private Animator anim;
         private Transform hips, spine, chest, neck, head;
@@ -142,6 +171,8 @@ namespace ExamPanic.NPC
         private void LateUpdate()
         {
             if (!initialized) InitializeBones();
+            if (lookAwayTimer > 0f) lookAwayTimer = Mathf.Max(0f, lookAwayTimer - Time.deltaTime);
+            if (invigilatorPose == InvigilatorPose.WarningDeskSlam) slamAnimTimer += Time.deltaTime;
             ApplyPose(Time.time + phaseOffset);
         }
 
@@ -296,13 +327,117 @@ namespace ExamPanic.NPC
 
         private void AnimateInvigilator(float t, float breath)
         {
-            SetRot(spine, bSpine, breath * 0.4f, Mathf.Sin(t * 0.32f) * 10f, 0f);
-            SetRot(chest, bChest, 0f, Mathf.Sin(t * 0.32f) * 5f, 0f);
-            SetRot(head,  bHead,  4f + Mathf.Sin(t * 0.85f) * 3f, Mathf.Sin(t * 0.48f) * 26f, 0f);
-            SetRot(lUpperArm, bLUArm, 4f,  24f, 64f);
-            SetRot(lLowerArm, bLLArm, 0f,  46f, 0f);
-            SetRot(rUpperArm, bRUArm, 4f, -24f, -64f);
-            SetRot(rLowerArm, bRLArm, 0f, -46f, 0f);
+            switch (invigilatorPose)
+            {
+                case InvigilatorPose.PatrolWalking:
+                {
+                    float stride = Mathf.Sin(t * 6.4f);
+                    float bob    = Mathf.Abs(Mathf.Cos(t * 6.4f)) * 0.032f;
+                    if (hips != null)
+                    {
+                        hips.localPosition = bHipsPos + new Vector3(0f, bob, 0f);
+                        hips.localRotation = bHips * Quaternion.Euler(0f, stride * 6f, stride * 2.5f);
+                    }
+                    // Exaggerated hawk-like march legs
+                    SetRot(lUpperLeg, bLULeg,  stride * 28f, 0f, -2f);
+                    SetRot(lLowerLeg, bLLLeg,  Mathf.Max(0f, -stride) * 32f, 0f, 0f);
+                    SetRot(rUpperLeg, bRULeg, -stride * 28f, 0f,  2f);
+                    SetRot(rLowerLeg, bRLLeg,  Mathf.Max(0f,  stride) * 32f, 0f, 0f);
+                    // Stern arms clasped behind back + sweeping head radar
+                    SetRot(spine, bSpine, 4f + breath * 0.3f, Mathf.Sin(t * 1.1f) * 8f, 0f);
+                    SetRot(chest, bChest, 2f, Mathf.Sin(t * 1.1f) * 6f, 0f);
+                    SetRot(head,  bHead,  6f, Mathf.Sin(t * 1.8f) * 34f, 0f);
+                    SetRot(lUpperArm, bLUArm, -14f, -18f, 68f);
+                    SetRot(lLowerArm, bLLArm,   0f,  52f,  0f);
+                    SetRot(rUpperArm, bRUArm, -14f,  18f, -68f);
+                    SetRot(rLowerArm, bRLArm,   0f, -52f,  0f);
+                    break;
+                }
+                case InvigilatorPose.TelegraphFakeTurn:
+                {
+                    // Exaggerated 0.8s suspicious shoulder twitch right before whipping around!
+                    float twitch = Mathf.Sin(t * 26f) * 6f;
+                    SetRot(spine, bSpine, 8f, 22f + twitch, 0f);
+                    SetRot(chest, bChest, 4f, 18f, 0f);
+                    SetRot(head,  bHead,  -4f, 44f + twitch, 6f);
+                    SetRot(lUpperArm, bLUArm, 4f,  20f, 62f);
+                    SetRot(rUpperArm, bRUArm, 4f, -20f, -62f);
+                    break;
+                }
+                case InvigilatorPose.SuspiciousLean:
+                {
+                    // Cartoonish forward squint-lean with hands on hips!
+                    float sway = Mathf.Sin(t * 4.2f) * 3f;
+                    SetRot(spine, bSpine, 20f + breath * 0.4f, sway, 0f);
+                    SetRot(chest, bChest, 10f, 0f, 0f);
+                    SetRot(head,  bHead, -14f, sway * 1.4f, 7f);
+                    SetRot(lUpperArm, bLUArm,  6f,  24f, 48f);
+                    SetRot(lLowerArm, bLLArm,  0f,  84f,  0f);
+                    SetRot(rUpperArm, bRUArm,  6f, -24f, -48f);
+                    SetRot(rLowerArm, bRLArm,  0f, -84f,  0f);
+                    break;
+                }
+                case InvigilatorPose.WarningDeskSlam:
+                {
+                    // Dramatic raise & SLAM onto the desk, then aggressive finger-wag!
+                    float slam = Mathf.Clamp01(slamAnimTimer / 0.35f);
+                    float armRaise = slam < 0.45f ? Mathf.Lerp(0f, -68f, slam / 0.45f) : Mathf.Lerp(-68f, 24f, (slam - 0.45f) / 0.55f);
+                    float wag = slam >= 1f ? Mathf.Sin(t * 16f) * 14f : 0f;
+                    SetRot(spine, bSpine, 24f, 0f, 0f);
+                    SetRot(chest, bChest, 10f, 0f, 0f);
+                    SetRot(head,  bHead, -10f, wag * 0.4f, 0f);
+                    SetRot(lUpperArm, bLUArm, 12f,  34f, 52f);
+                    SetRot(lLowerArm, bLLArm,  0f,  70f,  0f);
+                    SetRot(rUpperArm, bRUArm, armRaise, -48f, -38f + wag);
+                    SetRot(rLowerArm, bRLArm, 0f, -34f - wag, 0f);
+                    break;
+                }
+                case InvigilatorPose.DistractedRun:
+                {
+                    // Frantic brisk stomp toward the ringing back cabinet!
+                    float stride = Mathf.Sin(t * 11.5f);
+                    float bob    = Mathf.Abs(Mathf.Cos(t * 11.5f)) * 0.055f;
+                    if (hips != null)
+                    {
+                        hips.localPosition = bHipsPos + new Vector3(0f, bob, 0f);
+                        hips.localRotation = bHips * Quaternion.Euler(6f, stride * 8f, 0f);
+                    }
+                    SetRot(lUpperLeg, bLULeg,  stride * 38f, 0f, -2f);
+                    SetRot(lLowerLeg, bLLLeg,  Mathf.Max(0f, -stride) * 48f, 0f, 0f);
+                    SetRot(rUpperLeg, bRULeg, -stride * 38f, 0f,  2f);
+                    SetRot(rLowerLeg, bRLLeg,  Mathf.Max(0f,  stride) * 48f, 0f, 0f);
+                    SetRot(spine, bSpine, 14f, 0f, 0f);
+                    SetRot(head,  bHead,  -4f, Mathf.Sin(t * 6f) * 20f, 0f);
+                    SetRot(lUpperArm, bLUArm, -stride * 34f,  18f,  58f);
+                    SetRot(lLowerArm, bLLArm,  0f,  68f,  0f);
+                    SetRot(rUpperArm, bRUArm,  stride * 34f, -18f, -58f);
+                    SetRot(rLowerArm, bRLArm,  0f, -68f,  0f);
+                    break;
+                }
+                case InvigilatorPose.CaughtPointing:
+                {
+                    // Dramatic Ace-Attorney "CAUGHT RED-HANDED!" accusing finger point!
+                    SetRot(spine, bSpine, 16f, -12f, 0f);
+                    SetRot(chest, bChest,  8f, -10f, 0f);
+                    SetRot(head,  bHead, -10f,  18f, 4f);
+                    SetRot(lUpperArm, bLUArm,  8f,  24f,  46f);
+                    SetRot(lLowerArm, bLLArm,  0f,  86f,   0f);
+                    SetRot(rUpperArm, bRUArm, -8f, -72f, -12f);
+                    SetRot(rLowerArm, bRLArm,  0f,  -8f,   0f);
+                    break;
+                }
+                default:
+                {
+                    SetRot(spine, bSpine, breath * 0.4f, Mathf.Sin(t * 0.45f) * 14f, 0f);
+                    SetRot(chest, bChest, 0f, Mathf.Sin(t * 0.45f) * 8f, 0f);
+                    SetRot(head,  bHead,  4f + Mathf.Sin(t * 0.85f) * 3f, Mathf.Sin(t * 0.65f) * 34f, 0f);
+                    SetRot(lUpperArm, bLUArm, 4f,  24f, 64f);
+                    SetRot(lLowerArm, bLLArm, 0f,  46f, 0f);
+                    SetRot(rUpperArm, bRUArm, 4f, -24f, -64f);
+                    SetRot(rLowerArm, bRLArm, 0f, -46f, 0f);
+                    break;
+                }
+            }
         }
 
         private void AnimateChatting(float t, float breath)
@@ -384,6 +519,19 @@ namespace ExamPanic.NPC
 
         private void AnimatePrincipalReview(float t, float breath)
         {
+            if (lookAwayTimer > 0f)
+            {
+                // Exaggerated distracted turn toward the side coffee table!
+                SetRot(spine, bSpine, 5f, lookAwayYaw * 0.45f, 0f);
+                SetRot(chest, bChest, 3f, lookAwayYaw * 0.30f, 0f);
+                SetRot(head,  bHead,  2f, lookAwayYaw * 0.70f, 6f);
+                SetRot(lUpperArm, bLUArm, 6f,  26f,  60f);
+                SetRot(lLowerArm, bLLArm, 0f,  48f,   0f);
+                SetRot(rUpperArm, bRUArm, 6f, -26f, -60f);
+                SetRot(rLowerArm, bRLArm, 0f, -48f,   0f);
+                return;
+            }
+
             SetRot(spine, bSpine, 7f + breath * 0.35f, Mathf.Sin(t * 0.4f) * 4f, 0f);
             SetRot(head,  bHead,  14f + Mathf.Sin(t * 0.75f) * 6f, Mathf.Sin(t * 0.5f) * 14f, 0f);
             SetRot(lUpperArm, bLUArm, 6f,  38f, 56f);

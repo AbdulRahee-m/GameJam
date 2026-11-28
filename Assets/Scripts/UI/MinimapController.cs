@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using ExamPanic.Gameplay;
 
 namespace ExamPanic.UI
 {
@@ -36,6 +37,30 @@ namespace ExamPanic.UI
 
             schematicTex = BuildArchitecturalSchematicTexture();
             BuildCircularRadarUI();
+
+            if (CheatInventory.Instance != null)
+                CheatInventory.Instance.OnInventoryChanged += RebuildSchematicMarkers;
+            if (GameFlowManager.Instance != null)
+                GameFlowManager.Instance.OnPhaseChanged += HandlePhaseChanged;
+        }
+
+        private void HandlePhaseChanged(GamePhase phase)
+        {
+            bool show = phase == GamePhase.PrepPhase || phase == GamePhase.BellRush;
+            if (transform.childCount > 0)
+                transform.GetChild(0).gameObject.SetActive(show);
+            if (show) RebuildSchematicMarkers();
+        }
+
+        private void RebuildSchematicMarkers()
+        {
+            if (schematicTex != null) Destroy(schematicTex);
+            schematicTex = BuildArchitecturalSchematicTexture();
+            if (mapImageRect != null)
+            {
+                RawImage raw = mapImageRect.GetComponent<RawImage>();
+                if (raw != null) raw.texture = schematicTex;
+            }
         }
 
         private void LateUpdate()
@@ -73,6 +98,10 @@ namespace ExamPanic.UI
 
         private void OnDestroy()
         {
+            if (CheatInventory.Instance != null)
+                CheatInventory.Instance.OnInventoryChanged -= RebuildSchematicMarkers;
+            if (GameFlowManager.Instance != null)
+                GameFlowManager.Instance.OnPhaseChanged -= HandlePhaseChanged;
             if (schematicTex != null) Destroy(schematicTex);
         }
 
@@ -267,10 +296,20 @@ namespace ExamPanic.UI
             FillRectWorld( 1.9f,  2.5f, 25.3f,  26.7f,  doorG);  // Principal's Office Door
             FillRectWorld(-1.3f,  1.3f, 35.7f,  36.3f,  doorG);  // Exam Hall Double Doors
 
-            // Subtle crisp POI Markers matching reference style (Yellow Diamond in Teacher's Room, Green Dot in Exam Hall, Red Dot in Principal's Office)
-            DrawDiamond(pixels, -7.4f, 25.7f, 10, new Color(0.98f, 0.82f, 0.16f, 1f)); // Teacher's Room Registration Book
-            DrawCircleDot(pixels, 0.0f, 41.5f, 9, new Color(0.32f, 0.85f, 0.42f, 1f)); // Exam Hall Goal
-            DrawCircleDot(pixels, 7.5f, 26.0f, 9, new Color(0.92f, 0.34f, 0.32f, 1f)); // Principal's Office
+            // Dynamic Live Objective POI Markers: Gold = Uncollected Cheat, Green = Done, Giant Green = Exam Hall Open!
+            CheatInventory inv = CheatInventory.Instance;
+            Color gold = new Color(0.98f, 0.82f, 0.16f, 1f);
+            Color done = new Color(0.32f, 0.88f, 0.45f, 1f);
+            bool bellRang = GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.BellRush;
+
+            DrawDiamond(pixels, -7.4f, 25.7f, 10, (inv != null && inv.Has(CheatTool.SeatingChartSwapped)) ? done : gold); // Teacher's Room
+            DrawDiamond(pixels,  7.4f, 26.0f, 10, (inv != null && inv.Has(CheatTool.PrincipalExamPeek))   ? done : gold); // Principal's Office
+            DrawDiamond(pixels, -6.2f, 10.9f,  9, (inv != null && inv.Has(CheatTool.LibraryRippedPage))   ? done : gold); // Library
+            DrawDiamond(pixels, -6.4f, 17.5f,  9, (inv != null && inv.Has(CheatTool.ScienceLabUVInk))     ? done : gold); // Science Lab
+            DrawDiamond(pixels,  6.4f,  3.5f,  9, (inv != null && inv.Has(CheatTool.LoungePrankRemote))   ? done : gold); // Student Lounge
+            DrawDiamond(pixels,  6.4f, 12.1f,  9, (inv != null && inv.Has(CheatTool.Class102WaterBottle)) ? done : gold); // Classroom 102
+            DrawCircleDot(pixels, -4.9f, 28.6f, 7, (inv != null && inv.Has(CheatTool.WashroomCalmNerves)) ? done : new Color(0.38f, 0.85f, 1f, 1f)); // Washroom Bonus
+            DrawCircleDot(pixels, 0.0f, 41.5f, bellRang ? 15 : 9, bellRang ? new Color(0.20f, 1f, 0.42f, 1f) : new Color(0.92f, 0.34f, 0.32f, 1f)); // Exam Hall!
 
             tex.SetPixels(pixels);
             tex.Apply();

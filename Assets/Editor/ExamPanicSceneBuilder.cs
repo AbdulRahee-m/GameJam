@@ -108,6 +108,7 @@ namespace ExamPanic.EditorTools
 
             SetLayerRecursive(ceilingsRoot.gameObject, CeilingLayer);
 
+            ExamPanicGameplaySetup.WireGameplayIntoActiveScene();
             EditorSceneManager.SaveScene(scene, ScenePath);
             EnsureSceneInBuildSettings(ScenePath);
             AssetDatabase.SaveAssets();

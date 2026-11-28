@@ -1,4 +1,5 @@
 using UnityEngine;
+using ExamPanic.Gameplay;
 using ExamPanic.Player;
 
 namespace ExamPanic.Interaction
@@ -18,7 +19,11 @@ namespace ExamPanic.Interaction
         public float swingDegreesPerSec = 240f;
         public DoorInteractable linkedWing;
 
+        public string roomLabel => roomName;
+        public bool IsOpen => isOpen;
+
         private bool isOpen;
+        private bool prepLocked;
         private Quaternion closedRotation;
         private Quaternion openRotation;
         private Collider doorCollider;
@@ -56,6 +61,14 @@ namespace ExamPanic.Interaction
 
         public string GetPrompt()
         {
+            if (prepLocked)
+            {
+                float left = GameFlowManager.Instance != null ? GameFlowManager.Instance.PrepTimeRemaining : 0f;
+                int m = Mathf.FloorToInt(left / 60f);
+                int s = Mathf.FloorToInt(left % 60f);
+                return $"{roomName} — Locked Until Prep Bell ({m:00}:{s:00} left)";
+            }
+
             if (doorKind == DoorKind.Locked)
                 return lockedNoticeTimer > 0f ? $"{roomName} — Locked (Cannot Open)" : $"{roomName} — Locked";
 
@@ -64,6 +77,14 @@ namespace ExamPanic.Interaction
 
         public void Interact(PlayerInteractor interactor)
         {
+            if (prepLocked)
+            {
+                lockedNoticeTimer = 1.4f;
+                AudioManager.Instance?.PlayTeacherAlert();
+                DialogueUI.Instance?.ShowInnerThought("YOU", "The Exam Hall is locked until the Prep Bell rings! Let me gather cheat tools first (or press [R] when ready)!", 3.2f);
+                return;
+            }
+
             if (doorKind == DoorKind.Locked)
             {
                 lockedNoticeTimer = 1.4f;
@@ -75,6 +96,15 @@ namespace ExamPanic.Interaction
             if (linkedWing != null)
                 linkedWing.SetOpenState(nextState);
         }
+
+        public void SetPrepLocked(bool locked)
+        {
+            prepLocked = locked;
+            if (locked) isOpen = false;
+        }
+
+        public void ForceOpen()  => isOpen = true;
+        public void ForceClose() => isOpen = false;
 
         public void SetOpenState(bool open)
         {

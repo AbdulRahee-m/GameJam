@@ -2740,6 +2740,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 17298683}
+  - component: {fileID: 17298685}
+  - component: {fileID: 17298684}
   m_Layer: 0
   m_Name: Principal_ExamFolder
   m_TagString: Untagged
@@ -2763,6 +2765,43 @@ Transform:
   - {fileID: 1810721627}
   m_Father: {fileID: 269970909}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &17298684
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 17298682}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.85, y: 1.25, z: 0.85}
+  m_Center: {x: 0, y: 0.65, z: 0}
+--- !u!114 &17298685
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 17298682}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 479070b6d33f82342877b96cddc2eccc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.PrepInteractable
+  kind: 1
+  promptLabel: Peek at Today's Exam Master Paper (+25%)
+  holdDuration: 2
+  beaconOffset: {x: 0, y: 0.55, z: 0}
 --- !u!1 &17540442
 GameObject:
   m_ObjectHideFlags: 0
@@ -42193,6 +42232,178 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 338470890}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &338799163
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 338799173}
+  - component: {fileID: 338799172}
+  - component: {fileID: 338799171}
+  - component: {fileID: 338799170}
+  - component: {fileID: 338799169}
+  - component: {fileID: 338799168}
+  - component: {fileID: 338799167}
+  - component: {fileID: 338799166}
+  - component: {fileID: 338799165}
+  - component: {fileID: 338799164}
+  m_Layer: 0
+  m_Name: ExamPanic_GameManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &338799164
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02a05d77b170fe24db1ccb6b5e8fd6c1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.GameFlowManager
+  prepDurationSeconds: 240
+  bellRushDurationSeconds: 35
+  examDurationSeconds: 120
+  examHallDoors: []
+--- !u!114 &338799165
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 133ac19484c950f4ba74652e703e5b6f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.ExamPhaseController
+--- !u!114 &338799166
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f54ba3f04590084baa32c1da90e4a76, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.ResultsReportCardUI
+--- !u!114 &338799167
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 410c3635ef4a6974294554142ea746e9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.SeatingChartUI
+--- !u!114 &338799168
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 942de61fdf33e634284a5236f2fae0a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.ObjectiveHUD
+--- !u!114 &338799169
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c0ad506793b952b4d9ae6bdd5604baa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.DialogueUI
+--- !u!114 &338799170
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 54264390cc6ad354caa1d24b4dd6bea8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.CutsceneManager
+  introCutsceneClip: {fileID: 0}
+  seatingCutsceneClip: {fileID: 0}
+  introVideoUrl: 
+  seatingVideoUrl: 
+  placeholderDuration: 3.2
+--- !u!114 &338799171
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d49cd3ddfaa6bdb42929355e1b324e2a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.AudioManager
+  schoolBellSFX: {fileID: 0}
+  dialogueBlipSFX: {fileID: 0}
+  pickupSuccessSFX: {fileID: 0}
+  pageRipSFX: {fileID: 0}
+  paperRustleSFX: {fileID: 0}
+  teacherAlertSFX: {fileID: 0}
+  deskSlamSFX: {fileID: 0}
+  prankAlarmSFX: {fileID: 0}
+  heartbeatSFX: {fileID: 0}
+  examWinSFX: {fileID: 0}
+  caughtBuzzerSFX: {fileID: 0}
+  prepMusicBGM: {fileID: 0}
+  examTenseBGM: {fileID: 0}
+  sfxVolume: 0.72
+  bgmVolume: 0.35
+--- !u!114 &338799172
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57f092d51994bc74d82fee95c9b885a2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.CheatInventory
+--- !u!4 &338799173
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338799163}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &339083481
 GameObject:
   m_ObjectHideFlags: 0
@@ -49588,6 +49799,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -1728013695380148634, guid: 9af482bd55d933645b0f09d1ae153d1f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 404987434}
+    - targetCorrespondingSourceObject: {fileID: -1728013695380148634, guid: 9af482bd55d933645b0f09d1ae153d1f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 404987438}
   m_SourcePrefab: {fileID: -3956505258223990651, guid: 9af482bd55d933645b0f09d1ae153d1f, type: 3}
 --- !u!4 &404987432 stripped
 Transform:
@@ -49615,6 +49829,21 @@ MonoBehaviour:
   seated: 0
   phaseOffset: 0.5
   seatDropMeters: 0.36
+--- !u!114 &404987438
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 404987433}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d96d6624176038745ac9689b3ff7af99, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.InvigilatorAI
+  walkSpeed: 2.05
+  runSpeed: 3.65
+  visionHalfAngle: 62
 --- !u!1 &405081562
 GameObject:
   m_ObjectHideFlags: 0
@@ -120492,6 +120721,7 @@ GameObject:
   - component: {fileID: 1026393558}
   - component: {fileID: 1026393557}
   - component: {fileID: 1026393556}
+  - component: {fileID: 1026393559}
   m_Layer: 0
   m_Name: Vanity_Countertop
   m_TagString: Untagged
@@ -120592,6 +120822,22 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1026393554}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1026393559
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1026393554}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 479070b6d33f82342877b96cddc2eccc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.PrepInteractable
+  kind: 7
+  promptLabel: Splash Cold Water (Calm Nerves -25% Suspicion)
+  holdDuration: 1.4
+  beaconOffset: {x: 0, y: 0.55, z: 0}
 --- !u!1 &1026565984
 GameObject:
   m_ObjectHideFlags: 0
@@ -132254,6 +132500,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -1728013695380148634, guid: 712a1daa12d9e3f43b0885bd3b67a5d0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1124827878}
+    - targetCorrespondingSourceObject: {fileID: -1728013695380148634, guid: 712a1daa12d9e3f43b0885bd3b67a5d0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1124827883}
+    - targetCorrespondingSourceObject: {fileID: -1728013695380148634, guid: 712a1daa12d9e3f43b0885bd3b67a5d0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1124827882}
   m_SourcePrefab: {fileID: -3956505258223990651, guid: 712a1daa12d9e3f43b0885bd3b67a5d0, type: 3}
 --- !u!4 &1124827876 stripped
 Transform:
@@ -132281,6 +132533,43 @@ MonoBehaviour:
   seated: 1
   phaseOffset: 0.7
   seatDropMeters: 0.36
+--- !u!65 &1124827882
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1124827877}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.85, y: 1.25, z: 0.85}
+  m_Center: {x: 0, y: 0.65, z: 0}
+--- !u!114 &1124827883
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1124827877}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 479070b6d33f82342877b96cddc2eccc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.PrepInteractable
+  kind: 6
+  promptLabel: Copy Cram Strip onto Water Bottle ([4] Sip)
+  holdDuration: 1.6
+  beaconOffset: {x: 0, y: 0.55, z: 0}
 --- !u!1 &1124964698
 GameObject:
   m_ObjectHideFlags: 0
@@ -153639,6 +153928,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1295630260}
+  - component: {fileID: 1295630262}
+  - component: {fileID: 1295630261}
   m_Layer: 0
   m_Name: Sci_Chemistry_1
   m_TagString: Untagged
@@ -153662,6 +153953,43 @@ Transform:
   - {fileID: 1744102780}
   m_Father: {fileID: 339731761}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &1295630261
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1295630259}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.85, y: 1.25, z: 0.85}
+  m_Center: {x: 0, y: 0.65, z: 0}
+--- !u!114 &1295630262
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1295630259}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 479070b6d33f82342877b96cddc2eccc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.PrepInteractable
+  kind: 4
+  promptLabel: Mix Invisible UV Ink on Wrist ([2] UV Light)
+  holdDuration: 1.8
+  beaconOffset: {x: 0, y: 0.55, z: 0}
 --- !u!1 &1297668030
 GameObject:
   m_ObjectHideFlags: 0
@@ -163674,6 +164002,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1379531741}
+  - component: {fileID: 1379531743}
+  - component: {fileID: 1379531742}
   m_Layer: 0
   m_Name: Teachers_Laptop_1
   m_TagString: Untagged
@@ -163697,6 +164027,43 @@ Transform:
   - {fileID: 25882939}
   m_Father: {fileID: 891103438}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &1379531742
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1379531740}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.85, y: 1.25, z: 0.85}
+  m_Center: {x: 0, y: 0.65, z: 0}
+--- !u!114 &1379531743
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1379531740}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 479070b6d33f82342877b96cddc2eccc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.PrepInteractable
+  kind: 0
+  promptLabel: Open Seating Chart (Swap Seat Next to Maya)
+  holdDuration: 0
+  beaconOffset: {x: 0, y: 0.55, z: 0}
 --- !u!1 &1380507127
 GameObject:
   m_ObjectHideFlags: 0
@@ -193222,6 +193589,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1632377349}
+  - component: {fileID: 1632377351}
+  - component: {fileID: 1632377350}
   m_Layer: 0
   m_Name: Lounge_Boombox
   m_TagString: Untagged
@@ -193245,6 +193614,43 @@ Transform:
   - {fileID: 1961217307}
   m_Father: {fileID: 1374716912}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &1632377350
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1632377348}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.85, y: 1.25, z: 0.85}
+  m_Center: {x: 0, y: 0.65, z: 0}
+--- !u!114 &1632377351
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1632377348}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 479070b6d33f82342877b96cddc2eccc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.PrepInteractable
+  kind: 5
+  promptLabel: Grab Prank Alarm Remote ([3] Distract x2)
+  holdDuration: 1.5
+  beaconOffset: {x: 0, y: 0.55, z: 0}
 --- !u!1 &1632621482
 GameObject:
   m_ObjectHideFlags: 0
@@ -193399,6 +193805,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1635597472}
   - component: {fileID: 1635597473}
+  - component: {fileID: 1635597474}
   m_Layer: 0
   m_Name: Principal_MidTable
   m_TagString: Untagged
@@ -193443,6 +193850,22 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.6000002, y: 0.39000005, z: 1.20183}
   m_Center: {x: -0.00024662088, y: 0.19488484, z: -2.4122664e-11}
+--- !u!114 &1635597474
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1635597471}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 479070b6d33f82342877b96cddc2eccc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.PrepInteractable
+  kind: 2
+  promptLabel: Knock on Table to Distract Principal
+  holdDuration: 0
+  beaconOffset: {x: 0, y: 0.55, z: 0}
 --- !u!1 &1635952181
 GameObject:
   m_ObjectHideFlags: 0
@@ -247637,6 +248060,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2088423417}
+  - component: {fileID: 2088423419}
+  - component: {fileID: 2088423418}
   m_Layer: 0
   m_Name: Lib_Encyclo
   m_TagString: Untagged
@@ -247660,6 +248085,43 @@ Transform:
   - {fileID: 1656873}
   m_Father: {fileID: 1864219210}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &2088423418
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2088423416}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.85, y: 1.25, z: 0.85}
+  m_Center: {x: 0, y: 0.65, z: 0}
+--- !u!114 &2088423419
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2088423416}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 479070b6d33f82342877b96cddc2eccc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamPanic.Gameplay.PrepInteractable
+  kind: 3
+  promptLabel: Rip Formula Page from Textbook ([1] Crib)
+  holdDuration: 1.8
+  beaconOffset: {x: 0, y: 0.55, z: 0}
 --- !u!1001 &2088524616
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -253562,3 +254024,4 @@ SceneRoots:
   - {fileID: 1314327777}
   - {fileID: 1931286401}
   - {fileID: 480250890}
+  - {fileID: 338799173}

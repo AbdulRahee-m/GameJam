@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using ExamPanic.Gameplay;
 
 namespace ExamPanic.Player
 {
@@ -57,6 +58,26 @@ namespace ExamPanic.Player
 
         private void Update()
         {
+            // When UI modal / cutscene / seating chart / results needs mouse, keep cursor unlocked & banner hidden
+            if (GameFlowManager.Instance != null && GameFlowManager.Instance.IsCursorNeededForUI())
+            {
+                if (Cursor.lockState != CursorLockMode.None)
+                {
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
+                cursorLocked = false;
+                if (clickToPlayBanner != null) clickToPlayBanner.SetActive(false);
+                return;
+            }
+
+            // During Exam Phase, ExamPhaseController owns seated camera + mouse look!
+            if (GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase)
+            {
+                if (clickToPlayBanner != null) clickToPlayBanner.SetActive(false);
+                return;
+            }
+
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
 
