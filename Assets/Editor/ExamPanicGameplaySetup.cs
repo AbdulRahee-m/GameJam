@@ -11,25 +11,15 @@ namespace ExamPanic.EditorTools
     {
         static ExamPanicGameplaySetup()
         {
-            // Automatically upgrade scene to ithappy Animals FREE (2 Cats + 1 Dog) + Navy/Gold room boards + solid collisions!
+            // Automatically apply World Polish v4 (relocated Barnaby, 41 redesigned boards/plaques/chalkboards,
+            // 30 cast voices, 16 NPCVoiceReactors, 40 interactive world props, and solid collisions) once cleanly!
             EditorApplication.delayCall += () =>
             {
                 if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
                 if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ithappy/Animals_FREE/Prefabs/Kitty_001.prefab") == null) return;
-                GameObject barnaby = GameObject.Find("SchoolPet_Barnaby");
-                bool needsPetUpgrade = barnaby == null;
-                bool needsBoardUpgrade = GameObject.Find("AcademyBoardTitle") == null;
-                if (!needsPetUpgrade && !needsBoardUpgrade) return;
+                if (GameObject.Find("WorldPolishV4_Applied") != null) return;
 
-                SpawnSchoolCats();
-                UpgradeCorridorRoomBoards();
-                FixAllSolidObjectCollisions();
-                var scene = EditorSceneManager.GetActiveScene();
-                if (scene.IsValid())
-                {
-                    EditorSceneManager.MarkSceneDirty(scene);
-                    EditorSceneManager.SaveScene(scene);
-                }
+                WireGameplayIntoActiveScene();
             };
         }
         [MenuItem("Exam Panic/Wire Complete Gameplay Systems into Scene")]
@@ -105,11 +95,17 @@ namespace ExamPanic.EditorTools
             // 5 physical theory textbooks on Library shelf
             wired += SpawnLibraryTheoryBooks();
 
-            // 3 cute animated rigged School Cats across the map (Mochi, Shadow, Biscuit)!
+            // 3 cute animated rigged School Pets (2 Cats: Mochi & Shadow + 1 Dog: Barnaby in Principal's Office!)
             wired += SpawnSchoolCats();
 
-            // Upgrade all corridor room name plaques to Reference Image #4 (Navy & Brass-Gold Chamfered Plaques)!
+            // Redesign ALL 41 school boards, header/blade signs, real-name faculty plaques, green noticeboards & chalkboards!
             UpgradeCorridorRoomBoards();
+
+            // Wire full-cast reactive NPC voice lines & [E] banter across ALL 16 school NPCs (incl. Washroom Chloe!)
+            int npcCount = WireFullCastVoiceReactors();
+
+            // Wire 40+ interactive world props across ALL 10 school zones for rich exploration!
+            int propCount = WireInteractiveWorldProps();
 
             // Ensure EVERY solid furniture prop, desk, table, locker, sofa, bookshelf, counter & NPC has a solid collider!
             FixAllSolidObjectCollisions();
@@ -118,12 +114,19 @@ namespace ExamPanic.EditorTools
             AttachCrookedCornerSlip("MirrorFrame_2", "Mirror2_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
             AttachCrookedCornerSlip("MirrorFrame_3", "Mirror3_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
 
+            // Stamp version marker so InitializeOnLoad knows World Polish v4 is baked into the scene cleanly
+            if (GameObject.Find("WorldPolishV4_Applied") == null)
+            {
+                GameObject marker = new GameObject("WorldPolishV4_Applied");
+                marker.transform.SetParent(mgr.transform, false);
+            }
+
             // 4. Mark scene dirty and save cleanly
             var scene = EditorSceneManager.GetActiveScene();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
 
-            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired} Plan v3 Interactables + 5 Textbooks + 3 School Cats into '{scene.name}'!");
+            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired} Quest Interactables, {npcCount} Voiced NPCs, {propCount} Interactive World Props, 30 Voice Clips & 41 Westwood Academy Boards into '{scene.name}'!");
         }
 
         private static void EnsureThemeAsset()
@@ -168,8 +171,46 @@ namespace ExamPanic.EditorTools
             am.voiceTeacherOverdue      = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_teacher_overdue.mp3", false);
             am.voiceTeacherCaught       = LoadAndOptimizeAudio("Assets/Audio/Voices/voice_teacher_caught.mp3", false);
 
+            // Wire all 20 new Westwood Academy Full-Cast Neural Voice Clips!
+            if (am.castVoices == null) am.castVoices = new System.Collections.Generic.List<AudioManager.NamedVoiceClip>();
+            am.castVoices.Clear();
+            var castFiles = new (string key, string file)[]
+            {
+                ("chloe_washroom_1", "voice_chloe_washroom_1.mp3"),
+                ("chloe_washroom_2", "voice_chloe_washroom_2.mp3"),
+                ("chloe_dryer",      "voice_chloe_dryer.mp3"),
+                ("principal_warn",   "voice_principal_warn.mp3"),
+                ("principal_talk",   "voice_principal_talk.mp3"),
+                ("ms_nair",          "voice_ms_nair.mp3"),
+                ("dr_takahashi",     "voice_dr_takahashi.mp3"),
+                ("mr_pendelton",     "voice_mr_pendelton.mp3"),
+                ("tessa_lobby",      "voice_tessa_lobby.mp3"),
+                ("devon_lobby",      "voice_devon_lobby.mp3"),
+                ("yuki_locker",      "voice_yuki_locker.mp3"),
+                ("marcus_board",     "voice_marcus_board.mp3"),
+                ("zoe_phone",        "voice_zoe_phone.mp3"),
+                ("noah_sofa",        "voice_noah_sofa.mp3"),
+                ("hana_library",     "voice_hana_library.mp3"),
+                ("liam_library",     "voice_liam_library.mp3"),
+                ("dev_sciencelab",   "voice_dev_sciencelab.mp3"),
+                ("eva_class102",     "voice_eva_class102.mp3"),
+                ("maya_whisper",     "voice_maya_whisper.mp3"),
+                ("sterling_rush",    "voice_sterling_rush.mp3"),
+            };
+
+            int castLoaded = 0;
+            foreach (var (key, file) in castFiles)
+            {
+                AudioClip c = LoadAndOptimizeAudio($"Assets/Audio/Voices/{file}", false);
+                if (c != null)
+                {
+                    am.castVoices.Add(new AudioManager.NamedVoiceClip { key = key, clip = c });
+                    castLoaded++;
+                }
+            }
+
             EditorUtility.SetDirty(am);
-            Debug.Log("[ExamPanicGameplaySetup] Wired 15/15 AudioClips (4 dynamic BGM tracks + corridor student chatter + 10 ElevenLabs NPC voices) with WebGL Vorbis optimization!");
+            Debug.Log($"[ExamPanicGameplaySetup] Wired 15 core AudioClips + {castLoaded}/{castFiles.Length} Full-Cast Voice Clips with WebGL Vorbis optimization!");
         }
 
         private static AudioClip LoadAndOptimizeAudio(string assetPath, bool isLoopingMusic)
@@ -364,7 +405,7 @@ namespace ExamPanic.EditorTools
             {
                 ("Mochi",   false, kittyPrefab, kittyCtrl, new Vector3( 5.10f, 0f,  4.95f), -135f, 0.42f, 0.85f), // Cat 1: Student Lounge carpet
                 ("Shadow",  false, kittyPrefab, kittyCtrl, new Vector3(-7.45f, 0f,  7.60f),   35f, 0.42f, 0.70f), // Cat 2: Library cozy corner
-                ("Barnaby", true,  dogPrefab,   dogCtrl,   new Vector3( 2.65f, 0f, -2.50f), -145f, 0.62f, 1.05f)  // Dog 1: Main Lobby sunlit floor
+                ("Barnaby", true,  dogPrefab,   dogCtrl,   new Vector3( 5.85f, 0f, 24.35f), -140f, 0.62f, 0.72f)  // Dog 1: Principal Margaret Hale's cozy office rug!
             };
 
             int made = 0;
@@ -435,95 +476,431 @@ namespace ExamPanic.EditorTools
         }
 
         /// <summary>
-        /// Reference Image #4: Restyles corridor room boards into crisp Navy & Brass-Gold Chamfered Double-Bordered Plaques
-        /// with an engraved gold book-and-laurel emblem and clean ivory lettering!
+        /// World Polish v4: Refreshes ALL 41 crisp high-DPI Westwood Academy graphics (HeaderSigns, BladeSigns,
+        /// real-name TeacherPlaques, Banners, Posters), upgrades all 7 Green Noticeboards with crisp readable
+        /// memo sheets, and mounts chalk writing onto Science Lab, Class 102, and Exam Hall Blackboards!
         /// </summary>
         private static void UpgradeCorridorRoomBoards()
         {
-            if (!AssetDatabase.IsValidFolder("Assets/Materials"))
-                AssetDatabase.CreateFolder("Assets", "Materials");
-            if (!AssetDatabase.IsValidFolder("Assets/Materials/RoomBoards"))
-                AssetDatabase.CreateFolder("Assets/Materials", "RoomBoards");
-
+            const string graphicsDir = "Assets/Materials/SchoolV5/Graphics";
+            AssetDatabase.Refresh();
             Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            string texPath = "Assets/Materials/RoomBoards/AcademyPlaque_Base.png";
-            Texture2D baseTex = AcademyUIArt.CreateRoomPlaqueTexture("");
-            System.IO.File.WriteAllBytes(texPath, baseTex.EncodeToPNG());
-            AssetDatabase.ImportAsset(texPath, ImportAssetOptions.ForceSynchronousImport);
-            Texture2D savedTex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
 
-            string matPath = "Assets/Materials/RoomBoards/AcademyPlaque_NavyGold.mat";
-            Material plaqueMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
-            if (plaqueMat == null)
+            // 1. Ensure EVERY PNG in Assets/Materials/SchoolV5/Graphics/ imports crisp at 1024px with Aniso=8 & Clamp!
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { graphicsDir });
+            foreach (string guid in guids)
             {
-                plaqueMat = new Material(urpLit);
-                AssetDatabase.CreateAsset(plaqueMat, matPath);
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                TextureImporter ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (ti != null)
+                {
+                    bool changed = ti.maxTextureSize < 1024 || ti.wrapMode != TextureWrapMode.Clamp || ti.anisoLevel < 8;
+                    if (changed)
+                    {
+                        ti.maxTextureSize = 1024;
+                        ti.wrapMode = TextureWrapMode.Clamp;
+                        ti.filterMode = FilterMode.Trilinear;
+                        ti.anisoLevel = 8;
+                        ti.mipmapEnabled = true;
+                        ti.SaveAndReimport();
+                    }
+                }
+
+                // Refresh or create matching .mat so every plaque/blade/header/poster automatically displays the new texture!
+                string baseName = System.IO.Path.GetFileNameWithoutExtension(path);
+                string matPath = $"{graphicsDir}/{baseName}.mat";
+                Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                if (mat == null)
+                {
+                    mat = new Material(urpLit);
+                    AssetDatabase.CreateAsset(mat, matPath);
+                }
+                mat.shader = urpLit;
+                if (tex != null)
+                {
+                    if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+                    if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+                }
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.24f);
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.06f);
+                EditorUtility.SetDirty(mat);
             }
-            plaqueMat.shader = urpLit;
-            if (savedTex != null) plaqueMat.SetTexture("_BaseMap", savedTex);
-            plaqueMat.SetColor("_BaseColor", Color.white);
-            plaqueMat.SetFloat("_Metallic", 0.25f);
-            plaqueMat.SetFloat("_Smoothness", 0.42f);
-            EditorUtility.SetDirty(plaqueMat);
 
-            var labelMap = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase)
-            {
-                { "Sign_StudentLounge", "STUDENT LOUNGE" },
-                { "Sign_ExamHall",      "EXAM HALL" },
-                { "Door_Library",       "LIBRARY" },
-                { "Door_ScienceLab",    "SCIENCE LAB" },
-                { "Door_TeachersRoom",  "TEACHER'S ROOM" },
-                { "Door_Washroom",      "RESTROOM" },
-                { "Door_Classroom102",  "ROOM 102" },
-                { "Door_PrincipalsOffice", "PRINCIPAL'S OFFICE" },
-                { "Door_Locked_Class101", "ROOM 101" },
-                { "Door_Locked_ComputerLab", "COMPUTER LAB" },
-                { "Door_Locked_Nurse",  "NURSE'S OFFICE" },
-                { "Door_Locked_Janitor","JANITOR CLOSET" }
-            };
-
-            int upgraded = 0;
+            // 2. Clean up any legacy 3D TextMesh ("AcademyBoardTitle") overlays from previous passes and restore crisp GraphicFace mats!
+            int cleanedSigns = 0;
             foreach (GameObject go in Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
             {
-                if (!go.name.StartsWith("Sign_") && !go.name.StartsWith("RoomPlaque_")) continue;
-                Renderer r = go.GetComponent<Renderer>();
-                if (r == null) continue;
-
-                // Determine crisp room label from object or parent door name
-                string title = "";
-                if (labelMap.TryGetValue(go.name, out string direct)) title = direct;
-                else if (go.transform.parent != null && labelMap.TryGetValue(go.transform.parent.name, out string par)) title = par;
-                else title = go.name.Replace("Sign_", "").Replace("RoomPlaque_", "").Replace("_", " ").ToUpperInvariant();
-
-                r.sharedMaterial = plaqueMat;
-
-                // Ensure crisp ivory 3D text centered in the right-hand field of the Navy & Gold plaque
                 Transform oldTxt = go.transform.Find("AcademyBoardTitle");
                 if (oldTxt != null) Object.DestroyImmediate(oldTxt.gameObject);
 
-                GameObject txtGO = new GameObject("AcademyBoardTitle");
-                txtGO.transform.SetParent(go.transform, false);
-                txtGO.transform.localPosition = new Vector3(0.11f, 0f, -0.02f);
-                txtGO.transform.localRotation = Quaternion.identity;
-                Vector3 ls = go.transform.lossyScale;
-                txtGO.transform.localScale = new Vector3(
-                    1f / Mathf.Max(0.05f, Mathf.Abs(ls.x)),
-                    1f / Mathf.Max(0.05f, Mathf.Abs(ls.y)),
-                    1f
-                );
-
-                TextMesh tm = txtGO.AddComponent<TextMesh>();
-                tm.text = title;
-                tm.fontSize = 48;
-                tm.characterSize = 0.032f;
-                tm.anchor = TextAnchor.MiddleCenter;
-                tm.alignment = TextAlignment.Center;
-                tm.fontStyle = FontStyle.Bold;
-                tm.color = new Color(0.96f, 0.93f, 0.86f);
-                upgraded++;
+                if (go.name == "Sign_StudentLounge" || go.name == "Sign_ExamHall")
+                {
+                    string matName = go.name == "Sign_StudentLounge" ? "Sign_STUDENT_LOUNGE" : "Sign_EXAM_HALL";
+                    Material restored = AssetDatabase.LoadAssetAtPath<Material>($"{graphicsDir}/{matName}.mat");
+                    Transform face = go.transform.Find("GraphicFace");
+                    if (face != null && restored != null)
+                    {
+                        Renderer fr = face.GetComponent<Renderer>();
+                        if (fr != null) fr.sharedMaterial = restored;
+                        cleanedSigns++;
+                    }
+                    else if (restored != null)
+                    {
+                        Renderer r = go.GetComponent<Renderer>();
+                        if (r != null) { r.sharedMaterial = restored; cleanedSigns++; }
+                    }
+                }
             }
 
-            Debug.Log($"[ExamPanicGameplaySetup] Upgraded {upgraded} corridor Room Name Boards to Navy & Brass-Gold Academy plaques!");
+            // 3. Upgrade all Green Noticeboards (replace blocky placeholder rectangles with crisp Academy Noticeboard graphic!)
+            Material noticeMat = AssetDatabase.LoadAssetAtPath<Material>($"{graphicsDir}/NoticeBoard_AcademyMemos.mat");
+            string[] greenBoards =
+            {
+                "Lobby_GreenNoticeBoard", "Corridor_GreenBoard_1", "Lounge_GreenBoard",
+                "C102_GreenBoard_W", "Teachers_GreenBoard_S", "Exam_GreenBackR"
+            };
+            int boardsUpgraded = 0;
+            if (noticeMat != null)
+            {
+                foreach (string bn in greenBoards)
+                {
+                    GameObject b = GameObject.Find(bn);
+                    if (b == null) continue;
+
+                    // Remove legacy blank white/yellow/red cube placeholders
+                    string[] oldBits = { "Notice1", "Hdr1", "Notice2", "Notice3", "Notice4", "Hdr4", "AcademyNoticeFace" };
+                    foreach (string bit in oldBits)
+                    {
+                        Transform child = b.transform.Find(bit);
+                        if (child != null) Object.DestroyImmediate(child.gameObject);
+                    }
+
+                    Transform greenBg = b.transform.Find("GreenBg");
+                    Vector2 sz = greenBg != null ? new Vector2(greenBg.localScale.x, greenBg.localScale.y) : new Vector2(1.55f, 0.96f);
+
+                    GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    quad.name = "AcademyNoticeFace";
+                    Object.DestroyImmediate(quad.GetComponent<Collider>());
+                    quad.transform.SetParent(b.transform, false);
+                    quad.transform.localPosition = new Vector3(0f, 0f, -0.044f);
+                    quad.transform.localRotation = Quaternion.identity;
+                    quad.transform.localScale = new Vector3(sz.x, sz.y, 1f);
+                    quad.GetComponent<Renderer>().sharedMaterial = noticeMat;
+                    boardsUpgraded++;
+                }
+            }
+
+            // 4. Mount crisp handwritten Chalkboard writing overlays onto Science Lab, Class 102, and Exam Hall Blackboards!
+            int chalks = 0;
+            chalks += MountChalkboardDecal("Class102_Blackboard", $"{graphicsDir}/Chalk_Class102.mat");
+            chalks += MountChalkboardDecal("Sci_Blackboard",      $"{graphicsDir}/Chalk_ScienceLab.mat");
+            chalks += MountChalkboardDecal("ExamHall_Blackboard", $"{graphicsDir}/Chalk_ExamHall.mat");
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[ExamPanicGameplaySetup] Refreshed {guids.Length} Westwood Academy graphics, cleaned {cleanedSigns} signs, upgraded {boardsUpgraded} green noticeboards & {chalks} classroom chalkboards!");
+        }
+
+        private static int MountChalkboardDecal(string boardName, string matPath)
+        {
+            GameObject bb = GameObject.Find(boardName);
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (bb == null || mat == null) return 0;
+
+            string decalName = $"{boardName}_ChalkWriting";
+            GameObject old = GameObject.Find(decalName);
+            if (old != null) Object.DestroyImmediate(old);
+
+            Renderer[] rends = bb.GetComponentsInChildren<Renderer>();
+            if (rends.Length == 0) return 0;
+            Bounds b = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+
+            // All 3 school blackboards sit on the NORTH wall of their rooms, so their front writing face looks -Z (Quaternion.identity for Quad)!
+            GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            q.name = decalName;
+            Object.DestroyImmediate(q.GetComponent<Collider>());
+            q.transform.SetParent(bb.transform.parent, true);
+            q.transform.position = new Vector3(b.center.x, b.center.y + 0.03f, b.min.z - 0.014f);
+            q.transform.rotation = Quaternion.identity;
+            q.transform.localScale = new Vector3(b.size.x * 0.90f, b.size.y * 0.80f, 1f);
+            q.GetComponent<Renderer>().sharedMaterial = mat;
+            return 1;
+        }
+
+        /// <summary>
+        /// Wires expressive spoken neural voices, real character names, [E] chat banter, and stare/proximity
+        /// triggers onto EVERY non-exam NPC in Westwood Academy (including Chloe in the Washroom!).
+        /// </summary>
+        private static int WireFullCastVoiceReactors()
+        {
+            int count = 0;
+
+            // WASHROOM — Chloe shouts "Ew! Pervert!! Get lost!" when stared at or spoken to!
+            count += WireNPCVoice("NPC_Washroom_Sink", "Chloe", "Washroom",
+                "chloe_washroom_1", "Ew! Pervert!! Get lost!",
+                "chloe_washroom_2", "Seriously?! Are you deaf?! OUT, RIGHT NOW!!",
+                enableStare: true, angry: true, allowDuringPass: true, stareDist: 3.9f, stareSecs: 0.90f);
+
+            // PRINCIPAL'S OFFICE — Principal Margaret Hale
+            count += WireNPCVoice("NPC_Principal_Desk", "Principal Margaret Hale", "Head of Academy",
+                "principal_warn", "Excuse me! Students do NOT linger behind my desk — get to your examination!",
+                "principal_talk", "Shouldn't you be revising for Mr. Sterling's exam? Don't touch my laptop!",
+                enableStare: true, angry: true, allowDuringPass: false, stareDist: 3.1f, stareSecs: 1.55f);
+
+            // TEACHER'S ROOM — Real Named Westwood Faculty!
+            count += WireNPCVoice("NPC_Teachers_Typing1", "Ms. Priya Nair", "Room 102 · Math",
+                "ms_nair", "Hey! Staff only — did you just try to peek at my grading rubric?!",
+                "", "", enableStare: true, angry: true, allowDuringPass: false, stareDist: 2.8f, stareSecs: 1.50f);
+
+            count += WireNPCVoice("NPC_Teachers_Typing2", "Dr. Kenji Takahashi", "Science Lab",
+                "dr_takahashi", "Five minutes until finals and you're sightseeing in the faculty room?!",
+                "", "", enableStare: false, angry: true, allowDuringPass: false, stareDist: 3.0f, stareSecs: 1.8f);
+
+            count += WireNPCVoice("NPC_Teachers_Coffee", "Mr. Arthur Pendelton", "Room 101 · English",
+                "mr_pendelton", "Hands off my espresso, kid. I have ninety essays to mark before noon.",
+                "", "", enableStare: false, angry: true, allowDuringPass: false, stareDist: 3.0f, stareSecs: 1.8f);
+
+            // MAIN LOBBY — Tessa & Devon
+            count += WireNPCVoice("NPC_Lobby_Chat1", "Tessa", "Classmate",
+                "tessa_lobby", "Wait, you didn't study AT ALL?! Dude, check Room 102's desk before the bell!",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.2f, stareSecs: 2.0f);
+
+            count += WireNPCVoice("NPC_Lobby_Chat2", "Devon", "Classmate",
+                "devon_lobby", "I heard Mr. Sterling is super strict today. Do NOT get caught looking sideways!",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.2f, stareSecs: 2.0f);
+
+            // CORRIDOR — Yuki & Marcus
+            count += WireNPCVoice("NPC_Corridor_OpenLocker", "Yuki", "Classmate",
+                "yuki_locker", "Ugh, my locker's jammed again! Wait—did someone drop a phone in here earlier?",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
+
+            count += WireNPCVoice("NPC_Corridor_Noticeboard", "Marcus", "Classmate",
+                "marcus_board", "Did you read the daily notice yet? They actually closed a room today!",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
+
+            // STUDENT LOUNGE — Zoe & Sleepy Noah
+            count += WireNPCVoice("NPC_Lounge_Phone", "Zoe", "Classmate",
+                "zoe_phone", "Hold on, I'm on the phone! Yeah, totally—someone left free ice cream on the snack table!",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
+
+            count += WireNPCVoice("NPC_Lounge_Sofa", "Noah", "Sleepy Classmate",
+                "noah_sofa", "Five minutes till the exam? Nah... ten more seconds of nap first...",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
+
+            // LIBRARY — Hana & Liam
+            count += WireNPCVoice("NPC_Library_Studier", "Hana", "Library Studier",
+                "hana_library", "Shhh!! Mrs. Vance will murder us if we talk—grab the right theory textbook quietly!",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
+
+            count += WireNPCVoice("NPC_Library_Browser", "Liam", "Library Browser",
+                "liam_library", "All five theory books look identical from the back—hope you checked which paper it is!",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
+
+            // SCIENCE LAB — Dev
+            count += WireNPCVoice("NPC_ScienceLab_Student", "Dev", "Lab Partner",
+                "dev_sciencelab", "Whoa, careful! That invisible UV ink only glows when you hold the penlight!",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
+
+            // ROOM 102 — Eva & Kai (after Kai's bottle quest completes, [E] still lets you talk to him!)
+            count += WireNPCVoice("NPC_Class102_Cram2", "Eva", "Cramming Classmate",
+                "eva_class102", "Don't talk to me right now, I'm trying to memorize twelve chapters in four minutes!!",
+                "", "", enableStare: false, angry: true, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
+
+            count += WireNPCVoice("NPC_Class102_Cram1", "Kai", "Best Friend",
+                "", "Thanks again for opening my bottle! Look for my bonus slip behind Washroom Mirror 3!",
+                "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
+
+            return count;
+        }
+
+        private static int WireNPCVoice(string npcObjName, string charName, string role,
+            string v1, string l1, string v2, string l2,
+            bool enableStare, bool angry, bool allowDuringPass, float stareDist, float stareSecs)
+        {
+            GameObject go = GameObject.Find(npcObjName);
+            if (go == null)
+            {
+                Debug.LogWarning($"[ExamPanicGameplaySetup] Could not find NPC '{npcObjName}' for voice wiring!");
+                return 0;
+            }
+
+            NPCVoiceReactor rx = EnsureComp<NPCVoiceReactor>(go);
+            rx.characterName = charName;
+            rx.roleTitle = role;
+            rx.primaryVoiceKey = v1;
+            rx.primaryLine = l1;
+            rx.secondaryVoiceKey = v2;
+            rx.secondaryLine = l2;
+            rx.enableStareTrigger = enableStare;
+            rx.isAngryReaction = angry;
+            rx.allowDuringWashroomPass = allowDuringPass;
+            rx.stareDistance = stareDist;
+            rx.stareSecondsRequired = stareSecs;
+            EditorUtility.SetDirty(rx);
+
+            // Ensure raycast hits NPC cleanly for [E] Talk!
+            if (go.GetComponentInChildren<Collider>() == null)
+            {
+                CapsuleCollider cc = go.AddComponent<CapsuleCollider>();
+                cc.isTrigger = false;
+                cc.center = new Vector3(0f, 0.85f, 0f);
+                cc.radius = 0.30f;
+                cc.height = 1.70f;
+            }
+            return 1;
+        }
+
+        /// <summary>
+        /// Wires 40+ tactile, funny, zero-clutter interactive world props across all 10 school zones!
+        /// </summary>
+        private static int WireInteractiveWorldProps()
+        {
+            int n = 0;
+
+            // --- MAIN LOBBY ---
+            n += WireWorldProp("Trophy_Goblets",         WorldPropActionKind.InspectQuip,           "Inspect Westwood Trophy Case",    "TROPHY CASE",
+                "1994 Debate Champions, 2019 Science Bowl Gold... and zero trophies for 'Last-Minute Cramming.'",
+                "Wait—someone scratched 'CHECK ROOM 102 DESK' into the brass goblet base!");
+            n += WireWorldProp("Trophy_Horse",           WorldPropActionKind.InspectQuip,           "Inspect Bronze Horse Trophy",     "TROPHY CASE",
+                "Awarded to Westwood Track Team. Good practice for the 35-second Bell Rush sprint!", "");
+            n += WireWorldProp("Lobby_GreenNoticeBoard", WorldPropActionKind.ReadBoardOrNote,       "Read Main Noticeboard",           "DAILY NOTICE", "", "");
+            n += WireWorldProp("Lobby_CCTV",             WorldPropActionKind.InspectQuip,           "Wave at Security Camera",         "SECURITY CCTV",
+                "You wave awkwardly at the blinking red lens. Principal Margaret Hale is definitely judging you.", "");
+
+            // --- MAIN CORRIDOR ---
+            n += WireWorldProp("Corr_WaterFountain",     WorldPropActionKind.WaterFountainCalm,     "Drink Cold Water (-5% Stress)",   "WATER FOUNTAIN", "", "");
+            n += WireWorldProp("Corr_FireAlarm_1",       WorldPropActionKind.FireAlarmTempt,        "Inspect Fire Alarm Pull",         "FIRE ALARM", "", "");
+            n += WireWorldProp("Corr_FireAlarm_2",       WorldPropActionKind.FireAlarmTempt,        "Inspect Fire Alarm Pull",         "FIRE ALARM", "", "");
+            n += WireWorldProp("Corr_FireExt_1",         WorldPropActionKind.InspectQuip,           "Inspect Fire Extinguisher",       "SAFETY GEAR",
+                "Inspected last month. Sadly cannot extinguish my burning GPA.", "");
+            n += WireWorldProp("Corr_WallClock",         WorldPropActionKind.GrandfatherClockChime, "Check Hallway Clock",             "HALLWAY CLOCK", "", "");
+            n += WireWorldProp("Corridor_GreenBoard_1",  WorldPropActionKind.ReadBoardOrNote,       "Read Corridor Noticeboard",       "DAILY NOTICE", "", "");
+            n += WireWorldProp("Corridor_CorkBoard_2",   WorldPropActionKind.ReadBoardOrNote,       "Read Student Flyers",             "CORRIDOR FLYERS",
+                "Flyer: 'Lost Smartphone! Reward: eternal gratitude. Last seen near the Lounge, Lockers, or Room 102!'", "");
+
+            // --- STUDENT LOUNGE ---
+            n += WireWorldProp("Lounge_Dartboard",       WorldPropActionKind.DartboardThrow,        "Throw a Dart",                    "DARTBOARD", "", "");
+            n += WireWorldProp("Lounge_Ukulele",         WorldPropActionKind.UkuleleStrum,          "Strum the Ukulele",               "UKULELE", "", "");
+            n += WireWorldProp("Lounge_Boombox",         WorldPropActionKind.BoomboxToggle,         "Tap Retro Boombox",               "BOOMBOX", "", "");
+            n += WireWorldProp("Lounge_ChessSet",        WorldPropActionKind.ChessMove,             "Make a Chess Move",               "LOUNGE CHESS", "", "");
+            n += WireWorldProp("Lounge_Kettle",          WorldPropActionKind.InspectQuip,           "Check Lounge Kettle",             "ELECTRIC KETTLE",
+                "Still piping hot! Student Council must have brewed emergency midnight cramming tea.", "");
+            n += WireWorldProp("Lounge_MenuBoard",       WorldPropActionKind.ReadBoardOrNote,       "Read Lounge Menu Board",          "LOUNGE SPECIALS",
+                "TODAY'S MENU: Brain-Freeze Ice Cream ($10 — makes classmates sneeze!), Mystery Croissant, Double Espresso.", "");
+            n += WireWorldProp("Lounge_Croissant",       WorldPropActionKind.InspectQuip,           "Inspect Half-Eaten Croissant",    "MYSTERY PASTRY",
+                "Rock solid. Could probably break open a locked door with this thing.", "");
+
+            // --- LIBRARY ---
+            n += WireWorldProp("Lib_Bust",               WorldPropActionKind.InspectQuip,           "Inspect Founder's Marble Bust",   "MARBLE BUST",
+                "Founder Nathaniel Westwood (1898). His marble eyes look deeply disappointed in my study habits.", "");
+            n += WireWorldProp("Lib_DeskLamp1",          WorldPropActionKind.DeskLampToggle,        "Switch Library Desk Lamp",        "DESK LAMP", "", "");
+            n += WireWorldProp("Lib_Magnifier",          WorldPropActionKind.InspectQuip,           "Peek Through Magnifying Glass",   "MAGNIFYING GLASS",
+                "Great for reading microscopic cheat notes... or pretending to be Sherlock Holmes.", "");
+            n += WireWorldProp("Lib_Laptop2",            WorldPropActionKind.InspectQuip,           "Check Library Catalog PC",        "LIBRARY CATALOG",
+                "5 Theory Textbooks on shelf: Banana Theory, Sock Paradox, Pigeon Logic, Sandwich Law, Strategic Napping.", "");
+
+            // --- SCIENCE LAB ---
+            n += WireWorldProp("Sci_Bunsen",             WorldPropActionKind.BunsenBurnerToggle,    "Ignite / Toggle Bunsen Burner",   "BUNSEN BURNER", "", "");
+            n += WireWorldProp("Sci_Microscope",         WorldPropActionKind.InspectQuip,           "Look Into Lab Microscope",        "MICROSCOPE",
+                "Tiny cells dividing neatly under the lens. Even that amoeba is more prepared for finals than me.", "");
+            n += WireWorldProp("Sci_Projector",          WorldPropActionKind.InspectQuip,           "Spin 8mm Film Projector",         "8MM PROJECTOR",
+                "*Click-whirrr!* Vintage 1974 lab safety film reel. Nobody has touched this since Principal Hale was a student.", "");
+            n += WireWorldProp("Sci_Multimeter",         WorldPropActionKind.InspectQuip,           "Test Retro Multimeter",           "MULTIMETER",
+                "Needle spikes to 999 Volts! Wait—that's just measuring my current exam anxiety.", "");
+            n += WireWorldProp("Sci_MedBox",             WorldPropActionKind.InspectQuip,           "Inspect Lab First-Aid Kit",       "FIRST-AID KIT",
+                "Bandages, eye wash, and zero cures for forgetting to study for 12 years.", "");
+            n += WireWorldProp("Sci_Blackboard",         WorldPropActionKind.ReadBoardOrNote,       "Read Science Lab Chalkboard",     "DR. TAKAHASHI'S BOARD",
+                "\"OPTICAL REAGENT LAB: Luminol + H2O2 -> Blue UV Glow. Mix carefully on Bench 3!\"", "");
+
+            // --- CLASSROOM 102 ---
+            n += WireWorldProp("Class102_AlarmClock",    WorldPropActionKind.AlarmClockRing,        "Ring Teacher's Alarm Clock",      "ALARM CLOCK", "", "");
+            n += WireWorldProp("Class102_CRTTV",         WorldPropActionKind.CrtTvSmack,            "Tap Retro CRT Television",        "AV CART TV", "", "");
+            n += WireWorldProp("Class102_Apple",         WorldPropActionKind.InspectQuip,           "Inspect Teacher's Shiny Apple",   "RED APPLE",
+                "Polished to a literal mirror shine. Someone is desperately trying to bribe Ms. Priya Nair for extra credit.", "");
+            n += WireWorldProp("Class102_Blackboard",    WorldPropActionKind.ReadBoardOrNote,       "Read Room 102 Chalkboard",        "MS. NAIR'S BOARD",
+                "\"f'(x) = 2x + 3. Check the Teacher's Desk for today's paper theory code — Late Bell locks after 35s!\"", "");
+            n += WireWorldProp("Class102_Backpack1",     WorldPropActionKind.InspectQuip,           "Peek at Classmate's Backpack",    "STUDENT BACKPACK",
+                "Stuffed with 14 highlighters, energy drinks, and tear-stained calculus flashcards.", "");
+
+            // --- TEACHER'S ROOM ---
+            n += WireWorldProp("Teachers_Kettle",        WorldPropActionKind.InspectQuip,           "Check Faculty Espresso Kettle",   "FACULTY COFFEE",
+                "Triple-strength dark roast. Mr. Pendelton runs entirely on this liquid rocket fuel.", "");
+            n += WireWorldProp("Teachers_Croissant",     WorldPropActionKind.InspectQuip,           "Eye the Faculty Croissant",       "STAFF PASTRY",
+                "Freshly buttered staff-only pastry... better not steal it or Ms. Nair will flunk me on sight!", "");
+            n += WireWorldProp("Teachers_Laptop_2",      WorldPropActionKind.InspectQuip,           "Glance at Faculty Laptop",        "STAFF LAPTOP",
+                "Screen locked! Screensaver reads: 'Grading 140 Papers — Do Not Disturb.'", "");
+            n += WireWorldProp("Teachers_GreenBoard_S",  WorldPropActionKind.ReadBoardOrNote,       "Read Faculty Bulletin Board",     "FACULTY BOARD",
+                "STAFF MEMO: Remember to lock the Exam Hall doors 35 seconds after the Prep Bell! — Principal Margaret Hale", "");
+
+            // --- WASHROOM ---
+            n += WireWorldProp("HandDryer_Body",         WorldPropActionKind.HandDryerBlast,        "Blast Chrome Hand Dryer",         "HAND DRYER", "", "");
+            n += WireWorldProp("Sink_1",                 WorldPropActionKind.WashroomSinkSplash,    "Splash Cold Water (-8% Stress)",  "WASHROOM SINK", "", "");
+            n += WireWorldProp("Sink_3",                 WorldPropActionKind.WashroomSinkSplash,    "Splash Cold Water (-8% Stress)",  "WASHROOM SINK", "", "");
+            n += WireWorldProp("Wash_WetFloor",          WorldPropActionKind.InspectQuip,           "Inspect Wet Floor Sign",          "CAUTION SIGN",
+                "Freshly mopped! Don't slip during your 30-second Washroom Pass sprint!", "");
+            n += WireWorldProp("Wash_Plunger",           WorldPropActionKind.InspectQuip,           "Inspect Emergency Plunger",       "WASHROOM PLUNGER",
+                "Definitely NOT putting this in my cheat inventory.", "");
+
+            // --- PRINCIPAL'S OFFICE ---
+            n += WireWorldProp("Principal_GrandClock",   WorldPropActionKind.GrandfatherClockChime, "Chime Antique Grandfather Clock", "GRANDFATHER CLOCK", "", "");
+            n += WireWorldProp("Principal_Chess",        WorldPropActionKind.ChessMove,             "Move Principal's Chess Piece",    "PRINCIPAL'S CHESS", "", "");
+            n += WireWorldProp("Principal_MarbleBust",   WorldPropActionKind.InspectQuip,           "Inspect Academy Bust",            "MARBLE BUST",
+                "Engraved plaque: 'Excellence Through Preparation.' Yeah... awkward.", "");
+            n += WireWorldProp("Principal_DeskPhoto",    WorldPropActionKind.InspectQuip,           "Look at Framed Desk Photo",       "FRAMED PHOTO",
+                "A heartwarming photo of Principal Margaret Hale winning 'Best Dog Owner' with Barnaby!", "");
+            n += WireWorldProp("Principal_MidTea",       WorldPropActionKind.InspectQuip,           "Inspect Porcelain Tea Set",       "EARL GREY TEA",
+                "Smells like fancy bergamot tea. Fancy enough to match a chamfered brass plaque!", "");
+
+            // --- EXAM HALL (During Bell Rush!) ---
+            n += WireWorldProp("ExamHall_Blackboard",    WorldPropActionKind.ReadBoardOrNote,       "Read Exam Hall Chalkboard",       "EXAM HALL RULES",
+                "PROCTOR MR. VICTOR STERLING: Pass Mark 60/100 • Eyes Forward • Raise Hand [H] for 30s Washroom Pass!", "");
+            n += WireWorldProp("ExamHall_TimerClock",    WorldPropActionKind.InspectQuip,           "Inspect Proctor's Stopwatch",     "EXAM STOPWATCH",
+                "Ticking down relentlessly... better take my assigned seat before Mr. Sterling locks the door!", "");
+
+            return n;
+        }
+
+        private static int WireWorldProp(string objectName, WorldPropActionKind kind, string prompt,
+            string header, string primaryMsg, string altMsg)
+        {
+            GameObject go = GameObject.Find(objectName);
+            if (go == null) return 0;
+
+            WorldPropInteractable wp = EnsureComp<WorldPropInteractable>(go);
+            wp.actionKind = kind;
+            wp.promptLabel = prompt;
+            wp.speakerHeader = header;
+            wp.primaryMessage = primaryMsg;
+            wp.alternateMessage = altMsg;
+            EditorUtility.SetDirty(wp);
+
+            // Guarantee raycast crosshair hits small decorative props cleanly without blocking player movement!
+            if (go.GetComponentInChildren<Collider>() == null)
+            {
+                Renderer[] rends = go.GetComponentsInChildren<Renderer>();
+                BoxCollider bc = go.AddComponent<BoxCollider>();
+                bc.isTrigger = true;
+                if (rends.Length > 0)
+                {
+                    Bounds b = rends[0].bounds;
+                    for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+                    Vector3 ls = go.transform.lossyScale;
+                    bc.center = go.transform.InverseTransformPoint(b.center);
+                    bc.size = new Vector3(
+                        Mathf.Max(0.32f, b.size.x) / Mathf.Max(0.01f, Mathf.Abs(ls.x)),
+                        Mathf.Max(0.32f, b.size.y) / Mathf.Max(0.01f, Mathf.Abs(ls.y)),
+                        Mathf.Max(0.32f, b.size.z) / Mathf.Max(0.01f, Mathf.Abs(ls.z))
+                    );
+                }
+                else
+                {
+                    bc.size = new Vector3(0.5f, 0.5f, 0.5f);
+                }
+            }
+            return 1;
         }
 
         /// <summary>

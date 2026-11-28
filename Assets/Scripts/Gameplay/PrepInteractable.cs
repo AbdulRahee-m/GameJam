@@ -46,10 +46,29 @@ namespace ExamPanic.Gameplay
 
         public static float PrincipalDistractedTimer;
 
+        private const float UniformBeaconWorldSize = 0.22f;
+        private const float UniformBeaconClearance = 0.24f;
+        private static Transform sharedBeaconRoot;
+
         private GameObject beaconObj;
-        private Vector3 beaconBaseLocalPos;
+        private Vector3 beaconBaseWorldPos;
+        private bool trackDynamicBounds;
         private Transform playerTr;
         private float voiceProximityCooldown;
+
+        private static Transform GetSharedBeaconRoot()
+        {
+            if (sharedBeaconRoot == null)
+            {
+                GameObject root = GameObject.Find("ObjectiveBeacons_Root");
+                if (root == null) root = new GameObject("ObjectiveBeacons_Root");
+                root.transform.position = Vector3.zero;
+                root.transform.rotation = Quaternion.identity;
+                root.transform.localScale = Vector3.one;
+                sharedBeaconRoot = root.transform;
+            }
+            return sharedBeaconRoot;
+        }
 
         private void Start()
         {
@@ -66,29 +85,22 @@ namespace ExamPanic.Gameplay
             RefreshBeaconState();
         }
 
+        private void OnDisable()
+        {
+            if (beaconObj != null) beaconObj.SetActive(false);
+        }
+
         private void OnDestroy()
         {
             if (CheatInventory.Instance != null)
                 CheatInventory.Instance.OnInventoryChanged -= RefreshBeaconState;
+            if (beaconObj != null)
+                Destroy(beaconObj);
         }
 
         private void Update()
         {
             if (voiceProximityCooldown > 0f) voiceProximityCooldown -= Time.deltaTime;
-
-            if (beaconObj != null && beaconObj.activeSelf)
-            {
-                float bob = Mathf.Sin(Time.time * 2.2f) * 0.028f;
-                beaconObj.transform.localPosition = beaconBaseLocalPos + new Vector3(0f, bob, 0f);
-                // Cleanly billboard toward camera (matches Image #5 crisp yellow diamond [!] badge!)
-                if (Camera.main != null)
-                {
-                    Vector3 toCam = Camera.main.transform.position - beaconObj.transform.position;
-                    toCam.y = 0f;
-                    if (toCam.sqrMagnitude > 0.001f)
-                        beaconObj.transform.rotation = Quaternion.LookRotation(-toCam.normalized, Vector3.up);
-                }
-            }
 
             if (voiceProximityCooldown <= 0f && playerTr != null && IsAvailable() &&
                 GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase &&
@@ -106,6 +118,28 @@ namespace ExamPanic.Gameplay
                     voiceProximityCooldown = 20f;
                     AudioManager.Instance?.PlayVoiceLibraryAsk();
                 }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (beaconObj == null || !beaconObj.activeSelf) return;
+
+            // Keep exact uniform +0.24m vertical clearance above moving pets/NPCs as well as static props!
+            if (trackDynamicBounds)
+                beaconBaseWorldPos = ComputeExactBeaconAnchorPos();
+
+            float bob = Mathf.Sin(Time.time * 2.3f) * 0.022f;
+            beaconObj.transform.position = beaconBaseWorldPos + new Vector3(0f, bob, 0f);
+            beaconObj.transform.localScale = new Vector3(UniformBeaconWorldSize, UniformBeaconWorldSize, 1f);
+
+            // World-space Y billboard (NEVER sheared by non-uniform parent scale!)
+            if (Camera.main != null)
+            {
+                Vector3 toCam = Camera.main.transform.position - beaconObj.transform.position;
+                toCam.y = 0f;
+                if (toCam.sqrMagnitude > 0.001f)
+                    beaconObj.transform.rotation = Quaternion.LookRotation(-toCam.normalized, Vector3.up);
             }
         }
 
@@ -536,34 +570,56 @@ namespace ExamPanic.Gameplay
             beaconObj.SetActive(IsAvailable());
         }
 
+        private Vector3 ComputeExactBeaconAnchorPos()
+        {
+            Renderer[] rends = GetComponentsInChildren<Renderer>(false);
+            bool hasBounds = false;
+            Bounds combined = new Bounds(transform.position, Vector3.zero);
+
+            for (int i = 0; i < rends.Length; i++)
+            {
+                Renderer r = rends[i];
+                if (r == null || !r.enabled) continue;
+                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                string n = r.gameObject.name;
+                if (n.IndexOf("Beacon", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("SpineLabel", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("CrookedSlip", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+
+                if (!hasBounds)
+                {
+                    combined = r.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(r.bounds);
+                }
+            }
+
+            if (hasBounds)
+                return new Vector3(combined.center.x, combined.max.y + UniformBeaconClearance, combined.center.z);
+
+            return transform.position + new Vector3(0f, UniformBeaconClearance, 0f);
+        }
+
         private void BuildFloatingBeacon()
         {
-            // Reference Image #5: Clean billboarded Yellow Diamond [!] Badge with Dark Navy border & 4 subtle ticks!
+            // Spawn strictly under an UNSCALED world root so EVERY [!] diamond across the entire school
+            // has the EXACT same 22cm x 22cm world size and EXACT same +24cm vertical clearance (zero stretching!).
             beaconObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            beaconObj.name = "ObjectiveBeacon";
-            beaconObj.transform.SetParent(transform, false);
+            beaconObj.name = $"ObjectiveBeacon_{gameObject.name}";
+            beaconObj.transform.SetParent(GetSharedBeaconRoot(), false);
 
-            Renderer[] rends = GetComponentsInChildren<Renderer>();
-            if (rends.Length > 0)
-            {
-                Bounds b = rends[0].bounds;
-                for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
-                beaconObj.transform.position = new Vector3(b.center.x, b.max.y + 0.22f, b.center.z);
-            }
-            else
-            {
-                beaconObj.transform.localPosition = new Vector3(0f, 0.42f, 0f);
-            }
+            trackDynamicBounds = (kind == PrepInteractionKind.PetSchoolCat ||
+                                  GetComponent<AmbientNPCAnimator>() != null ||
+                                  GetComponentInChildren<Animator>() != null);
 
-            Vector3 lossy = transform.lossyScale;
-            // Compact, crisp 22cm billboard diamond (never huge or flashy!)
-            float size = kind == PrepInteractionKind.PetSchoolCat ? 0.18f : 0.22f;
-            beaconObj.transform.localScale = new Vector3(
-                size / Mathf.Max(0.01f, Mathf.Abs(lossy.x)),
-                size / Mathf.Max(0.01f, Mathf.Abs(lossy.y)),
-                1f
-            );
-            beaconBaseLocalPos = beaconObj.transform.localPosition;
+            beaconBaseWorldPos = ComputeExactBeaconAnchorPos();
+            beaconObj.transform.position = beaconBaseWorldPos;
+            beaconObj.transform.rotation = Quaternion.identity;
+            beaconObj.transform.localScale = new Vector3(UniformBeaconWorldSize, UniformBeaconWorldSize, 1f);
             Destroy(beaconObj.GetComponent<Collider>());
 
             Renderer r = beaconObj.GetComponent<Renderer>();
@@ -572,7 +628,7 @@ namespace ExamPanic.Gameplay
             Texture2D tex = AcademyUIArt.GetObjectiveDiamondTexture();
             if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
             if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
-            Color tint = kind == PrepInteractionKind.PetSchoolCat ? new Color(1f, 0.88f, 0.90f, 0.96f) : Color.white;
+            Color tint = kind == PrepInteractionKind.PetSchoolCat ? new Color(1f, 0.90f, 0.92f, 0.98f) : Color.white;
             if (m.HasProperty("_Color")) m.SetColor("_Color", tint);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
             r.sharedMaterial = m;

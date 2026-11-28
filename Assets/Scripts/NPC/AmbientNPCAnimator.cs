@@ -39,7 +39,9 @@ namespace ExamPanic.NPC
         SneezeInhale,
         SneezeExplode,
         DistractionPanic,
-        AnglePaperShow
+        AnglePaperShow,
+        AngryShout,
+        FriendlyWave
     }
 
     /// <summary>
@@ -310,6 +312,32 @@ namespace ExamPanic.NPC
                     SetRot(lLowerArm, bLLArm, 0f, 34f, 0f);
                     SetRot(rUpperArm, bRUArm, 12f, -22f, -52f);
                     SetRot(rLowerArm, bRLArm, 0f, -58f, 0f);
+                    break;
+                }
+                case StudentReactionPose.AngryShout:
+                {
+                    // Indignant shout & shooing gesture (e.g. Chloe in Washroom / strict faculty!)
+                    float shake = Mathf.Sin(t * 16f);
+                    SetRot(spine, bSpine, 10f, shake * 8f, 0f);
+                    SetRot(chest, bChest, 8f, shake * 6f, 0f);
+                    SetRot(head,  bHead,  6f, shake * 14f, 0f);
+                    SetRot(lUpperArm, bLUArm, -28f + shake * 16f, 18f, 34f);
+                    SetRot(lLowerArm, bLLArm, 0f, 58f, 0f);
+                    SetRot(rUpperArm, bRUArm, -54f - shake * 22f, -24f, -24f);
+                    SetRot(rLowerArm, bRLArm, 0f, -26f + shake * 18f, 0f);
+                    break;
+                }
+                case StudentReactionPose.FriendlyWave:
+                {
+                    // Lively student chat / wave gesture when spoken to
+                    float wave = Mathf.Sin(t * 9.5f);
+                    SetRot(spine, bSpine, 4f, wave * 4f, 0f);
+                    SetRot(chest, bChest, 2f, wave * 3f, 0f);
+                    SetRot(head,  bHead, -4f, wave * 8f, wave * 4f);
+                    SetRot(lUpperArm, bLUArm, 4f, 0f, 64f);
+                    SetRot(lLowerArm, bLLArm, 0f, 14f, 0f);
+                    SetRot(rUpperArm, bRUArm, -36f, -12f, -38f + wave * 12f);
+                    SetRot(rLowerArm, bRLArm, 0f, -52f + wave * 24f, 0f);
                     break;
                 }
             }

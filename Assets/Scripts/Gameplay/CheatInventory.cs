@@ -90,6 +90,7 @@ namespace ExamPanic.Gameplay
         public List<string> LoungeHints { get; private set; } = new List<string>();
         public HashSet<string> CatsFedThisRun { get; private set; } = new HashSet<string>();
         public int CatsFedCount => CatsFedThisRun.Count;
+        public float ExplorationCalmBonus { get; private set; }
 
         public bool UnderDeskBookMatches(string todaysTheoryId) => HasUnderDeskBook && UnderDeskBookTheoryId == todaysTheoryId;
         public bool StashedBookMatches(string todaysTheoryId)   => HasStashedBook && StashedBookTheoryId == todaysTheoryId;
@@ -156,6 +157,7 @@ namespace ExamPanic.Gameplay
             ConfiscatedMirrorSeats.Clear();
             LoungeHints.Clear();
             CatsFedThisRun.Clear();
+            ExplorationCalmBonus = 0f;
 
             OnInventoryChanged?.Invoke();
         }
@@ -493,7 +495,13 @@ namespace ExamPanic.Gameplay
             }
         }
 
-        /// <summary>Calm nerves + each fed School Cat meaningfully reduces Exam Stress / Suspicion (-18% per cat, up to -54%)!</summary>
+        public void AddExplorationCalmBonus(float fraction)
+        {
+            ExplorationCalmBonus = Mathf.Clamp(ExplorationCalmBonus + Mathf.Max(0f, fraction), 0f, 0.25f);
+            OnInventoryChanged?.Invoke();
+        }
+
+        /// <summary>Calm nerves + each fed School Pet + water fountain/sink splash reduces Exam Stress / Suspicion!</summary>
         public float SuspicionMultiplier
         {
             get
@@ -501,7 +509,9 @@ namespace ExamPanic.Gameplay
                 float m = Has(CheatTool.WashroomCalmNerves) ? 0.72f : 1.0f;
                 if (CatsFedCount > 0)
                     m *= Mathf.Max(0.45f, 1.0f - CatsFedCount * 0.18f);
-                return m;
+                if (ExplorationCalmBonus > 0.001f)
+                    m *= Mathf.Max(0.75f, 1.0f - ExplorationCalmBonus);
+                return Mathf.Max(0.35f, m);
             }
         }
     }

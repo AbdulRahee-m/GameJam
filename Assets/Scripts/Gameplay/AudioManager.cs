@@ -47,6 +47,16 @@ namespace ExamPanic.Gameplay
         public AudioClip voiceTeacherOverdue;
         public AudioClip voiceTeacherCaught;
 
+        [System.Serializable]
+        public struct NamedVoiceClip
+        {
+            public string key;
+            public AudioClip clip;
+        }
+
+        [Header("Full School Cast Voice Clips (Auto-Wired from Assets/Audio/Voices/)")]
+        public System.Collections.Generic.List<NamedVoiceClip> castVoices = new System.Collections.Generic.List<NamedVoiceClip>();
+
         [Header("Optional Custom SFX Overrides (Procedural Fallbacks Active When Empty)")]
         public AudioClip schoolBellSFX;
         public AudioClip dialogueBlipSFX;
@@ -83,6 +93,7 @@ namespace ExamPanic.Gameplay
         private Transform playerTransform;
         private AudioClip fbBell, fbBlip, fbSuccess, fbRip, fbRustle, fbAlert, fbSlam, fbPrank, fbHeart, fbWin, fbCaught;
         private AudioClip fbShoe, fbCrash, fbDoorClick, fbPhoneRing, fbSniff, fbSneeze, fbPencilTap, fbCatMeow, fbDogBark;
+        private AudioClip fbUkulele, fbHandDryer, fbWaterSplash, fbClockChime, fbDartThud, fbFlameIgnite, fbDoorKnock;
 
         public MusicMood CurrentMood => currentMood;
         public bool IsPlayerInCorridorZone { get; private set; } = true;
@@ -264,6 +275,20 @@ namespace ExamPanic.Gameplay
             voiceSource.Play();
         }
 
+        public bool PlayNamedVoice(string key)
+        {
+            if (string.IsNullOrEmpty(key) || castVoices == null) return false;
+            for (int i = 0; i < castVoices.Count; i++)
+            {
+                if (string.Equals(castVoices[i].key, key, System.StringComparison.OrdinalIgnoreCase) && castVoices[i].clip != null)
+                {
+                    PlayVoice(castVoices[i].clip);
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public void PlayVoiceKaiBottleAsk()    => PlayVoice(voiceKaiBottleAsk);
         public void PlayVoiceKaiBottleThanks() => PlayVoice(voiceKaiBottleThanks);
         public void PlayVoiceKaiExamFavor()    => PlayVoice(voiceKaiExamFavor);
@@ -274,6 +299,8 @@ namespace ExamPanic.Gameplay
         public void PlayVoiceTeacherWarning()  => PlayVoice(voiceTeacherWarning);
         public void PlayVoiceTeacherOverdue()  => PlayVoice(voiceTeacherOverdue);
         public void PlayVoiceTeacherCaught()   => PlayVoice(voiceTeacherCaught);
+        public void PlayVoiceSterlingRush()    => PlayNamedVoice("sterling_rush");
+        public void PlayVoiceMayaWhisper()     => PlayNamedVoice("maya_whisper");
 
         // ==================== SFX ====================
 
@@ -297,6 +324,13 @@ namespace ExamPanic.Gameplay
         public void PlayPencilTap()               => PlaySFX(null,               fbPencilTap, 0.65f);
         public void PlayCatMeow()                 => PlaySFX(null,               fbCatMeow,   0.62f);
         public void PlayDogBark()                 => PlaySFX(null,               fbDogBark,   0.68f);
+        public void PlayUkuleleStrum()            => PlaySFX(null,               fbUkulele,     0.65f);
+        public void PlayHandDryerBlast()          => PlaySFX(null,               fbHandDryer,   0.78f);
+        public void PlayWaterSplash()             => PlaySFX(null,               fbWaterSplash, 0.65f);
+        public void PlayClockChime()              => PlaySFX(null,               fbClockChime,  0.75f);
+        public void PlayDartThud()                => PlaySFX(null,               fbDartThud,    0.72f);
+        public void PlayFlameIgnite()             => PlaySFX(null,               fbFlameIgnite, 0.62f);
+        public void PlayDoorKnock()               => PlaySFX(null,               fbDoorKnock,   0.82f);
 
         private void PlaySFX(AudioClip custom, AudioClip fallback, float scale)
         {
@@ -428,6 +462,58 @@ namespace ExamPanic.Gameplay
                 float f = Mathf.Lerp(320f, 165f, (t % 0.16f) / 0.16f);
                 float tone = Mathf.Sin(t * 2f * Mathf.PI * f) * 0.65f + (Mathf.PerlinNoise(t * 1400f, 0.7f) * 2f - 1f) * 0.25f;
                 return tone * (env1 + env2 * 0.9f) * 0.62f;
+            });
+            fbUkulele = CreateTone("FB_Ukulele", 0.78f, (t, d) =>
+            {
+                // Warm C-major-7 acoustic ukulele arpeggio (G4 - C4 - E4 - B4)
+                float s1 = Mathf.Sin(t * 2f * Mathf.PI * 392.0f) * Mathf.Exp(-t * 5.2f);
+                float s2 = t > 0.05f ? Mathf.Sin((t - 0.05f) * 2f * Mathf.PI * 261.6f) * Mathf.Exp(-(t - 0.05f) * 4.6f) : 0f;
+                float s3 = t > 0.10f ? Mathf.Sin((t - 0.10f) * 2f * Mathf.PI * 329.6f) * Mathf.Exp(-(t - 0.10f) * 4.4f) : 0f;
+                float s4 = t > 0.15f ? Mathf.Sin((t - 0.15f) * 2f * Mathf.PI * 493.9f) * Mathf.Exp(-(t - 0.15f) * 4.0f) : 0f;
+                return (s1 + s2 + s3 + s4) * 0.26f;
+            });
+            fbHandDryer = CreateTone("FB_HandDryer", 1.10f, (t, d) =>
+            {
+                float env = t < 0.12f ? (t / 0.12f) : (t > 0.85f ? Mathf.Clamp01((d - t) / 0.25f) : 1f);
+                float rush = (Mathf.PerlinNoise(t * 4600f, 1.3f) * 2f - 1f) * 0.62f;
+                float motor = Mathf.Sin(t * 2f * Mathf.PI * 195f) * 0.22f + Mathf.Sin(t * 2f * Mathf.PI * 390f) * 0.14f;
+                return (rush + motor) * env * 0.72f;
+            });
+            fbWaterSplash = CreateTone("FB_WaterSplash", 0.52f, (t, d) =>
+            {
+                float env = Mathf.Sin((t / d) * Mathf.PI);
+                float n = (Mathf.PerlinNoise(t * 3200f, 4.1f) * 2f - 1f) * 0.55f;
+                float drip = Mathf.Sin(t * 2f * Mathf.PI * (640f + Mathf.Sin(t * 42f) * 280f)) * 0.28f;
+                return (n + drip) * env * 0.65f;
+            });
+            fbClockChime = CreateTone("FB_ClockChime", 1.45f, (t, d) =>
+            {
+                float b1 = Mathf.Sin(t * 2f * Mathf.PI * 220f) * Mathf.Exp(-t * 2.1f) * 0.58f;
+                float b2 = Mathf.Sin(t * 2f * Mathf.PI * 440f) * Mathf.Exp(-t * 3.0f) * 0.28f;
+                float b3 = Mathf.Sin(t * 2f * Mathf.PI * 660f) * Mathf.Exp(-t * 4.5f) * 0.16f;
+                return (b1 + b2 + b3);
+            });
+            fbDartThud = CreateTone("FB_DartThud", 0.16f, (t, d) =>
+            {
+                float thud = Mathf.Sin(t * 2f * Mathf.PI * Mathf.Lerp(210f, 70f, t / d)) * Mathf.Exp(-t * 28f);
+                float ping = t > 0.04f ? Mathf.Sin((t - 0.04f) * 2f * Mathf.PI * 1120f) * Mathf.Exp(-(t - 0.04f) * 24f) * 0.35f : 0f;
+                return (thud * 0.78f + ping);
+            });
+            fbFlameIgnite = CreateTone("FB_FlameIgnite", 0.38f, (t, d) =>
+            {
+                float env = Mathf.Sin((t / d) * Mathf.PI);
+                float hiss = (Mathf.PerlinNoise(t * 3900f, 2.7f) * 2f - 1f) * 0.58f;
+                float pop = Mathf.Sin(t * 2f * Mathf.PI * 140f) * Mathf.Exp(-t * 18f) * 0.45f;
+                return (hiss * env + pop) * 0.70f;
+            });
+            fbDoorKnock = CreateTone("FB_DoorKnock", 0.52f, (t, d) =>
+            {
+                // Crisp triple wooden knock-knock-knock!
+                float k1 = Mathf.Exp(-Mathf.Pow((t - 0.06f) * 48f, 2f));
+                float k2 = Mathf.Exp(-Mathf.Pow((t - 0.22f) * 48f, 2f));
+                float k3 = Mathf.Exp(-Mathf.Pow((t - 0.38f) * 48f, 2f));
+                float wood = Mathf.Sin(t * 2f * Mathf.PI * 195f) * 0.65f + Mathf.Sin(t * 2f * Mathf.PI * 410f) * 0.35f;
+                return wood * (k1 + k2 + k3) * 0.82f;
             });
         }
 

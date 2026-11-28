@@ -140,6 +140,7 @@ namespace ExamPanic.Gameplay
             }
 
             LockExamHallForPrep(true);
+            PermanentRecord.ResetSessionDay();
             OpenStartMenu();
         }
 
@@ -151,6 +152,8 @@ namespace ExamPanic.Gameplay
 
         public void OpenStartMenu()
         {
+            if (CurrentPhase == GamePhase.GameOver)
+                PermanentRecord.ResetSessionDay();
             SetPhase(GamePhase.StartMenu);
             DialogueUI.Instance?.HideImmediate();
             CutsceneManager.Instance?.HideImmediate();
@@ -335,6 +338,7 @@ namespace ExamPanic.Gameplay
             SetPhase(GamePhase.BellRush);
 
             AudioManager.Instance?.PlayBell();
+            AudioManager.Instance?.PlayVoiceSterlingRush();
             LockExamHallForPrep(false);
             foreach (var d in examHallDoors)
                 if (d != null && !d.IsOpen) d.ForceOpen();
@@ -472,12 +476,13 @@ namespace ExamPanic.Gameplay
         }
 
         /// <summary>
-        /// "New paper": Alternates Mixed Papers <-> Silent Hall with a fresh seed!
+        /// "Next Exam Day": Advances Day #1 -> Day #2 -> Day #3 with a fresh seed & notice!
         /// </summary>
         public void StartNewPaper()
         {
             ResultsReportCardUI.Instance?.Hide();
             ExamPhaseController.Instance?.CleanupExamState();
+            PermanentRecord.AdvanceToNextExamDay();
             CurrentSeed = UnityEngine.Random.Range(1000, 99999);
             StartSchoolRun();
         }
@@ -485,6 +490,7 @@ namespace ExamPanic.Gameplay
         public void RestartFullRun()
         {
             Time.timeScale = 1f;
+            PermanentRecord.ResetSessionDay();
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 

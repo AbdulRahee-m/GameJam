@@ -93,6 +93,8 @@ namespace ExamPanic.Gameplay
 
             canRetryPaper = !s.MissedLateBell;
             rowObjs[0].SetActive(canRetryPaper);
+            if (rowLabels[1] != null)
+                rowLabels[1].text = $"Next exam day (Day #{Mathf.Max(1, s.ExamDayNumber) + 1})";
             selectedIndex = canRetryPaper ? 0 : 1;
             RefreshRowSelection();
             canvas.gameObject.SetActive(true);

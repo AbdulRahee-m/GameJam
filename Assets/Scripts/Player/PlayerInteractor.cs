@@ -15,6 +15,8 @@ namespace ExamPanic.Player
 
         private DoorInteractable currentDoor;
         private PrepInteractable currentPrep;
+        private NPCVoiceReactor currentNpc;
+        private WorldPropInteractable currentWorldProp;
         private float holdProgress;
 
         private GameObject crosshairDot;
@@ -96,14 +98,15 @@ namespace ExamPanic.Player
             else
             {
                 ExamPhaseController.Instance?.ReleaseMirrorNoteRead();
-                if (currentDoor != null && kb.eKey.wasPressedThisFrame)
+                holdProgress = 0f;
+                if (kb.eKey.wasPressedThisFrame)
                 {
-                    holdProgress = 0f;
-                    currentDoor.Interact(this);
-                }
-                else
-                {
-                    holdProgress = 0f;
+                    if (currentNpc != null && currentNpc.CanTalkDirectly())
+                        currentNpc.Interact();
+                    else if (currentWorldProp != null && currentWorldProp.IsAvailable())
+                        currentWorldProp.Interact();
+                    else if (currentDoor != null)
+                        currentDoor.Interact(this);
                 }
             }
         }
@@ -112,6 +115,8 @@ namespace ExamPanic.Player
         {
             currentDoor = null;
             currentPrep = null;
+            currentNpc = null;
+            currentWorldProp = null;
             if (playerCamera == null) return;
 
             Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
@@ -125,6 +130,22 @@ namespace ExamPanic.Player
                 {
                     currentPrep = prep;
                     SetPrompt(prep.GetPrompt(), false, holdProgress);
+                    return;
+                }
+
+                NPCVoiceReactor npc = hit.collider.GetComponentInParent<NPCVoiceReactor>();
+                if (npc != null && npc.CanTalkDirectly())
+                {
+                    currentNpc = npc;
+                    SetPrompt(npc.GetPrompt(), false, 0f);
+                    return;
+                }
+
+                WorldPropInteractable prop = hit.collider.GetComponentInParent<WorldPropInteractable>();
+                if (prop != null && prop.IsAvailable())
+                {
+                    currentWorldProp = prop;
+                    SetPrompt(prop.GetPrompt(), false, 0f);
                     return;
                 }
 

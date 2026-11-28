@@ -8,7 +8,6 @@ namespace ExamPanic.Gameplay
     /// </summary>
     public static class PermanentRecord
     {
-        private const string KeyExamDay      = "EP_ExamDayNumber";
         private const string KeyTotalRuns    = "EP_TotalRuns";
         private const string KeyPasses       = "EP_TotalPasses";
         private const string KeyStreak       = "EP_WinStreak";
@@ -17,7 +16,17 @@ namespace ExamPanic.Gameplay
         private const string KeyBestGrade    = "EP_BestGrade";
         private const string KeyCatsFedTotal = "EP_CatsFedTotal";
 
-        public static int ExamDayNumber => Mathf.Max(1, PlayerPrefs.GetInt(KeyExamDay, 1));
+        // Session-scoped Exam Day counter: EVERY fresh game launch / restart begins cleanly on Day #1,
+        // then advances Day #1 -> Day #2 -> Day #3 within the session when moving to the Next Exam Day!
+        private static int sessionExamDay = 1;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSessionOnAppLaunch()
+        {
+            sessionExamDay = 1;
+        }
+
+        public static int ExamDayNumber => Mathf.Max(1, sessionExamDay);
         public static int TotalRuns     => PlayerPrefs.GetInt(KeyTotalRuns, 0);
         public static int TotalPasses   => PlayerPrefs.GetInt(KeyPasses, 0);
         public static int WinStreak     => PlayerPrefs.GetInt(KeyStreak, 0);
@@ -26,11 +35,20 @@ namespace ExamPanic.Gameplay
         public static string BestGrade  => PlayerPrefs.GetString(KeyBestGrade, "—");
         public static int CatsFedTotal  => PlayerPrefs.GetInt(KeyCatsFedTotal, 0);
 
+        public static void ResetSessionDay()
+        {
+            sessionExamDay = 1;
+        }
+
+        public static void AdvanceToNextExamDay()
+        {
+            sessionExamDay = Mathf.Max(1, sessionExamDay + 1);
+        }
+
         public static void RecordRunCompleted(ExamRunSummary summary, string gradeLetter)
         {
             int runs = TotalRuns + 1;
             PlayerPrefs.SetInt(KeyTotalRuns, runs);
-            PlayerPrefs.SetInt(KeyExamDay, ExamDayNumber + 1);
 
             if (summary.Passed)
             {
