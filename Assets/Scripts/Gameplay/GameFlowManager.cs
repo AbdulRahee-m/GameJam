@@ -113,6 +113,7 @@ namespace ExamPanic.Gameplay
             if (GetComponent<StartMenuUI>() == null) gameObject.AddComponent<StartMenuUI>();
             if (GetComponent<ResultsReportCardUI>() == null) gameObject.AddComponent<ResultsReportCardUI>();
             if (GetComponent<ExamPaperUI>() == null) gameObject.AddComponent<ExamPaperUI>();
+            if (GetComponent<TheoryBookReader>() == null) gameObject.AddComponent<TheoryBookReader>();
             if (GetComponent<ExamPhaseController>() == null) gameObject.AddComponent<ExamPhaseController>();
         }
 
@@ -143,6 +144,7 @@ namespace ExamPanic.Gameplay
             CutsceneManager.Instance?.HideImmediate();
             PrepPuzzleUI.Instance?.Close();
             ExamPaperUI.Instance?.HideImmediate();
+            TheoryBookReader.Instance?.HideImmediate();
             ResultsReportCardUI.Instance?.Hide();
             StartMenuUI.Instance?.Show(CurrentScenario);
         }
@@ -338,6 +340,9 @@ namespace ExamPanic.Gameplay
             ExamPaperUI.Instance?.HideImmediate();
             ExamTimeRemaining = examDurationSeconds;
             CheatInventory.Instance?.ResetExamConsumablesOnly();
+            // A book still in your hands at the bell gets taped under the desk; one left in
+            // the washroom stays there. That choice is made in Prep, not during the exam.
+            CheatInventory.Instance?.SmuggleCarriedBookToDesk();
 
             // Fresh deal blocks using the EXACT same seed so Retry preserves the identical paper!
             bool isA1 = CheatInventory.Instance != null && CheatInventory.Instance.AssignedSeatCode == "A1";
@@ -357,7 +362,7 @@ namespace ExamPanic.Gameplay
 
             DialogueUI.Instance?.ShowInnerThought(
                 "INVIGILATOR",
-                $"({CurrentDeal.TheoryDisplayName}) 160 seconds! [P] lifts your question paper — tick an answer, then put it down and hold [SPACE] to write it in. [D] peeks at Maya, [H] asks for a washroom pass!",
+                $"({CurrentDeal.TheoryDisplayName}) 160 seconds! [P] lifts your question paper — tick an answer, then put it down and hold [SPACE] to write it in. [B] reads the book under your desk (risky!), [D] peeks at Maya, [H] asks for a washroom pass!",
                 4.8f
             );
         }
@@ -463,6 +468,8 @@ namespace ExamPanic.Gameplay
         public bool IsPlayerMovementAllowed()
         {
             if (IsCursorNeededForUI()) return false;
+            // The book is read with [A]/[D] to turn pages, so you stand still while it is up.
+            if (TheoryBookReader.Instance != null && TheoryBookReader.Instance.IsOpen) return false;
             if (CurrentPhase == GamePhase.PrepPhase || CurrentPhase == GamePhase.BellRush) return true;
             if (CurrentPhase == GamePhase.ExamPhase &&
                 (CurrentExamSubstate == ExamSubstate.AwayInWashroom || CurrentExamSubstate == ExamSubstate.ReturningToSeat))

@@ -32,6 +32,13 @@ namespace ExamPanic.Gameplay
         public string clueText;       // Short truthful printed answer clue
 
         /// <summary>
+        /// The textbook passage covering this topic. It states the fact plainly, buried in prose,
+        /// but never names a box letter. The player has to read it, hold the fact in their head,
+        /// and tick the matching option themselves - the book grants no mechanical confirmation.
+        /// </summary>
+        public string bookPassage;
+
+        /// <summary>
         /// Questions live in a cached static bank, and dealing mutates per-run fields
         /// (primarySeatSource, isSilentSection). Always deal clones or the bank rots.
         /// </summary>

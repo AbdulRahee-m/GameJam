@@ -37,6 +37,13 @@ namespace ExamPanic.Gameplay
         public float holdDuration = 0f;
         public Vector3 beaconOffset = new Vector3(0f, 0.55f, 0f);
 
+        /// <summary>
+        /// For the five library shelf books: which theory THIS copy covers. The spine is labelled,
+        /// so a player who read the exam slip can pick deliberately; one who did not is choosing a
+        /// title at random out of five.
+        /// </summary>
+        public string theoryId = "";
+
         public static float PrincipalDistractedTimer;
 
         private GameObject beaconObj;
@@ -167,9 +174,15 @@ namespace ExamPanic.Gameplay
             if (kind == PrepInteractionKind.ReadExamSlip)
                 return !inv.KnowsTodaysTheory;
 
-            // One book and one note per run - carrying or already stashing one closes the source.
+            // You may swap freely between the five shelf copies right up until you hide one;
+            // once it is stashed or smuggled the shelf is closed. The copy already in your hands
+            // is not offered again.
             if (kind == PrepInteractionKind.TakeTheoryTextbook)
-                return !inv.HasCarriedBook && !inv.HasStashedBook;
+            {
+                if (inv.HasStashedBook || inv.HasUnderDeskBook) return false;
+                if (!string.IsNullOrEmpty(theoryId) && inv.CarriedBookTheoryId == theoryId) return false;
+                return true;
+            }
 
             if (kind == PrepInteractionKind.TakeTheoryNote)
                 return !inv.HasCarriedNote && !inv.HasStashedNote;
@@ -215,9 +228,14 @@ namespace ExamPanic.Gameplay
                 return "Hold [E] Read the Exam Slip on the Teacher's Desk (Today's Paper)";
 
             if (kind == PrepInteractionKind.TakeTheoryTextbook)
-                return inv != null && inv.KnowsTodaysTheory
-                    ? "[E] Take the Textbook for Today's Paper"
-                    : "[E] Grab a Textbook (you have NO idea which paper it is!)";
+            {
+                if (string.IsNullOrEmpty(theoryId))
+                    return "[E] Grab a Textbook (you have NO idea which paper it is!)";
+
+                ExamTheory t = ExamTheoryBank.ById(theoryId);
+                string swap = inv != null && inv.HasCarriedBook ? " (swap)" : "";
+                return $"[E] Take \"{t.bookTitle}\" — {t.professor}{swap}";
+            }
 
             if (kind == PrepInteractionKind.TakeTheoryNote)
                 return inv != null && inv.KnowsTodaysTheory
@@ -302,21 +320,32 @@ namespace ExamPanic.Gameplay
 
         private void DoTakeBook()
         {
-            string id = PickGrabbedTheoryId(977);
+            // Shelf copies name their own theory; anything else falls back to a blind grab.
+            string id = !string.IsNullOrEmpty(theoryId) ? theoryId : PickGrabbedTheoryId(977);
             if (string.IsNullOrEmpty(id)) return;
 
             CheatInventory.Instance?.CarryBook(id);
             ExamTheory grabbed = ExamTheoryBank.ById(id);
-            bool blind = CheatInventory.Instance == null || !CheatInventory.Instance.KnowsTodaysTheory;
 
             AudioManager.Instance?.PlayPickupSuccess();
-            DialogueUI.Instance?.ShowInnerThought(
-                "YOU",
-                blind
-                    ? $"Grabbed \"{grabbed.bookTitle}\" off the shelf. No idea if that is even the right subject. Hide it in the washroom and pray."
-                    : $"\"{grabbed.bookTitle}\" - exactly the one. Now get it into the washroom before the bell!",
-                4.4f
-            );
+
+            // Open it right away so the player actually reads what they picked up. The book states
+            // the facts in prose and never marks an answer - that part is on them.
+            TheoryBookReader.Instance?.Open(id, atDesk: false);
+
+            ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
+            bool knows = CheatInventory.Instance != null && CheatInventory.Instance.KnowsTodaysTheory;
+            bool isTodays = deal != null && id == deal.TheoryId;
+
+            string line;
+            if (knows && isTodays)
+                line = $"\"{grabbed.bookTitle}\" - that is today's paper. Read it, remember what matters, then hide it before the bell.";
+            else if (knows)
+                line = $"\"{grabbed.bookTitle}\"... that is not today's subject. Useful reading, wrong exam.";
+            else
+                line = $"Pulled \"{grabbed.bookTitle}\" off the shelf. No idea if it matches today's paper - I never checked the slip.";
+
+            DialogueUI.Instance?.ShowInnerThought("YOU", line, 4.6f);
         }
 
         private void DoTakeNote()

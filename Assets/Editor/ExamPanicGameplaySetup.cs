@@ -29,6 +29,7 @@ namespace ExamPanic.EditorTools
             EnsureComp<StartMenuUI>(mgr);
             EnsureComp<ResultsReportCardUI>(mgr);
             EnsureComp<ExamPaperUI>(mgr);
+            EnsureComp<TheoryBookReader>(mgr);
             EnsureComp<ExamPhaseController>(mgr);
             GameFlowManager flow = EnsureComp<GameFlowManager>(mgr);
             // Explicitly stamp solo-plan durations onto serialized scene component!
@@ -56,10 +57,13 @@ namespace ExamPanic.EditorTools
             // Theory-of-the-Day loop: read the slip -> grab the matching book/notes -> hide them in
             // the washroom -> pull them back out during the 30-second exam washroom pass.
             wired += WireProp("Class102_TeacherDesk", PrepInteractionKind.ReadExamSlip,       "Read the Exam Slip (Today's Paper)", 3.0f);
-            wired += WireProp("Lib_Textbooks",        PrepInteractionKind.TakeTheoryTextbook, "Take a Textbook from the Library Shelf", 0.0f);
             wired += WireProp("Class102_Notepads_1",  PrepInteractionKind.TakeTheoryNote,     "Take Revision Notes from Class 102", 0.0f);
             wired += WireProp("Wash_MainBin",         PrepInteractionKind.StashSpotTextbook,  "Hide the Textbook Behind the Washroom Bin", 0.0f);
             wired += WireProp("Wash_Plant",           PrepInteractionKind.StashSpotNote,      "Tuck the Notes Under the Washroom Plant", 0.0f);
+
+            // One physical book per theory on the library shelf, each with a labelled spine, so
+            // picking the right one is a deliberate choice rather than a dice roll.
+            wired += SpawnLibraryTheoryBooks();
 
             // Add visible crooked folded paper corner peeking out behind Mirror 2 & Mirror 3!
             AttachCrookedCornerSlip("MirrorFrame_2", "Mirror2_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
@@ -70,7 +74,7 @@ namespace ExamPanic.EditorTools
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
 
-            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired}/11 Interactables (Kai Bottle, Library Cart, Mirrors 2 & 3, Chairs B2 & A1, Exam Slip, Textbook, Notes, 2 Washroom Stash Spots) into '{scene.name}'!");
+            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired}/15 Interactables (Kai Bottle, Library Cart, Mirrors 2 & 3, Chairs B2 & A1, Exam Slip, Notes, 2 Washroom Stash Spots, 5 Library Theory Books) into '{scene.name}'!");
         }
 
         private static void EnsureThemeAsset()
@@ -133,6 +137,95 @@ namespace ExamPanic.EditorTools
                 imp.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<AudioClip>(assetPath);
+        }
+
+        /// <summary>
+        /// Builds five standing textbooks on the library shelf, one per theory, each with a
+        /// coloured cover and a readable spine label. Rebuilt from scratch every run so the set
+        /// always matches ExamTheoryBank.
+        /// </summary>
+        private static int SpawnLibraryTheoryBooks()
+        {
+            GameObject anchor = GameObject.Find("Lib_Textbooks");
+            if (anchor == null)
+            {
+                Debug.LogWarning("[ExamPanicGameplaySetup] Could not find 'Lib_Textbooks' to anchor the theory books!");
+                return 0;
+            }
+
+            const string rootName = "Library_TheoryBooks";
+            Transform existing = anchor.transform.Find(rootName);
+            if (existing != null) Object.DestroyImmediate(existing.gameObject);
+
+            GameObject root = new GameObject(rootName);
+            root.transform.SetParent(anchor.transform, false);
+            // Undo any non-uniform scale on the shelf prop so the books come out the right size.
+            Vector3 s = anchor.transform.lossyScale;
+            root.transform.localScale = new Vector3(
+                1f / Mathf.Max(0.0001f, Mathf.Abs(s.x)),
+                1f / Mathf.Max(0.0001f, Mathf.Abs(s.y)),
+                1f / Mathf.Max(0.0001f, Mathf.Abs(s.z)));
+            root.transform.localPosition = new Vector3(0f, 0.30f, 0f);
+
+            Color[] covers =
+            {
+                new Color(0.86f, 0.70f, 0.16f), // banana
+                new Color(0.42f, 0.55f, 0.78f), // sock
+                new Color(0.52f, 0.56f, 0.58f), // pigeon
+                new Color(0.76f, 0.48f, 0.28f), // sandwich
+                new Color(0.40f, 0.32f, 0.62f), // nap
+            };
+
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            int made = 0;
+            var theories = ExamTheoryBank.All;
+
+            for (int i = 0; i < theories.Count; i++)
+            {
+                ExamTheory t = theories[i];
+
+                GameObject book = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                book.name = $"LibBook_{t.id}";
+                book.transform.SetParent(root.transform, false);
+                book.transform.localPosition = new Vector3(-0.17f + i * 0.085f, 0f, 0f);
+                book.transform.localScale = new Vector3(0.055f, 0.235f, 0.17f);
+                book.transform.localRotation = Quaternion.Euler(0f, 0f, i == 2 ? -7f : 0f);
+
+                Material m = new Material(lit);
+                m.SetColor("_BaseColor", covers[i % covers.Length]);
+                m.SetColor("_Color", covers[i % covers.Length]);
+                book.GetComponent<Renderer>().sharedMaterial = m;
+
+                BoxCollider bc = book.GetComponent<BoxCollider>();
+                bc.isTrigger = true;
+                // Widen the trigger so the player does not have to pixel-hunt a thin spine.
+                bc.size = new Vector3(2.4f, 1.1f, 1.6f);
+
+                PrepInteractable pi = book.AddComponent<PrepInteractable>();
+                pi.kind = PrepInteractionKind.TakeTheoryTextbook;
+                pi.theoryId = t.id;
+                pi.promptLabel = $"Take \"{t.bookTitle}\"";
+                pi.holdDuration = 0f;
+
+                // Spine label, rotated to read down the spine like a real shelved book.
+                GameObject label = new GameObject("SpineLabel");
+                label.transform.SetParent(book.transform, false);
+                label.transform.localPosition = new Vector3(0f, 0f, -0.52f);
+                label.transform.localRotation = Quaternion.Euler(0f, 180f, 90f);
+                label.transform.localScale = new Vector3(0.9f / 0.055f * 0.012f, 0.9f / 0.235f * 0.012f, 1f);
+                TextMesh tm = label.AddComponent<TextMesh>();
+                tm.text = t.displayName.Replace(" ", "\n");
+                tm.fontSize = 48;
+                tm.characterSize = 0.06f;
+                tm.anchor = TextAnchor.MiddleCenter;
+                tm.alignment = TextAlignment.Center;
+                tm.color = new Color(0.98f, 0.96f, 0.88f);
+
+                made++;
+            }
+
+            Debug.Log($"[ExamPanicGameplaySetup] Built {made} library theory books under 'Lib_Textbooks'.");
+            return made;
         }
 
         private static void AttachCrookedCornerSlip(string mirrorName, string slipName, Vector3 localOffset)

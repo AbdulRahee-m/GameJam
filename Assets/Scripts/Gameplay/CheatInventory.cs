@@ -48,13 +48,38 @@ namespace ExamPanic.Gameplay
         public string StashedBookTheoryId { get; private set; } = "";
         public string StashedNoteTheoryId { get; private set; } = "";
 
+        /// <summary>
+        /// Theory id of the book taped under the exam desk. You get this by simply still CARRYING
+        /// the book when the bell rings instead of stashing it in the washroom: fast to reach in
+        /// your seat, but reading it there is in full view of the invigilator.
+        /// </summary>
+        public string UnderDeskBookTheoryId { get; private set; } = "";
+
         public bool RetrievedStashedBook { get; private set; }
         public bool RetrievedStashedNote { get; private set; }
+
+        public bool HasUnderDeskBook => !string.IsNullOrEmpty(UnderDeskBookTheoryId);
 
         public bool HasCarriedBook => !string.IsNullOrEmpty(CarriedBookTheoryId);
         public bool HasCarriedNote => !string.IsNullOrEmpty(CarriedNoteTheoryId);
         public bool HasStashedBook => !string.IsNullOrEmpty(StashedBookTheoryId);
         public bool HasStashedNote => !string.IsNullOrEmpty(StashedNoteTheoryId);
+
+        /// <summary>
+        /// Called as the exam begins: a book still in your hands gets smuggled in and taped under
+        /// the desk. Stash it in the washroom instead and this stays empty - that is the whole
+        /// risk trade, decided before the bell rather than during the exam.
+        /// </summary>
+        public void SmuggleCarriedBookToDesk()
+        {
+            if (!HasCarriedBook) return;
+            UnderDeskBookTheoryId = CarriedBookTheoryId;
+            CarriedBookTheoryId = "";
+            OnInventoryChanged?.Invoke();
+        }
+
+        public bool UnderDeskBookMatches(string todaysTheoryId) =>
+            HasUnderDeskBook && UnderDeskBookTheoryId == todaysTheoryId;
 
         public bool StashedBookMatches(string todaysTheoryId) =>
             HasStashedBook && StashedBookTheoryId == todaysTheoryId;
@@ -88,6 +113,7 @@ namespace ExamPanic.Gameplay
             CarriedBookTheoryId = "";
             CarriedNoteTheoryId = "";
             StashedBookTheoryId = "";
+            UnderDeskBookTheoryId = "";
             StashedNoteTheoryId = "";
             RetrievedStashedBook = false;
             RetrievedStashedNote = false;

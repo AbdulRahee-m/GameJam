@@ -17,7 +17,8 @@ namespace ExamPanic.Gameplay
         UVPenlight,
         WaterBottle,
         ActInnocent,
-        TippingToKai
+        TippingToKai,
+        ReadingBook   // textbook from under the desk, open in your lap - fully visible
     }
 
     public enum KaiFavorState
@@ -70,7 +71,8 @@ namespace ExamPanic.Gameplay
             CurrentAction == ExamAction.PeekingRight ||
             CurrentAction == ExamAction.CribSheet ||
             CurrentAction == ExamAction.UVPenlight ||
-            CurrentAction == ExamAction.TippingToKai;
+            CurrentAction == ExamAction.TippingToKai ||
+            CurrentAction == ExamAction.ReadingBook;
 
         public bool IsSeated => GameFlowManager.Instance != null &&
                                 GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase &&
@@ -344,7 +346,22 @@ namespace ExamPanic.Gameplay
                 focusGuardTimer = 0.25f; // Browser focus click can NEVER also hand in or trigger a choice!
             }
 
-            if (paperOpen)
+            // The under-desk textbook is open in your lap. Unlike the question paper this is
+            // plainly cheating, so suspicion climbs the whole time it is up.
+            bool bookOpen = TheoryBookReader.Instance != null && TheoryBookReader.Instance.IsOpenAtDesk;
+
+            if (bookOpen)
+            {
+                if (CurrentAction != ExamAction.ReadingBook)
+                {
+                    AbandonPartialWrite();
+                    timesPeeked++;
+                    AudioManager.Instance?.PlayPaperRustle();
+                }
+                CurrentAction = ExamAction.ReadingBook;
+                lastFrameAction = ExamAction.ReadingBook;
+            }
+            else if (paperOpen)
             {
                 if (CurrentAction != ExamAction.Idle)
                 {
@@ -387,6 +404,13 @@ namespace ExamPanic.Gameplay
             if (kb.pKey.wasPressedThisFrame && focusGuardTimer <= 0f)
             {
                 OpenExamPaper();
+                return;
+            }
+
+            // [B] Ease the textbook out from under the desk. Visible cheating the whole time.
+            if (kb.bKey.wasPressedThisFrame && focusGuardTimer <= 0f)
+            {
+                OpenUnderDeskBook();
                 return;
             }
 
@@ -725,6 +749,27 @@ namespace ExamPanic.Gameplay
             AbandonPartialWrite();
             AudioManager.Instance?.PlayPaperRustle();
             ExamPaperUI.Instance?.Open();
+        }
+
+        /// <summary>
+        /// Open the textbook taped under the desk. Only possible if you carried it in rather than
+        /// stashing it in the washroom. Reading it here is in plain sight.
+        /// </summary>
+        public void OpenUnderDeskBook()
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            if (!IsSeated || inv == null || ActiveDeal == null) return;
+
+            if (!inv.HasUnderDeskBook)
+            {
+                NeighborFeedbackText = inv.HasStashedBook
+                    ? "Your book is hidden in the washroom, not here. Ask for the pass with [H]."
+                    : "No book under this desk. You never smuggled one in.";
+                return;
+            }
+
+            if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.UsedStashedBook = true;
+            TheoryBookReader.Instance?.Open(inv.UnderDeskBookTheoryId, atDesk: true);
         }
 
         /// <summary>A half-finished line is scrubbed out - partial writing never counts.</summary>
@@ -1122,23 +1167,21 @@ namespace ExamPanic.Gameplay
             if (!IsAway || !inv.HasStashedBook || inv.RetrievedStashedBook) return;
 
             inv.MarkBookRetrieved();
-            AudioManager.Instance?.PlayPaperRustle();
+
+            // The book is READ, not cashed in. It states the facts in prose; the player has to
+            // carry them back to the desk in their own head and tick the boxes themselves.
+            TheoryBookReader.Instance?.Open(inv.StashedBookTheoryId, atDesk: false);
 
             if (inv.StashedBookMatches(ActiveDeal.TheoryId))
             {
-                AddUnwrittenMemory(ActiveDeal.BookBlockIndex1, ExamPaperDeal.MarksPerBlock);
-                AddUnwrittenMemory(ActiveDeal.BookBlockIndex2, ExamPaperDeal.MarksPerBlock);
-                if (!ActiveDeal.Blocks[ActiveDeal.BookBlockIndex1].IsComplete)
-                    ActiveBlockIndex = ActiveDeal.BookBlockIndex1;
-
                 if (GameFlowManager.Instance != null)
                     GameFlowManager.Instance.Ledger.UsedStashedBook = true;
 
                 AudioManager.Instance?.PlayPickupSuccess();
                 DialogueUI.Instance?.ShowInnerThought(
                     "YOU",
-                    $"Questions {ActiveDeal.BookBlockIndex1 + 1} and {ActiveDeal.BookBlockIndex2 + 1}, straight out of the book. Get back to the desk and write it down!",
-                    4.4f
+                    "The right book. Read fast, remember the figures - the pass clock is still running.",
+                    4.2f
                 );
             }
             else
