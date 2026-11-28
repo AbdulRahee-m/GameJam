@@ -6,8 +6,29 @@ using ExamPanic.UI;
 
 namespace ExamPanic.EditorTools
 {
+    [InitializeOnLoad]
     public static class ExamPanicGameplaySetup
     {
+        static ExamPanicGameplaySetup()
+        {
+            // Automatically upgrade procedural placeholder cats to the real imported 3D GLB cat prefabs
+            // as soon as Unity imports Assets/ImportedAssets/Cats/*.glb in the open Editor!
+            EditorApplication.delayCall += () =>
+            {
+                if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
+                GameObject mochi = GameObject.Find("SchoolCat_Mochi");
+                if (mochi == null || mochi.transform.Find("CatModelRoot") != null) return;
+                if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ImportedAssets/Cats/Cat_Mochi_Ginger.glb") == null) return;
+
+                SpawnSchoolCats();
+                var scene = EditorSceneManager.GetActiveScene();
+                if (scene.IsValid())
+                {
+                    EditorSceneManager.MarkSceneDirty(scene);
+                    EditorSceneManager.SaveScene(scene);
+                }
+            };
+        }
         [MenuItem("Exam Panic/Wire Complete Gameplay Systems into Scene")]
         public static void WireGameplayIntoActiveScene()
         {
@@ -317,38 +338,118 @@ namespace ExamPanic.EditorTools
             if (old != null) Object.DestroyImmediate(old);
 
             GameObject root = new GameObject(rootName);
+            AssetDatabase.Refresh();
 
             var specs = new[]
             {
-                ("Mochi",   new Vector3( 4.95f, 0f,  5.05f), -135f, new Color(0.88f, 0.52f, 0.20f), new Color(0.98f, 0.94f, 0.84f)),
-                ("Shadow",  new Vector3(-1.45f, 0f, 11.40f),   45f, new Color(0.14f, 0.15f, 0.19f), new Color(0.95f, 0.95f, 0.95f)),
-                ("Biscuit", new Vector3( 1.48f, 0f, 12.10f), -110f, new Color(0.92f, 0.84f, 0.68f), new Color(0.56f, 0.36f, 0.22f))
+                ("Mochi",   "Assets/ImportedAssets/Cats/Cat_Mochi_Ginger.glb",    new Vector3( 4.95f, 0f,  5.05f), -135f, 0.42f),
+                ("Shadow",  "Assets/ImportedAssets/Cats/Cat_Shadow_Tuxedo.glb",   new Vector3(-1.45f, 0f, 11.40f),   45f, 0.28f),
+                ("Biscuit", "Assets/ImportedAssets/Cats/Cat_Biscuit_Siamese.glb", new Vector3( 1.48f, 0f, 12.10f), -110f, 0.36f)
             };
 
+            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
             int made = 0;
-            foreach (var (name, pos, yaw, coat, acc) in specs)
+
+            foreach (var (name, assetPath, pos, yaw, targetHeight) in specs)
             {
                 GameObject cat = new GameObject($"SchoolCat_{name}");
                 cat.transform.SetParent(root.transform, false);
                 cat.transform.position = pos;
                 cat.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
+                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+                if (prefab != null)
+                {
+                    GameObject modelHolder = new GameObject("CatModelRoot");
+                    modelHolder.transform.SetParent(cat.transform, false);
+
+                    GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                    inst.name = $"{name}_Mesh";
+                    inst.transform.SetParent(modelHolder.transform, false);
+                    inst.transform.localPosition = Vector3.zero;
+                    inst.transform.localRotation = Quaternion.identity;
+
+                    // Convert any non-URP materials and save them to disk so they never turn pink after scene reload!
+                    if (urpLit != null)
+                    {
+                        if (!AssetDatabase.IsValidFolder("Assets/ImportedAssets/Cats/Materials"))
+                            AssetDatabase.CreateFolder("Assets/ImportedAssets/Cats", "Materials");
+
+                        int matIdx = 0;
+                        foreach (Renderer r in inst.GetComponentsInChildren<Renderer>())
+                        {
+                            Material[] mats = r.sharedMaterials;
+                            bool changed = false;
+                            for (int i = 0; i < mats.Length; i++)
+                            {
+                                Material m = mats[i];
+                                if (m == null) continue;
+                                if (m.shader != null && m.shader.name.Contains("Universal Render Pipeline")) continue;
+
+                                string matPath = $"Assets/ImportedAssets/Cats/Materials/{name}_Mat_{matIdx++}.mat";
+                                Material clone = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                                if (clone == null)
+                                {
+                                    clone = new Material(urpLit);
+                                    AssetDatabase.CreateAsset(clone, matPath);
+                                }
+                                else
+                                {
+                                    clone.shader = urpLit;
+                                }
+
+                                Texture tex = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : (m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null);
+                                Color col = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : (m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white);
+                                if (tex != null) clone.SetTexture("_BaseMap", tex);
+                                clone.SetColor("_BaseColor", col);
+                                clone.SetFloat("_Smoothness", 0.18f);
+                                EditorUtility.SetDirty(clone);
+                                mats[i] = clone;
+                                changed = true;
+                            }
+                            if (changed) r.sharedMaterials = mats;
+                        }
+                    }
+
+                    // Normalize exact real-world cat height and snap paws 100% flush onto Y = 0 (zero floating!)
+                    Renderer[] rends = inst.GetComponentsInChildren<Renderer>();
+                    if (rends.Length > 0)
+                    {
+                        Bounds b = rends[0].bounds;
+                        for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+                        if (b.size.y > 0.001f)
+                        {
+                            float scale = targetHeight / b.size.y;
+                            inst.transform.localScale *= scale;
+                            Bounds after = rends[0].bounds;
+                            for (int i = 1; i < rends.Length; i++) after.Encapsulate(rends[i].bounds);
+                            inst.transform.position += new Vector3(
+                                pos.x - after.center.x,
+                                pos.y - after.min.y,
+                                pos.z - after.center.z
+                            );
+                        }
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning($"[ExamPanicGameplaySetup] Cat prefab not found at '{assetPath}'!");
+                }
+
                 SchoolCatEasterEgg comp = cat.AddComponent<SchoolCatEasterEgg>();
                 comp.catName = name;
-                comp.coatColor = coat;
-                comp.accentColor = acc;
 
                 PrepInteractable pi = cat.AddComponent<PrepInteractable>();
                 pi.kind = PrepInteractionKind.PetSchoolCat;
                 pi.catName = name;
                 pi.promptLabel = $"Pet & Feed '{name}'";
                 pi.holdDuration = 0f;
-                pi.beaconOffset = new Vector3(0f, 0.65f, 0f);
+                pi.beaconOffset = new Vector3(0f, 0.42f, 0f);
 
                 made++;
             }
 
-            Debug.Log($"[ExamPanicGameplaySetup] Spawned {made} animated School Cats (Mochi, Shadow, Biscuit)!");
+            Debug.Log($"[ExamPanicGameplaySetup] Spawned {made} real 3D prefab School Cats (Mochi, Shadow, Biscuit) grounded flush on floor!");
             return made;
         }
 

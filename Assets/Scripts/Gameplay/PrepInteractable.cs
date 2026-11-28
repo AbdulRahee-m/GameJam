@@ -77,9 +77,9 @@ namespace ExamPanic.Gameplay
 
             if (beaconObj != null && beaconObj.activeSelf)
             {
-                float bob = Mathf.Sin(Time.time * 3.2f) * 0.08f;
+                float bob = Mathf.Sin(Time.time * 1.8f) * 0.026f;
                 beaconObj.transform.localPosition = beaconBaseLocalPos + new Vector3(0f, bob, 0f);
-                beaconObj.transform.Rotate(Vector3.up, 75f * Time.deltaTime, Space.World);
+                beaconObj.transform.Rotate(Vector3.up, 24f * Time.deltaTime, Space.World);
             }
 
             if (voiceProximityCooldown <= 0f && playerTr != null && IsAvailable() &&
@@ -522,6 +522,7 @@ namespace ExamPanic.Gameplay
 
         private void BuildFloatingBeacon()
         {
+            // Small, subtle matte indicator (5.5cm) — clean & readable without being big or flashy!
             beaconObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
             beaconObj.name = "ObjectiveBeacon";
             beaconObj.transform.SetParent(transform, false);
@@ -531,18 +532,19 @@ namespace ExamPanic.Gameplay
             {
                 Bounds b = rends[0].bounds;
                 for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
-                beaconObj.transform.position = new Vector3(b.center.x, b.max.y + 0.30f, b.center.z);
+                beaconObj.transform.position = new Vector3(b.center.x, b.max.y + 0.16f, b.center.z);
             }
             else
             {
-                beaconObj.transform.localPosition = beaconOffset;
+                beaconObj.transform.localPosition = new Vector3(0f, 0.36f, 0f);
             }
 
             Vector3 lossy = transform.lossyScale;
+            const float markerSize = 0.055f;
             beaconObj.transform.localScale = new Vector3(
-                0.13f / Mathf.Max(0.01f, Mathf.Abs(lossy.x)),
-                0.13f / Mathf.Max(0.01f, Mathf.Abs(lossy.y)),
-                0.13f / Mathf.Max(0.01f, Mathf.Abs(lossy.z))
+                markerSize / Mathf.Max(0.01f, Mathf.Abs(lossy.x)),
+                markerSize / Mathf.Max(0.01f, Mathf.Abs(lossy.y)),
+                markerSize / Mathf.Max(0.01f, Mathf.Abs(lossy.z))
             );
             beaconObj.transform.localRotation = Quaternion.Euler(45f, 45f, 45f);
             beaconBaseLocalPos = beaconObj.transform.localPosition;
@@ -551,13 +553,14 @@ namespace ExamPanic.Gameplay
             Renderer r = beaconObj.GetComponent<Renderer>();
             Shader urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             Material m = new Material(urp);
-            Color col = kind == PrepInteractionKind.PetSchoolCat ? new Color(1.0f, 0.50f, 0.68f) :
-                        kind == PrepInteractionKind.ReturnToAssignedChair ? new Color(0.28f, 0.96f, 0.54f) :
-                        IsMirrorSlip || kind == PrepInteractionKind.StashPhoneCistern ? new Color(0.32f, 0.86f, 1.0f) :
-                        new Color(1.0f, 0.82f, 0.20f);
+            Color col = kind == PrepInteractionKind.PetSchoolCat ? new Color(0.82f, 0.56f, 0.62f) :
+                        kind == PrepInteractionKind.ReturnToAssignedChair ? new Color(0.42f, 0.72f, 0.54f) :
+                        IsMirrorSlip || kind == PrepInteractionKind.StashPhoneCistern ? new Color(0.46f, 0.68f, 0.76f) :
+                        new Color(0.76f, 0.63f, 0.34f);
             m.SetColor("_BaseColor", col);
+            m.SetFloat("_Smoothness", 0.25f);
             m.EnableKeyword("_EMISSION");
-            m.SetColor("_EmissionColor", col * 1.45f);
+            m.SetColor("_EmissionColor", col * 0.18f);
             r.sharedMaterial = m;
         }
     }
