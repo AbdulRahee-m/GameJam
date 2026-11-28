@@ -20,74 +20,76 @@ namespace ExamPanic.EditorTools
             EnsureComp<DialogueUI>(mgr);
             EnsureComp<ObjectiveHUD>(mgr);
             EnsureComp<SeatingChartUI>(mgr);
+            EnsureComp<PrepPuzzleUI>(mgr);
+            EnsureComp<StartMenuUI>(mgr);
             EnsureComp<ResultsReportCardUI>(mgr);
             EnsureComp<ExamPhaseController>(mgr);
-            EnsureComp<GameFlowManager>(mgr);
+            GameFlowManager flow = EnsureComp<GameFlowManager>(mgr);
+            // Explicitly stamp solo-plan durations onto serialized scene component!
+            flow.prepDurationSeconds = 90f;
+            flow.earlyChimeElapsedSeconds = 25f;
+            flow.bellRushDurationSeconds = 35f;
+            flow.examDurationSeconds = 120f;
 
             // 2. Wire InvigilatorAI onto NPC_ExamHall_Invigilator
             GameObject invObj = GameObject.Find("NPC_ExamHall_Invigilator");
             if (invObj != null) EnsureComp<InvigilatorAI>(invObj);
 
-            // 3. Wire all 8 Prep Phase Interactables onto exact existing props across the school!
+            // 3. Wire School Run Featured Favors + Exam-Time Washroom Mirrors & Chairs!
             int wired = 0;
-            wired += WireProp("Teachers_Laptop_1",    PrepInteractionKind.OpenSeatingChart,      "Open Seating Chart (Swap Seat Next to Maya)", 0.0f);
-            wired += WireProp("Principal_ExamFolder", PrepInteractionKind.PeekPrincipalExam,     "Peek at Today's Exam Master Paper (+25%)",     2.0f);
-            wired += WireProp("Principal_MidTable",   PrepInteractionKind.DistractPrincipal,     "Knock on Table to Distract Principal",         0.0f);
-            wired += WireProp("Lib_Encyclo",          PrepInteractionKind.RipLibraryPage,        "Rip Formula Page from Textbook ([1] Crib)",    1.8f);
-            wired += WireProp("Sci_Chemistry_1",      PrepInteractionKind.CraftScienceUVInk,     "Mix Invisible UV Ink on Wrist ([2] UV Light)", 1.8f);
-            wired += WireProp("Lounge_Boombox",       PrepInteractionKind.GrabLoungePrankRemote, "Grab Prank Alarm Remote ([3] Distract x2)",    1.5f);
-            wired += WireProp("NPC_Class102_Cram1",   PrepInteractionKind.CopyClass102Bottle,    "Copy Cram Strip onto Water Bottle ([4] Sip)",  1.6f);
-            wired += WireProp("Vanity_Countertop",    PrepInteractionKind.SplashWashroomWater,   "Splash Cold Water (Calm Nerves -25% Suspicion)", 1.4f);
+            // Featured School Run Favors (tap [E] -> opens PrepPuzzleUI!)
+            wired += WireProp("NPC_Class102_Cram1", PrepInteractionKind.CopyClass102Bottle,    "Help Kai Open Shaken Revision Bottle", 0.0f);
+            wired += WireProp("Lib_Encyclo",        PrepInteractionKind.RipLibraryPage,        "Order 3 Books on Library Returns Cart", 0.0f);
+
+            // Exam-Time 30-Second Washroom Pass Interactables!
+            wired += WireProp("MirrorFrame_2",      PrepInteractionKind.WashroomMirror2Slip,      "Hold [E] Unfold Hidden Answer Slip Behind Mirror 2", 3.0f);
+            wired += WireProp("MirrorFrame_3",      PrepInteractionKind.WashroomMirror3BonusSlip, "Hold [E] Read Kai's Bonus Slip Behind Mirror 3", 5.0f);
+            wired += WireProp("ExamChair_B2",       PrepInteractionKind.ReturnToAssignedChair,    "Sit Back Down at Seat B2", 0.0f);
+            wired += WireProp("ExamChair_A1",       PrepInteractionKind.ReturnToAssignedChair,    "Sit Back Down at Seat A1", 0.0f);
+
+            // Add visible crooked folded paper corner peeking out behind Mirror 2 & Mirror 3!
+            AttachCrookedCornerSlip("MirrorFrame_2", "Mirror2_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
+            AttachCrookedCornerSlip("MirrorFrame_3", "Mirror3_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
 
             // 4. Mark scene dirty and save cleanly
             var scene = EditorSceneManager.GetActiveScene();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
 
-            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, and {wired}/8 PrepInteractables into '{scene.name}'!");
+            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired}/6 Solo-Plan Interactables (Kai Bottle, Library Cart, Mirrors 2 & 3, Chairs B2 & A1) into '{scene.name}'!");
         }
 
-        [MenuItem("Exam Panic/QA (Play Mode)/Jump to Prep Phase")]
-        public static void QAJumpPrep()
+        private static void AttachCrookedCornerSlip(string mirrorName, string slipName, Vector3 localOffset)
         {
-            if (Application.isPlaying && GameFlowManager.Instance != null)
-                GameFlowManager.Instance.DebugJumpToPrep();
-        }
+            GameObject mirror = GameObject.Find(mirrorName);
+            if (mirror == null) return;
+            Transform existing = mirror.transform.Find(slipName);
+            if (existing != null) Object.DestroyImmediate(existing.gameObject);
 
-        [MenuItem("Exam Panic/QA (Play Mode)/Open Seating Chart UI")]
-        public static void QAOpenSeating()
-        {
-            if (Application.isPlaying && SeatingChartUI.Instance != null)
-                SeatingChartUI.Instance.Open();
-        }
+            GameObject slip = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            slip.name = slipName;
+            slip.transform.SetParent(mirror.transform, false);
+            // Undo mirror's non-uniform localScale so slip is a crisp 10cm x 12cm crooked folded corner!
+            Vector3 ms = mirror.transform.localScale;
+            slip.transform.localPosition = new Vector3(
+                localOffset.x / Mathf.Max(0.01f, ms.x),
+                localOffset.y / Mathf.Max(0.01f, ms.y),
+                localOffset.z / Mathf.Max(0.01f, ms.z)
+            );
+            slip.transform.localScale = new Vector3(
+                0.11f / Mathf.Max(0.01f, ms.x),
+                0.13f / Mathf.Max(0.01f, ms.y),
+                1f
+            );
+            slip.transform.localRotation = Quaternion.Euler(0f, 0f, -24f);
+            Object.DestroyImmediate(slip.GetComponent<Collider>());
 
-        [MenuItem("Exam Panic/QA (Play Mode)/Jump to Exam Phase (All Cheats)")]
-        public static void QAJumpExam()
-        {
-            if (Application.isPlaying && GameFlowManager.Instance != null)
-            {
-                SeatingChartUI.Instance?.Close();
-                GameFlowManager.Instance.DebugJumpToExamAllCheats();
-            }
-        }
-
-        [MenuItem("Exam Panic/QA (Play Mode)/Preview Results Report Card")]
-        public static void QAPreviewResults()
-        {
-            if (Application.isPlaying && GameFlowManager.Instance != null)
-            {
-                GameFlowManager.Instance.FinishExam(new ExamRunSummary
-                {
-                    Passed = true,
-                    FinalScorePercent = 100f,
-                    ExamTimeLeft = 34f,
-                    ToolsGathered = 6,
-                    TeacherWarnings = 0,
-                    TimesPeeked = 9,
-                    CloseCalls = 3,
-                    PeakSuspicion = 44f
-                });
-            }
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material m = new Material(lit);
+            m.SetColor("_BaseColor", new Color(0.99f, 0.94f, 0.72f));
+            m.EnableKeyword("_EMISSION");
+            m.SetColor("_EmissionColor", new Color(0.95f, 0.85f, 0.45f) * 0.45f);
+            slip.GetComponent<Renderer>().sharedMaterial = m;
         }
 
         private static T EnsureComp<T>(GameObject go) where T : Component
@@ -111,16 +113,75 @@ namespace ExamPanic.EditorTools
             pi.promptLabel = prompt;
             pi.holdDuration = holdSecs;
 
-            // Ensure generous interactable collider so raycast hits effortlessly
             if (go.GetComponentInChildren<Collider>() == null)
             {
                 BoxCollider bc = go.AddComponent<BoxCollider>();
                 bc.isTrigger = true;
-                bc.size = new Vector3(0.85f, 1.25f, 0.85f);
-                bc.center = new Vector3(0f, 0.65f, 0f);
+                bc.size = new Vector3(1.1f, 1.3f, 1.1f);
+                bc.center = new Vector3(0f, 0.55f, 0f);
             }
 
             return 1;
+        }
+
+        // ==================== PLAY MODE QA SHORTCUTS ====================
+
+        [MenuItem("Exam Panic/QA (Play Mode)/1. Show Start Menu")]
+        public static void QAShowStartMenu()
+        {
+            if (Application.isPlaying) GameFlowManager.Instance?.OpenStartMenu();
+        }
+
+        [MenuItem("Exam Panic/QA (Play Mode)/2. Jump to School Run Prep (90s)")]
+        public static void QAJumpPrep()
+        {
+            if (Application.isPlaying) GameFlowManager.Instance?.DebugJumpToPrep();
+        }
+
+        [MenuItem("Exam Panic/QA (Play Mode)/3. Open Kai Bottle Puzzle")]
+        public static void QAOpenBottle()
+        {
+            if (Application.isPlaying) PrepPuzzleUI.Instance?.OpenKaiBottle();
+        }
+
+        [MenuItem("Exam Panic/QA (Play Mode)/4. Open Library Returns Cart Puzzle")]
+        public static void QAOpenLibrary()
+        {
+            if (Application.isPlaying) PrepPuzzleUI.Instance?.OpenLibraryCart();
+        }
+
+        [MenuItem("Exam Panic/QA (Play Mode)/5. Instant Sit The Exam (B2)")]
+        public static void QAInstantExam()
+        {
+            if (Application.isPlaying) GameFlowManager.Instance?.StartInstantExamRun();
+        }
+
+        [MenuItem("Exam Panic/QA (Play Mode)/7. Trigger 30s Washroom Pass (At Mirror 2)")]
+        public static void QAWashroomPass()
+        {
+            if (Application.isPlaying) ExamPhaseController.Instance?.DebugGrantWashroomPassForQA();
+        }
+
+        [MenuItem("Exam Panic/QA (Play Mode)/6. Preview Results Report Card")]
+        public static void QAPreviewResults()
+        {
+            if (Application.isPlaying && GameFlowManager.Instance != null)
+            {
+                GameFlowManager.Instance.FinishExam(new ExamRunSummary
+                {
+                    Passed = true,
+                    FinalScorePercent = 77f,
+                    ExamTimeLeft = 18f,
+                    ToolsGathered = 2,
+                    TeacherWarnings = 0,
+                    TimesPeeked = 7,
+                    CloseCalls = 2,
+                    PeakSuspicion = 48f,
+                    ScenarioName = "MIXED PAPERS",
+                    TrueIncidentLine = "Returned to your chair with 2s left on the washroom pass!",
+                    RunSeed = 1042
+                });
+            }
         }
     }
 }

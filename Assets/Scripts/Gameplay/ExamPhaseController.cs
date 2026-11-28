@@ -1,6 +1,8 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using ExamPanic.Interaction;
 using ExamPanic.NPC;
 
 namespace ExamPanic.Gameplay
@@ -14,29 +16,74 @@ namespace ExamPanic.Gameplay
         CribSheet,
         UVPenlight,
         WaterBottle,
-        ActInnocent
+        ActInnocent,
+        TippingToKai
+    }
+
+    public enum KaiFavorState
+    {
+        NotYetOffered,
+        RequestActive,
+        FavorReady,
+        FavorSpent
     }
 
     /// <summary>
-    /// Phase 2 (2-Minute Seated Exam) Controller:
-    /// Seats player at assigned desk (A1 or rigged B2 next to Topper Maya),
-    /// renders animated 3D desk/hand cheat props (live ink exam sheet, scribbling pen,
-    /// pocket crib sheet, glowing UV ink wrist light, water bottle),
-    /// drives exaggerated leaning/cheating animations, Brain Memory Buffer, and Suspicion/Caught loop.
+    /// Complete Phase 2 Exam Controller (Solo Build Plan):
+    /// - Single 5x20-mark scoring model: Sources -> unwrittenMemory; Writing [SPACE] -> writtenMarks (blank writing = 0!)
+    /// - Two authored scenarios (Mixed Papers & Silent Hall) drawn live on the 3D exam sheet
+    /// - Maya page-flip cadence (guaranteed safe opening 10s!), Kai desk note & pencil-case distraction [F]
+    /// - Early Hand-In [ENTER] at >= 60 marks
+    /// - Signature 30-Second Washroom Pass [H]: Stand up, walk real corridor/doors, hold [E] at Mirror 2/3, stow note, return to chair!
     /// </summary>
     public class ExamPhaseController : MonoBehaviour
     {
         public static ExamPhaseController Instance { get; private set; }
 
-        public float ExamScorePercent { get; private set; }
-        public float MemoryBuffer { get; private set; } // 0..1 charged by peeking/reading cheats!
+        public ExamPaperDeal ActiveDeal { get; private set; }
+        public int ActiveBlockIndex { get; private set; }
+        public ExamBlockState CurrentBlock => (ActiveDeal != null && ActiveBlockIndex >= 0 && ActiveBlockIndex < 5) ? ActiveDeal.Blocks[ActiveBlockIndex] : null;
+
+        public float ExamScorePercent => ActiveDeal != null ? ActiveDeal.TotalWrittenMarks : 0f;
+        public float MemoryBuffer => CurrentBlock != null ? Mathf.Clamp01(CurrentBlock.unwrittenMemory / 20f) : 0f;
         public float SuspicionPercent { get; private set; }
         public ExamAction CurrentAction { get; private set; } = ExamAction.Idle;
+        public KaiFavorState KaiState { get; private set; } = KaiFavorState.NotYetOffered;
+        public int KaiAskedBlockIndex { get; private set; } = -1;
+
+        public bool MayaPageExposed { get; private set; } = true;
+        public string NeighborFeedbackText { get; private set; } = "";
+        public bool PaperHasInkBlot { get; private set; }
+
+        // 30-Second Washroom Pass State
+        public bool PassAlreadyUsed { get; private set; }
+        public float PassTimeRemaining { get; private set; }
+        public bool PassOverdueTriggered { get; private set; }
+        public bool IsHoldingExposedMirrorNote { get; private set; }
+        public float MirrorReadProgress { get; private set; }
+        public bool CanReadMirror2 => !mirrorRevokedByTeacher && (!mirror1Memorized || (!mirror2Memorized && !HasMirror3Access));
+        public bool CanReadMirror3 => !mirrorRevokedByTeacher && HasMirror3Access && !mirror2Memorized;
+        private bool HasMirror3Access => CheatInventory.Instance != null && CheatInventory.Instance.HasMirror3Clue;
+
         public bool IsVisiblyCheating =>
             CurrentAction == ExamAction.PeekingLeft ||
             CurrentAction == ExamAction.PeekingRight ||
             CurrentAction == ExamAction.CribSheet ||
-            CurrentAction == ExamAction.UVPenlight;
+            CurrentAction == ExamAction.UVPenlight ||
+            CurrentAction == ExamAction.TippingToKai;
+
+        public bool IsSeated => GameFlowManager.Instance != null &&
+                                GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase &&
+                                GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.Seated;
+
+        public bool IsAway => GameFlowManager.Instance != null &&
+                              GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase &&
+                              (GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom ||
+                               GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.ReturningToSeat);
+
+        public bool IsRequestingPass => GameFlowManager.Instance != null &&
+                                        GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase &&
+                                        GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.RequestingPass;
 
         private bool examRunning;
         private bool caughtSequenceRunning;
@@ -45,18 +92,41 @@ namespace ExamPanic.Gameplay
         private int timesPeeked;
         private int closeCalls;
         private float peakSuspicion;
+        private float examElapsed;
+        private float focusGuardTimer;
         private ExamAction lastFrameAction;
 
+        // Track source attribution for honest Report Card lines
+        private readonly HashSet<int> bottleMemBlocks = new HashSet<int>();
+        private readonly HashSet<int> libraryMemBlocks = new HashSet<int>();
+
+        // Washroom excursion internals
+        private bool mirror1Memorized;
+        private bool mirror2Memorized;
+        private bool mirrorRevokedByTeacher;
+        private float mirrorHoldTimer;
+        private float noteStowTimer;
+        private float passTickSoundTimer;
+        private bool passExcusePending;
+        private float passApprovalDelay;
+        private bool passApprovalReady;
+        private string passRequestFeedback = "";
+        public string PassRequestFeedback => passRequestFeedback;
+
+        // Kai trade timer
+        private float kaiShareProgress;
+
+        // Scene refs & camera rig
         private Transform playerTransform;
         private CharacterController playerCC;
         private Camera mainCam;
         private Vector3 baseSeatCamPos;
         private Vector3 assignedDeskPos;
         private bool sittingNextToMaya;
+        private bool isSeatA1;
 
-        // Seated free-look angles & smooth exaggerated lean/zoom offsets
         private float lookYaw;
-        private float lookPitch = 14f;
+        private float lookPitch = 15f;
         private float curLeanX;
         private float curRollZ;
         private float curFov = 60f;
@@ -66,7 +136,7 @@ namespace ExamPanic.Gameplay
         private float rustleCooldown;
         private float bottleWatchTimer;
 
-        // 3D Tactile Desk & Hand Props
+        // 3D Desk & Hand Props
         private GameObject examPropsRoot;
         private Texture2D examPaperTex;
         private int lastDrawnInkLines;
@@ -75,8 +145,8 @@ namespace ExamPanic.Gameplay
         private Transform uvWristTr;
         private Light uvLight;
         private Transform bottleTr;
+        private GameObject mirrorNoteHandProp;
 
-        // Seat swap backup if player rigged Seat B2
         private GameObject swappedOutNpc;
         private Vector3 swappedNpcOrigPos;
 
@@ -90,7 +160,7 @@ namespace ExamPanic.Gameplay
             Instance = this;
         }
 
-        public void BeginExam(string seatCode)
+        public void BeginExam(string seatCode, ExamPaperDeal deal)
         {
             GameObject pObj = GameObject.FindWithTag("Player");
             if (pObj == null) return;
@@ -98,36 +168,78 @@ namespace ExamPanic.Gameplay
             playerCC = pObj.GetComponent<CharacterController>();
             mainCam = pObj.GetComponentInChildren<Camera>();
 
-            sittingNextToMaya = seatCode == "B2";
-            assignedDeskPos = sittingNextToMaya
-                ? new Vector3(-1.4f, 0f, 40.4f)   // Seat B2 (Maya is at B3 = +1.4, 40.4!)
-                : new Vector3(-4.2f, 0f, 42.8f);  // Default Seat A1
+            ActiveDeal = deal;
+            ActiveBlockIndex = 0;
 
-            // If player rigged Seat B2, move NPC_ExamStudent_B2 to Seat A1 cleanly so nobody overlaps!
+            isSeatA1 = seatCode == "A1";
+            sittingNextToMaya = !isSeatA1;
+            assignedDeskPos = sittingNextToMaya
+                ? new Vector3(-1.4f, 0f, 40.4f)   // Seat B2 (Kai at B1 Left, Maya at B3 Right!)
+                : new Vector3(-4.2f, 0f, 42.8f);  // Seat A1 (Wall Left, Sam at A2 Right)
+
             SwapSeatNpcIfNeeded(sittingNextToMaya);
 
-            // Reset stats
+            // Apply Principal's 25-mark head start cleanly across Block 0 (20) + Block 1 (5) if earned!
             CheatInventory inv = CheatInventory.Instance;
-            ExamScorePercent = (inv != null && inv.Has(CheatTool.PrincipalExamPeek)) ? 25f : 0f;
-            MemoryBuffer = (inv != null && inv.Has(CheatTool.PrincipalExamPeek)) ? 0.35f : 0f;
+            if (inv != null && inv.Has(CheatTool.PrincipalExamPeek) && ActiveDeal != null)
+            {
+                ActiveDeal.Blocks[0].writtenMarks = 20f;
+                ActiveDeal.Blocks[1].writtenMarks = 5f;
+                ActiveDeal.Blocks[1].unwrittenMemory = 5f;
+                ActiveBlockIndex = 1;
+                if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.UsedPrincipalBonus = true;
+            }
+
+            // Reset runtime state
             SuspicionPercent = 0f;
             warningTriggered = false;
             warningCount = 0;
             timesPeeked = 0;
             closeCalls = 0;
             peakSuspicion = 0f;
+            examElapsed = 0f;
             bottleWatchTimer = 0f;
             caughtSequenceRunning = false;
             CurrentAction = ExamAction.Idle;
             lastFrameAction = ExamAction.Idle;
+            KaiState = KaiFavorState.NotYetOffered;
+            KaiAskedBlockIndex = -1;
+            kaiShareProgress = 0f;
+            MayaPageExposed = true;
+            NeighborFeedbackText = "";
+            PaperHasInkBlot = (deal != null && deal.Seed % 2 == 0);
 
-            // Seat player neatly on the chair behind assignedDeskPos
+            PassAlreadyUsed = false;
+            PassTimeRemaining = 30f;
+            PassOverdueTriggered = false;
+            IsHoldingExposedMirrorNote = false;
+            mirror1Memorized = false;
+            mirror2Memorized = false;
+            mirrorRevokedByTeacher = false;
+            mirrorHoldTimer = 0f;
+            noteStowTimer = 0f;
+            passApprovalDelay = 0f;
+            passApprovalReady = false;
+            passRequestFeedback = "";
+
+            bottleMemBlocks.Clear();
+            libraryMemBlocks.Clear();
+
+            SeatPlayerAtDeskTransform();
+            BuildFirstPersonDeskAndCheatProps();
+            StartInvigilatorAI();
+
+            examRunning = true;
+        }
+
+        private void SeatPlayerAtDeskTransform()
+        {
             if (playerCC != null) playerCC.enabled = false;
             playerTransform.position = new Vector3(assignedDeskPos.x, 0f, assignedDeskPos.z - 0.62f);
             playerTransform.rotation = Quaternion.identity;
 
             lookYaw = 0f;
-            lookPitch = 16f;
+            lookPitch = 15f;
             curLeanX = 0f;
             curRollZ = 0f;
             curFov = 60f;
@@ -138,22 +250,21 @@ namespace ExamPanic.Gameplay
                 mainCam.transform.localRotation = Quaternion.Euler(lookPitch, lookYaw, 0f);
                 mainCam.fieldOfView = 60f;
             }
+            if (examPropsRoot != null) examPropsRoot.SetActive(true);
+            if (mirrorNoteHandProp != null) mirrorNoteHandProp.SetActive(false);
 
-            // Lock mouse cursor on Desktop (on WebGL click re-locks cleanly)
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
-
-            BuildFirstPersonDeskAndCheatProps();
-            StartInvigilatorAI();
-
-            examRunning = true;
+            focusGuardTimer = 0.25f;
         }
 
         public void CleanupExamState()
         {
             examRunning = false;
             caughtSequenceRunning = false;
+            IsHoldingExposedMirrorNote = false;
             if (examPropsRoot != null) Destroy(examPropsRoot);
+            if (mirrorNoteHandProp != null) Destroy(mirrorNoteHandProp);
             if (examPaperTex != null) Destroy(examPaperTex);
             if (InvigilatorAI.Instance != null) InvigilatorAI.Instance.StopExamPatrol();
             if (swappedOutNpc != null)
@@ -174,29 +285,67 @@ namespace ExamPanic.Gameplay
         public void OnExamTimerExpired()
         {
             if (!examRunning || caughtSequenceRunning) return;
-            CompleteExam(passed: ExamScorePercent >= 60f, caught: false);
+
+            // Priority rule: Confirmed catch > Reseated > Bell Collection!
+            if (IsAway)
+            {
+                if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.AbsentAtBell = true;
+                CompleteExam(passed: false, caught: false, caughtWithMirror: false, absentAtBell: true);
+                return;
+            }
+
+            CompleteExam(passed: ExamScorePercent >= 60f, caught: false, caughtWithMirror: false, absentAtBell: false);
         }
 
         private void Update()
         {
             if (!examRunning || caughtSequenceRunning) return;
+            if (GameFlowManager.Instance != null && GameFlowManager.Instance.IsClockPaused) return;
 
+            float dt = Time.deltaTime;
+            examElapsed += dt;
+            if (focusGuardTimer > 0f) focusGuardTimer -= dt;
+
+            // Maya's predictable page-flip cadence: GUARANTEED exposed for first 12 seconds, then 8.5s open / 3.0s covered!
+            if (examElapsed < 12.0f)
+                MayaPageExposed = true;
+            else
+                MayaPageExposed = ((examElapsed - 12.0f) % 11.5f) < 8.5f;
+
+            // Dispatch by current Exam Substate!
+            if (IsRequestingPass)
+            {
+                UpdatePassRequestDialog(dt);
+                AnimateCameraAndDeskProps();
+                return;
+            }
+
+            if (IsAway)
+            {
+                UpdateWashroomPassExcursion(dt);
+                return;
+            }
+
+            // --- SEATED EXAM LOOP ---
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
 
-            // Allow click to lock pointer smoothly in WebGL/Desktop
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
+                focusGuardTimer = 0.25f; // Browser focus click can NEVER also hand in or trigger a choice!
             }
 
             HandleSeatedLook(mouse);
-            HandleExamInput(kb, mouse);
-            SimulateCheatingAndSuspicion();
+            HandleSeatedExamInput(kb, mouse, dt);
+            UpdateKaiOfferTrigger();
+            SimulateCheatingAndSuspicion(dt);
             AnimateCameraAndDeskProps();
             UpdateLiveExamSheetInk();
         }
+
+        // ==================== SEATED CONTROLS & 5x20 MEMORY-TO-INK SCORING ====================
 
         private void HandleSeatedLook(Mouse mouse)
         {
@@ -209,36 +358,64 @@ namespace ExamPanic.Gameplay
             lookPitch = Mathf.Clamp(lookPitch - d.y * 0.14f, -42f, 56f);
         }
 
-        private void HandleExamInput(Keyboard kb, Mouse mouse)
+        private void HandleSeatedExamInput(Keyboard kb, Mouse mouse, float dt)
         {
+            if (kb == null) return;
             CheatInventory inv = CheatInventory.Instance;
 
-            // One-shot [3] Back-Cabinet Prank Distraction!
-            if (kb != null && kb.digit3Key.wasPressedThisFrame && inv != null && inv.ConsumeDistractionCharge())
+            // [TAB] Switch to next incomplete question block
+            if (kb.tabKey.wasPressedThisFrame)
+                SelectNextIncompleteBlock(true);
+
+            // [ENTER] Explicit Hand-In once score >= 60!
+            if (kb.enterKey.wasPressedThisFrame && focusGuardTimer <= 0f && ExamScorePercent >= 60f)
+            {
+                if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.HandedInEarly = true;
+                CompleteExam(passed: true, caught: false, caughtWithMirror: false, absentAtBell: false);
+                return;
+            }
+
+            // [H] Raise Hand for the 30-Second Washroom Pass!
+            if (kb.hKey.wasPressedThisFrame)
+            {
+                TryOpenWashroomPassRequest();
+                return;
+            }
+
+            // [F] Single visible desk interaction: Help Kai OR Call Kai's Pencil-Case Distraction!
+            if (kb.fKey.wasPressedThisFrame && KaiState == KaiFavorState.FavorReady)
+            {
+                TriggerKaiPencilCaseDistraction();
+                return;
+            }
+
+            // [3] Cabinet Prank Remote (if owned from School Run!)
+            if (kb.digit3Key.wasPressedThisFrame && inv != null && inv.ConsumeDistractionCharge())
             {
                 AudioManager.Instance?.PlayPrankAlarm();
                 TriggerCameraShake(0.18f, 0.04f);
-                InvigilatorAI.Instance?.TriggerDistraction(new Vector3(-3.8f, 0f, 36.6f));
+                InvigilatorAI.Instance?.TriggerDistraction(new Vector3(-3.8f, 0f, 36.6f), "WHAT IS THAT RINGTONE?! Whose phone is in the back cabinet?!");
             }
 
             ExamAction next = ExamAction.Idle;
 
-            if (kb != null && (kb.sKey.isPressed || (mouse != null && mouse.rightButton.isPressed)))
+            if (kb.fKey.isPressed && KaiState == KaiFavorState.RequestActive)
+                next = ExamAction.TippingToKai;
+            else if (kb.sKey.isPressed || (mouse != null && mouse.rightButton.isPressed))
                 next = ExamAction.ActInnocent;
-            else if (kb != null && kb.digit1Key.isPressed && inv != null && inv.Has(CheatTool.LibraryRippedPage))
+            else if (kb.digit1Key.isPressed && inv != null && inv.Has(CheatTool.LibraryRippedPage))
                 next = ExamAction.CribSheet;
-            else if (kb != null && kb.digit2Key.isPressed && inv != null && inv.Has(CheatTool.ScienceLabUVInk))
+            else if (kb.digit2Key.isPressed && inv != null && inv.Has(CheatTool.ScienceLabUVInk))
                 next = ExamAction.UVPenlight;
-            else if (kb != null && kb.digit4Key.isPressed && inv != null && inv.Has(CheatTool.Class102WaterBottle))
+            else if (kb.digit4Key.isPressed && inv != null && inv.Has(CheatTool.Class102WaterBottle))
                 next = ExamAction.WaterBottle;
-            else if (kb != null && (kb.aKey.isPressed || kb.qKey.isPressed))
+            else if (kb.aKey.isPressed || kb.qKey.isPressed)
                 next = ExamAction.PeekingLeft;
-            else if (kb != null && (kb.dKey.isPressed || kb.eKey.isPressed))
+            else if (kb.dKey.isPressed || kb.eKey.isPressed)
                 next = ExamAction.PeekingRight;
-            else if ((kb != null && kb.spaceKey.isPressed) || (mouse != null && mouse.leftButton.isPressed && Cursor.lockState == CursorLockMode.Locked))
+            else if (kb.spaceKey.isPressed || (mouse != null && mouse.leftButton.isPressed && Cursor.lockState == CursorLockMode.Locked && focusGuardTimer <= 0f))
                 next = ExamAction.Writing;
 
-            // Count transitions for stats + close-call detection + rustle sound
             if (next != lastFrameAction)
             {
                 bool startedCheat = next == ExamAction.PeekingLeft || next == ExamAction.PeekingRight ||
@@ -249,14 +426,17 @@ namespace ExamPanic.Gameplay
                 if (next == ExamAction.CribSheet)
                 {
                     AudioManager.Instance?.PlayPaperRustle();
-                    InvigilatorAI.Instance?.NotifyNoiseHeard(assignedDeskPos, 5.0f);
+                    float noiseR = (CurrentBlock != null && CurrentBlock.question.isSilentSection) ? 8.5f : 4.8f;
+                    InvigilatorAI.Instance?.NotifyNoiseHeard(assignedDeskPos, noiseR);
                 }
 
-                // Close call! Hid right while teacher was actively staring!
                 bool hidFromCheat = (lastFrameAction == ExamAction.CribSheet || lastFrameAction == ExamAction.PeekingLeft || lastFrameAction == ExamAction.PeekingRight) &&
                                     (next == ExamAction.Writing || next == ExamAction.ActInnocent || next == ExamAction.Idle);
                 if (hidFromCheat && InvigilatorAI.Instance != null && InvigilatorAI.Instance.IsWatchingPlayer && SuspicionPercent >= 35f)
+                {
                     closeCalls++;
+                    if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.CloseCalls = closeCalls;
+                }
 
                 lastFrameAction = next;
             }
@@ -264,74 +444,159 @@ namespace ExamPanic.Gameplay
             CurrentAction = next;
         }
 
-        private void SimulateCheatingAndSuspicion()
+        private void SimulateCheatingAndSuspicion(float dt)
         {
-            float dt = Time.deltaTime;
+            if (CurrentBlock == null) return;
+
             InvigilatorAI ai = InvigilatorAI.Instance;
             bool watched = ai != null && ai.IsWatchingPlayer;
             float watchMult = ai != null ? Mathf.Max(0.45f, ai.WatchIntensity) : 0.5f;
             float calmMult = CheatInventory.Instance != null ? CheatInventory.Instance.SuspicionMultiplier : 1.0f;
+            CheatInventory inv = CheatInventory.Instance;
 
-            // 1. Score & Memory Buffer Progression
+            NeighborFeedbackText = "";
+
+            // 1. STRICT MEMORY-TO-INK SCORING (Blank writing = ZERO marks!)
             switch (CurrentAction)
             {
                 case ExamAction.Writing:
                 {
-                    if (MemoryBuffer > 0.01f)
+                    if (CurrentBlock.unwrittenMemory > 0.001f && CurrentBlock.RemainingCapacity > 0.001f)
                     {
-                        float burn = Mathf.Min(MemoryBuffer, dt * 0.22f);
-                        MemoryBuffer -= burn;
-                        ExamScorePercent += dt * 6.8f; // Super fast writing while Memory Buffer has cheated answers!
+                        float transfer = Mathf.Min(dt * 3.0f, CurrentBlock.unwrittenMemory, CurrentBlock.RemainingCapacity);
+                        CurrentBlock.unwrittenMemory -= transfer;
+                        CurrentBlock.writtenMarks += transfer;
+
+                        if (GameFlowManager.Instance != null)
+                        {
+                            if (GameFlowManager.Instance.Ledger.TimeToFirstInk < 0f)
+                                GameFlowManager.Instance.Ledger.TimeToFirstInk = examElapsed;
+                            if (bottleMemBlocks.Contains(ActiveBlockIndex))
+                                GameFlowManager.Instance.Ledger.UsedBottleInk = true;
+                            if (libraryMemBlocks.Contains(ActiveBlockIndex))
+                                GameFlowManager.Instance.Ledger.UsedLibraryInk = true;
+                        }
+
+                        if (CurrentBlock.IsComplete)
+                        {
+                            AudioManager.Instance?.PlayDialogueBlip();
+                            SelectNextIncompleteBlock(false);
+                        }
                     }
                     else
                     {
-                        ExamScorePercent += dt * 1.35f; // Slow guessing when brain is empty!
+                        NeighborFeedbackText = "No memorized answer for this block! Peek [A/D], use a Tool, or take the Washroom Pass [H]!";
                     }
                     break;
                 }
 
                 case ExamAction.PeekingRight:
                 {
-                    // If seated at B2, Maya (99% GPA) is immediately to our RIGHT (B3)!
-                    float gain = sittingNextToMaya ? 0.34f : 0.14f;
-                    MemoryBuffer = Mathf.Clamp01(MemoryBuffer + dt * gain);
-                    ExamScorePercent += dt * (sittingNextToMaya ? 2.4f : 0.7f);
+                    // Right neighbor = Maya (B3) at B2, or Sam (A2) at A1!
+                    bool matches = CurrentBlock.question.primarySeatSource == NeighborSourceSide.MayaRight;
+                    if (!matches)
+                    {
+                        NeighborFeedbackText = $"MAYA'S PAGE MISMATCH! Her booklet is open to another section — check KAI on LEFT [A]!";
+                    }
+                    else if (!MayaPageExposed)
+                    {
+                        NeighborFeedbackText = "Maya's arm is covering her corner — wait 2s for her page flip!";
+                    }
+                    else
+                    {
+                        float rate = sittingNextToMaya ? 3.0f : 2.0f;
+                        AddUnwrittenMemory(ActiveBlockIndex, dt * rate);
+                        NeighborFeedbackText = sittingNextToMaya
+                            ? $"Copying MAYA ({CurrentBlock.question.shapeWordTab} -> Box {CurrentBlock.question.neighborBox}: {CurrentBlock.question.correctValue})!"
+                            : $"Copying SAM ({CurrentBlock.question.shapeWordTab} -> {CurrentBlock.question.correctValue})!";
+                    }
                     break;
                 }
 
                 case ExamAction.PeekingLeft:
                 {
-                    float gain = sittingNextToMaya ? 0.14f : 0.06f; // Left of A1 is empty wall!
-                    MemoryBuffer = Mathf.Clamp01(MemoryBuffer + dt * gain);
-                    ExamScorePercent += dt * (sittingNextToMaya ? 0.8f : 0.2f);
+                    if (isSeatA1)
+                    {
+                        NeighborFeedbackText = "Solid classroom wall on your left! Lean RIGHT [D] or use a Cheat Tool!";
+                    }
+                    else
+                    {
+                        bool matches = CurrentBlock.question.primarySeatSource == NeighborSourceSide.LeftNeighbor;
+                        if (matches)
+                        {
+                            AddUnwrittenMemory(ActiveBlockIndex, dt * 2.0f);
+                            NeighborFeedbackText = $"Copying KAI ({CurrentBlock.question.shapeWordTab} -> {CurrentBlock.question.correctValue})!";
+                        }
+                        else
+                        {
+                            NeighborFeedbackText = "Kai's sheet has a different tab — check MAYA on RIGHT [D]!";
+                        }
+                    }
                     break;
                 }
 
                 case ExamAction.CribSheet:
                 {
-                    MemoryBuffer = Mathf.Clamp01(MemoryBuffer + dt * 0.32f);
-                    ExamScorePercent += dt * 2.2f;
+                    // Auto-select matching incomplete block from Library Crib!
+                    int matchBlock = FindMatchingToolBlock(inv.LibraryBlockIndex1, inv.LibraryBlockIndex2);
+                    if (matchBlock >= 0)
+                    {
+                        ActiveBlockIndex = matchBlock;
+                        AddUnwrittenMemory(matchBlock, dt * 5.0f);
+                        libraryMemBlocks.Add(matchBlock);
+                        NeighborFeedbackText = $"Reading Library Crib -> Q{matchBlock + 1}: {ActiveDeal.Blocks[matchBlock].question.clueText}!";
+                    }
+                    else
+                    {
+                        NeighborFeedbackText = "Your Library Crib blocks are already written!";
+                    }
+
                     rustleCooldown -= dt;
                     if (rustleCooldown <= 0f)
                     {
-                        rustleCooldown = 1.6f;
+                        rustleCooldown = CurrentBlock.question.isSilentSection ? 0.9f : 1.6f;
                         AudioManager.Instance?.PlayPaperRustle();
-                        ai?.NotifyNoiseHeard(assignedDeskPos, 4.8f);
+                        float noiseR = CurrentBlock.question.isSilentSection ? 8.5f : 4.8f;
+                        ai?.NotifyNoiseHeard(assignedDeskPos, noiseR);
                     }
                     break;
                 }
 
                 case ExamAction.UVPenlight:
                 {
-                    MemoryBuffer = Mathf.Clamp01(MemoryBuffer + dt * 0.24f);
-                    ExamScorePercent += dt * 1.6f;
+                    AddUnwrittenMemory(ActiveBlockIndex, dt * 3.5f);
+                    NeighborFeedbackText = $"Silent UV Glow -> {CurrentBlock.question.clueText}";
                     break;
                 }
 
                 case ExamAction.WaterBottle:
                 {
-                    MemoryBuffer = Mathf.Clamp01(MemoryBuffer + dt * 0.17f);
-                    ExamScorePercent += dt * 1.1f;
+                    int bIdx = inv != null ? inv.BottleBlockIndex : -1;
+                    if (bIdx >= 0 && bIdx < 5 && !ActiveDeal.Blocks[bIdx].IsComplete)
+                    {
+                        ActiveBlockIndex = bIdx;
+                        AddUnwrittenMemory(bIdx, dt * 4.2f);
+                        bottleMemBlocks.Add(bIdx);
+                        NeighborFeedbackText = $"Squinting at Kai's Bottle Label -> Q{bIdx + 1}: {ActiveDeal.Blocks[bIdx].question.clueText}";
+                    }
+                    else
+                    {
+                        NeighborFeedbackText = "Kai's bottle answer is already written on your paper!";
+                    }
+                    break;
+                }
+
+                case ExamAction.TippingToKai:
+                {
+                    kaiShareProgress += dt;
+                    NeighborFeedbackText = $"Tipping Q{KaiAskedBlockIndex + 1} to Kai... {Mathf.Clamp01(kaiShareProgress / 1.8f) * 100f:F0}%";
+                    if (kaiShareProgress >= 1.8f)
+                    {
+                        KaiState = KaiFavorState.FavorReady;
+                        if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.HelpedKaiAtDesk = true;
+                        AudioManager.Instance?.PlayPickupSuccess();
+                        DialogueUI.Instance?.ShowInnerThought("KAI", "Lifesaver!! Tap [F] whenever you need me to drop my pencil case and pull the teacher away!", 4.2f);
+                    }
                     break;
                 }
             }
@@ -343,16 +608,18 @@ namespace ExamPanic.Gameplay
                 switch (CurrentAction)
                 {
                     case ExamAction.CribSheet:
-                        suspDelta = 48f * watchMult * calmMult;
+                        suspDelta = (CurrentBlock.question.isSilentSection ? 62f : 44f) * watchMult * calmMult;
                         break;
                     case ExamAction.PeekingLeft:
                     case ExamAction.PeekingRight:
-                        suspDelta = 36f * watchMult * calmMult;
+                        suspDelta = 34f * watchMult * calmMult;
+                        break;
+                    case ExamAction.TippingToKai:
+                        suspDelta = 30f * watchMult * calmMult;
                         break;
                     case ExamAction.UVPenlight:
-                        // Silent & subtle — only dangerous when teacher is close (< 4.2m)!
                         float dist = Vector3.Distance(ai.transform.position, assignedDeskPos);
-                        suspDelta = (dist < 4.2f ? 22f : 6f) * watchMult * calmMult;
+                        suspDelta = (dist < 4.2f ? 22f : 5f) * watchMult * calmMult;
                         break;
                     case ExamAction.WaterBottle:
                         bottleWatchTimer += dt;
@@ -381,7 +648,6 @@ namespace ExamPanic.Gameplay
             SuspicionPercent = Mathf.Clamp(SuspicionPercent + suspDelta * dt, 0f, 100f);
             if (SuspicionPercent > peakSuspicion) peakSuspicion = SuspicionPercent;
 
-            // Heartbeat thump when Suspicion >= 42%
             if (SuspicionPercent >= 42f)
             {
                 heartbeatTimer -= dt;
@@ -392,39 +658,436 @@ namespace ExamPanic.Gameplay
                 }
             }
 
-            // 3. 50% First Warning Desk-Slam Strike!
+            // 50% First Warning Desk-Slam Strike!
             if (!warningTriggered && SuspicionPercent >= 50f)
             {
                 warningTriggered = true;
                 warningCount++;
+                if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.TeacherWarnings = warningCount;
                 ai?.TriggerWarningDeskSlam();
             }
 
-            // 4. Win or Caught Check
             if (SuspicionPercent >= 100f)
+                StartCoroutine(RunCaughtDramaticRoutine(caughtWithMirrorNote: false));
+            else if (ExamScorePercent >= 99.95f)
+                CompleteExam(passed: true, caught: false, caughtWithMirror: false, absentAtBell: false);
+        }
+
+        private void AddUnwrittenMemory(int blockIdx, float amount)
+        {
+            if (ActiveDeal == null || blockIdx < 0 || blockIdx >= 5) return;
+            ExamBlockState blk = ActiveDeal.Blocks[blockIdx];
+            blk.unwrittenMemory = Mathf.Min(blk.RemainingCapacity, blk.unwrittenMemory + amount);
+        }
+
+        private int FindMatchingToolBlock(int b1, int b2)
+        {
+            if (b1 >= 0 && b1 < 5 && !ActiveDeal.Blocks[b1].IsComplete) return b1;
+            if (b2 >= 0 && b2 < 5 && !ActiveDeal.Blocks[b2].IsComplete) return b2;
+            return -1;
+        }
+
+        private void SelectNextIncompleteBlock(bool wrap)
+        {
+            if (ActiveDeal == null) return;
+            for (int step = 1; step <= 5; step++)
             {
-                StartCoroutine(RunCaughtDramaticRoutine());
-            }
-            else if (ExamScorePercent >= 100f)
-            {
-                ExamScorePercent = 100f;
-                CompleteExam(passed: true, caught: false);
+                int idx = (ActiveBlockIndex + step) % 5;
+                if (!ActiveDeal.Blocks[idx].IsComplete)
+                {
+                    ActiveBlockIndex = idx;
+                    return;
+                }
             }
         }
 
-        private IEnumerator RunCaughtDramaticRoutine()
+        private void UpdateKaiOfferTrigger()
+        {
+            if (KaiState != KaiFavorState.NotYetOffered) return;
+            if (examElapsed < 10.5f || ExamScorePercent < 12f) return;
+            if (InvigilatorAI.Instance != null && (InvigilatorAI.Instance.State == InvigilatorState.WarningSlam || InvigilatorAI.Instance.State == InvigilatorState.WarningMarch))
+                return;
+
+            // Find a block the player has ACTUALLY written marks on!
+            int writtenIdx = -1;
+            for (int i = 0; i < 5; i++)
+            {
+                if (ActiveDeal.Blocks[i].writtenMarks >= 8f) { writtenIdx = i; break; }
+            }
+            if (writtenIdx < 0) return;
+
+            KaiAskedBlockIndex = writtenIdx;
+            KaiState = KaiFavorState.RequestActive;
+            if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.KaiRequestedBlock = writtenIdx;
+            AudioManager.Instance?.PlayDialogueBlip();
+
+            bool helpedBottle = GameFlowManager.Instance != null && GameFlowManager.Instance.Ledger.SolvedKaiBottle;
+            string line = helpedBottle
+                ? $"Psst! I lent you my bottle label — let me see Question {writtenIdx + 1}? (Hold [F] to tip sheet for a pencil-case distraction!)"
+                : $"Psst! What did you get for Question {writtenIdx + 1}? (Hold [F] to tip sheet — I'll owe you a pencil-case distraction!)";
+            DialogueUI.Instance?.ShowInnerThought("KAI", line, 4.6f);
+        }
+
+        private void TriggerKaiPencilCaseDistraction()
+        {
+            KaiState = KaiFavorState.FavorSpent;
+            if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.UsedKaiDistraction = true;
+            AudioManager.Instance?.PlayPencilCaseCrash();
+            TriggerCameraShake(0.22f, 0.06f);
+            // Pulls teacher to far corner (X = -3.8, Z = 37.4) for 6.8 seconds!
+            InvigilatorAI.Instance?.TriggerDistraction(new Vector3(-3.8f, 0f, 37.4f), "KAI! Pick up every single pen on that floor right now!");
+            DialogueUI.Instance?.ShowInnerThought("KAI", "*Salutes & SMASHES pencil case onto the floor!* Go!! Cheat while she's over here!", 3.6f);
+        }
+
+        // ==================== 30-SECOND WASHROOM PASS ====================
+
+        private void TryOpenWashroomPassRequest()
+        {
+            if (PassAlreadyUsed)
+            {
+                DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "You already used your one washroom pass for this exam!", 2.8f);
+                return;
+            }
+            if (GameFlowManager.Instance != null && GameFlowManager.Instance.ExamTimeRemaining < 40f)
+            {
+                DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "Less than 40 seconds left — no hall passes during the final stretch!", 2.8f);
+                return;
+            }
+            if (InvigilatorAI.Instance != null &&
+                (InvigilatorAI.Instance.State == InvigilatorState.WarningSlam || InvigilatorAI.Instance.State == InvigilatorState.WarningMarch))
+            {
+                DialogueUI.Instance?.ShowInnerThought("YOU", "Wait until she finishes yelling before raising my hand!", 2.4f);
+                return;
+            }
+
+            passApprovalDelay = 0f;
+            passApprovalReady = false;
+            passExcusePending = false;
+            passRequestFeedback = "You raise your hand. The Invigilator looks over.\n[1] \"May I use the washroom?\"   |   [2] \"My pen leaked — may I wash my hands?\"   |   [ESC] Cancel";
+            CurrentAction = ExamAction.Idle;
+            GameFlowManager.Instance?.SetExamSubstate(ExamSubstate.RequestingPass);
+            AudioManager.Instance?.PlayDialogueBlip();
+        }
+
+        private void UpdatePassRequestDialog(float dt)
+        {
+            if (passApprovalDelay > 0f)
+            {
+                passApprovalDelay -= dt;
+                if (passApprovalDelay <= 0f)
+                {
+                    if (passApprovalReady)
+                    {
+                        GrantWashroomPassAndStandUp();
+                    }
+                    else if (passExcusePending)
+                    {
+                        passExcusePending = false;
+                        passRequestFeedback = "INVIGILATOR: \"Your paper looks spotless to me...\"\nPress [1] \"May I use the washroom?\"   |   [ESC] Cancel";
+                    }
+                }
+                return;
+            }
+
+            Keyboard kb = Keyboard.current;
+            if (kb == null || focusGuardTimer > 0f) return;
+
+            if (kb.escapeKey.wasPressedThisFrame)
+            {
+                GameFlowManager.Instance?.SetExamSubstate(ExamSubstate.Seated);
+                return;
+            }
+
+            if (kb.digit1Key.wasPressedThisFrame)
+            {
+                passRequestFeedback = "INVIGILATOR: \"Hmm... Thirty seconds. Back in your seat before the bell!\"";
+                passApprovalDelay = 1.15f;
+                passApprovalReady = true;
+                AudioManager.Instance?.PlayDialogueBlip();
+            }
+            else if (kb.digit2Key.wasPressedThisFrame)
+            {
+                if (PaperHasInkBlot)
+                {
+                    passRequestFeedback = "INVIGILATOR: \"Ugh, ink everywhere! Go wash up — 30 seconds sharp!\"";
+                    passApprovalDelay = 0.55f;
+                    passApprovalReady = true;
+                    AudioManager.Instance?.PlayDialogueBlip();
+                }
+                else
+                {
+                    passRequestFeedback = "INVIGILATOR squints at your clean page... (2s skeptical pause)";
+                    passApprovalDelay = 1.85f;
+                    passExcusePending = true;
+                    passApprovalReady = false;
+                    AudioManager.Instance?.PlayTeacherAlert();
+                }
+            }
+        }
+
+        public void DebugGrantWashroomPassForQA()
+        {
+            if (!examRunning) return;
+            GrantWashroomPassAndStandUp();
+            // Position player in Washroom looking straight at Mirror 2 & its crooked yellow slip corner!
+            if (playerCC != null) playerCC.enabled = false;
+            playerTransform.position = new Vector3(-4.90f, 0.05f, 30.65f);
+            playerTransform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            if (playerCC != null) playerCC.enabled = true;
+        }
+
+        private void GrantWashroomPassAndStandUp()
+        {
+            PassAlreadyUsed = true;
+            PassTimeRemaining = 30.0f;
+            PassOverdueTriggered = false;
+            IsHoldingExposedMirrorNote = false;
+            passTickSoundTimer = 0f;
+
+            if (GameFlowManager.Instance != null)
+            {
+                GameFlowManager.Instance.Ledger.TookWashroomPass = true;
+                // Swing Exam Hall doors open so player can walk cleanly out into the corridor!
+                foreach (var d in GameFlowManager.Instance.examHallDoors)
+                    if (d != null) d.ForceOpen();
+                GameFlowManager.Instance.SetExamSubstate(ExamSubstate.AwayInWashroom);
+            }
+
+            // Stand player up in the aisle beside their desk with full WASD + Door control!
+            if (examPropsRoot != null) examPropsRoot.SetActive(false);
+            float standX = sittingNextToMaya ? -0.15f : -2.85f;
+            playerTransform.position = new Vector3(standX, 0.05f, assignedDeskPos.z - 0.55f);
+            playerTransform.rotation = Quaternion.Euler(0f, 180f, 0f); // Facing South toward Exam Hall Exit!
+            if (mainCam != null)
+            {
+                mainCam.transform.localPosition = new Vector3(0f, 1.62f, 0f);
+                mainCam.transform.localRotation = Quaternion.identity;
+                mainCam.fieldOfView = 60f;
+            }
+            if (playerCC != null) playerCC.enabled = true;
+
+            DialogueUI.Instance?.ShowInnerThought(
+                "INVIGILATOR",
+                "Thirty seconds! Back in your seat before the bell! (Hint: Check behind MIRROR 2 in the Restroom!)",
+                4.2f
+            );
+        }
+
+        private void UpdateWashroomPassExcursion(float dt)
+        {
+            if (PassTimeRemaining > 0f)
+            {
+                PassTimeRemaining = Mathf.Max(0f, PassTimeRemaining - dt);
+                if (PassTimeRemaining <= 5.0f && PassTimeRemaining > 0f)
+                {
+                    passTickSoundTimer -= dt;
+                    if (passTickSoundTimer <= 0f)
+                    {
+                        passTickSoundTimer = 0.85f;
+                        AudioManager.Instance?.PlayDialogueBlip();
+                    }
+                }
+                if (PassTimeRemaining <= 0f && !PassOverdueTriggered)
+                {
+                    PassOverdueTriggered = true;
+                    InvigilatorAI.Instance?.StartOverdueWashroomSearch(playerTransform);
+                    DialogueUI.Instance?.ShowInnerThought(
+                        "WARNING",
+                        "PASS EXPIRED! You hear the Invigilator's shoes striding down the corridor toward the Washroom — HIDE THE NOTE!",
+                        4.2f
+                    );
+                }
+            }
+
+            // Animate stowing the mirror note cleanly when player releases [E]!
+            if (noteStowTimer > 0f)
+            {
+                noteStowTimer -= dt;
+                if (mirrorNoteHandProp != null)
+                {
+                    mirrorNoteHandProp.transform.localPosition = Vector3.Lerp(
+                        mirrorNoteHandProp.transform.localPosition,
+                        new Vector3(0f, -0.58f, 0.28f),
+                        dt * 14f
+                    );
+                    if (noteStowTimer <= 0f) mirrorNoteHandProp.SetActive(false);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Called continuously by PlayerInteractor while holding [E] at Mirror 2 or Mirror 3!
+        /// Reading grants ZERO written marks — only unlocks memory once you reseat at your desk!
+        /// </summary>
+        public void TickMirrorNoteRead(bool isMirror3, float dt)
+        {
+            if (!IsAway || mirrorRevokedByTeacher) return;
+
+            IsHoldingExposedMirrorNote = true;
+            noteStowTimer = 0f;
+
+            if (mirrorNoteHandProp != null)
+            {
+                mirrorNoteHandProp.SetActive(true);
+                mirrorNoteHandProp.transform.localPosition = Vector3.Lerp(
+                    mirrorNoteHandProp.transform.localPosition,
+                    new Vector3(0f, -0.10f, 0.42f),
+                    dt * 14f
+                );
+            }
+
+            if (!isMirror3 && !mirror1Memorized)
+            {
+                // First reference takes 3.0 seconds
+                mirrorHoldTimer += dt;
+                MirrorReadProgress = Mathf.Clamp01(mirrorHoldTimer / 3.0f);
+                if (mirrorHoldTimer >= 3.0f)
+                {
+                    mirror1Memorized = true;
+                    mirrorHoldTimer = 0f;
+                    MirrorReadProgress = 0f;
+                    if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.ReadMirrorSlip1 = true;
+                    AudioManager.Instance?.PlayPickupSuccess();
+                    int b1 = ActiveDeal != null ? ActiveDeal.MirrorSlip1BlockIndex : 4;
+                    DialogueUI.Instance?.ShowInnerThought(
+                        "YOU",
+                        $"Memorized Q{b1 + 1} ({ActiveDeal.Blocks[b1].question.clueText})! Release [E] to fold & run, OR keep holding 5s to read the reverse!",
+                        4.2f
+                    );
+                }
+            }
+            else if (!mirror2Memorized && (isMirror3 || !HasMirror3Access))
+            {
+                // Greedy second reference (reverse of Mirror 2 OR Kai's Mirror 3) takes 5.0 seconds!
+                mirrorHoldTimer += dt;
+                MirrorReadProgress = Mathf.Clamp01(mirrorHoldTimer / 5.0f);
+                if (mirrorHoldTimer >= 5.0f)
+                {
+                    mirror2Memorized = true;
+                    mirrorHoldTimer = 0f;
+                    MirrorReadProgress = 0f;
+                    if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.ReadMirrorSlip2 = true;
+                    AudioManager.Instance?.PlayPickupSuccess();
+                    int b2 = ActiveDeal != null ? ActiveDeal.MirrorSlip2BlockIndex : 2;
+                    DialogueUI.Instance?.ShowInnerThought(
+                        "YOU",
+                        $"GOT THE SECOND LINE TOO! Q{b2 + 1} ({ActiveDeal.Blocks[b2].question.clueText})! Fold it and SPRINT back to your chair!",
+                        4.2f
+                    );
+                }
+            }
+        }
+
+        public void ReleaseMirrorNoteRead()
+        {
+            if (!IsHoldingExposedMirrorNote) return;
+            IsHoldingExposedMirrorNote = false;
+            mirrorHoldTimer = 0f;
+            MirrorReadProgress = 0f;
+            noteStowTimer = 0.42f;
+            AudioManager.Instance?.PlayPaperRustle();
+        }
+
+        public string GetMirror2Prompt()
+        {
+            if (mirrorRevokedByTeacher) return "Mirror 2 — Teacher is watching! Get back to your desk!";
+            if (!mirror1Memorized) return "Hold [E] (3s) — Unfold Hidden Answer Slip Behind Mirror 2";
+            if (!mirror2Memorized && !HasMirror3Access) return "Hold [E] (5s) — Get Greedy & Read Reverse Side of Slip!";
+            return "Mirror 2 Slip Memorized — Sprint back to your Exam Chair!";
+        }
+
+        public string GetMirror3Prompt()
+        {
+            if (mirrorRevokedByTeacher) return "Mirror 3 — Teacher is watching! Get back to your desk!";
+            if (!mirror2Memorized) return "Hold [E] (5s) — Read Kai's Bonus Slip Behind Mirror 3!";
+            return "Mirror 3 Bonus Memorized — Sprint back to your Exam Chair!";
+        }
+
+        public void OnTeacherFoundInWashroom(bool noteWasExposed)
+        {
+            if (!examRunning || caughtSequenceRunning) return;
+
+            if (noteWasExposed)
+            {
+                if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.CaughtWithMirrorNote = true;
+                StartCoroutine(RunCaughtDramaticRoutine(caughtWithMirrorNote: true));
+            }
+            else
+            {
+                // Clean recovery! Note was stowed — Teacher gives a warning & sends you back to desk!
+                mirrorRevokedByTeacher = true;
+                warningCount++;
+                if (GameFlowManager.Instance != null)
+                {
+                    GameFlowManager.Instance.Ledger.TeacherWarnings = warningCount;
+                    GameFlowManager.Instance.Ledger.ReturnedLateButClean = true;
+                    GameFlowManager.Instance.SetExamSubstate(ExamSubstate.ReturningToSeat);
+                }
+                AudioManager.Instance?.PlayDeskSlam();
+                DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "Your 30 seconds are UP! Back to your desk. NOW! (Warning recorded — mirror slip unavailable)", 4.6f);
+            }
+        }
+
+        /// <summary>
+        /// Interacting [E] with Assigned Chair cleanly ends the Washroom Pass WITHOUT resetting score/ink/clock!
+        /// </summary>
+        public void ReseatFromWashroomPass()
+        {
+            if (!IsAway) return;
+
+            ReleaseMirrorNoteRead();
+            if (GameFlowManager.Instance != null)
+            {
+                GameFlowManager.Instance.Ledger.PassSecondsLeftOnReturn = PassTimeRemaining;
+                GameFlowManager.Instance.SetExamSubstate(ExamSubstate.Seated);
+                foreach (var d in GameFlowManager.Instance.examHallDoors)
+                    if (d != null && d.IsOpen) d.ForceClose();
+            }
+
+            // Transfer memorized mirror references into unwrittenMemory (ONLY writing at the desk creates real marks!)
+            if (ActiveDeal != null)
+            {
+                if (mirror1Memorized)
+                {
+                    int b1 = ActiveDeal.MirrorSlip1BlockIndex;
+                    AddUnwrittenMemory(b1, 20f);
+                    if (!ActiveDeal.Blocks[b1].IsComplete) ActiveBlockIndex = b1;
+                }
+                if (mirror2Memorized)
+                {
+                    int b2 = ActiveDeal.MirrorSlip2BlockIndex;
+                    AddUnwrittenMemory(b2, 20f);
+                }
+            }
+
+            SeatPlayerAtDeskTransform();
+            InvigilatorAI.Instance?.ResumePatrolAfterExcursion();
+            AudioManager.Instance?.PlayPickupSuccess();
+
+            string msg = (mirror1Memorized || mirror2Memorized)
+                ? "Made it back to the chair! Your memorized mirror answers are loaded in Brain Buffer — hold [SPACE] to write them down!"
+                : "Back in your seat safely! Keep writing to reach 60+ marks!";
+            DialogueUI.Instance?.ShowInnerThought("YOU", msg, 3.8f);
+        }
+
+        // ==================== CAUGHT / COMPLETE & ANIMATED 3D PROPS ====================
+
+        private IEnumerator RunCaughtDramaticRoutine(bool caughtWithMirrorNote)
         {
             caughtSequenceRunning = true;
+            IsHoldingExposedMirrorNote = false;
             AudioManager.Instance?.PlayCaught();
             TriggerCameraShake(0.65f, 0.22f);
             InvigilatorAI.Instance?.TriggerCaughtSequence();
 
-            DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "CAUGHT RED-HANDED!! HAND OVER THAT EXAM PAPER RIGHT NOW!!", 2.2f);
+            string bark = caughtWithMirrorNote
+                ? "CAUGHT WITH THE MIRROR NOTE!! HAND THAT ANSWER KEY OVER RIGHT NOW!!"
+                : "CAUGHT RED-HANDED!! HAND OVER THAT EXAM PAPER RIGHT NOW!!";
+            DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", bark, 2.2f);
 
-            // Dramatic snap-zoom toward the accusing Invigilator!
             float t = 0f;
             Quaternion startRot = mainCam != null ? mainCam.transform.rotation : Quaternion.identity;
-            while (t < 1.35f)
+            while (t < 1.25f)
             {
                 t += Time.deltaTime;
                 if (mainCam != null && InvigilatorAI.Instance != null)
@@ -437,26 +1100,32 @@ namespace ExamPanic.Gameplay
                 yield return null;
             }
 
-            CompleteExam(passed: false, caught: true);
+            CompleteExam(passed: false, caught: true, caughtWithMirror: caughtWithMirrorNote, absentAtBell: false);
         }
 
-        private void CompleteExam(bool passed, bool caught)
+        private void CompleteExam(bool passed, bool caught, bool caughtWithMirror, bool absentAtBell)
         {
             examRunning = false;
             InvigilatorAI.Instance?.StopExamPatrol();
 
+            ExamEventLedger led = GameFlowManager.Instance != null ? GameFlowManager.Instance.Ledger : new ExamEventLedger();
             ExamRunSummary summary = new ExamRunSummary
             {
                 Passed = passed,
                 CaughtRedHanded = caught,
+                CaughtWithMirrorNote = caughtWithMirror,
                 MissedLateBell = false,
+                AbsentAtBell = absentAtBell,
                 FinalScorePercent = ExamScorePercent,
                 ExamTimeLeft = GameFlowManager.Instance != null ? GameFlowManager.Instance.ExamTimeRemaining : 0f,
-                ToolsGathered = CheatInventory.Instance != null ? CheatInventory.Instance.MainObjectivesCompleted : 0,
+                ToolsGathered = CheatInventory.Instance != null ? CheatInventory.Instance.FeaturedFavorsCompleted : 0,
                 TeacherWarnings = warningCount,
                 TimesPeeked = timesPeeked,
                 CloseCalls = closeCalls,
-                PeakSuspicion = peakSuspicion
+                PeakSuspicion = peakSuspicion,
+                ScenarioName = ActiveDeal != null ? ActiveDeal.ScenarioDisplayName : "MIXED PAPERS",
+                TrueIncidentLine = led.BuildTrueIncidentLine(passed, caught),
+                RunSeed = ActiveDeal != null ? ActiveDeal.Seed : 0
             };
 
             GameFlowManager.Instance?.FinishExam(summary);
@@ -467,10 +1136,9 @@ namespace ExamPanic.Gameplay
             if (mainCam == null) return;
             float dt = Time.deltaTime;
 
-            // Exaggerated camera lean, roll & zoom targets!
-            float targetLeanX = CurrentAction == ExamAction.PeekingLeft  ? -0.62f :
-                                CurrentAction == ExamAction.PeekingRight ?  0.62f : 0f;
-            float targetRollZ = CurrentAction == ExamAction.PeekingLeft  ?  15f :
+            float targetLeanX = CurrentAction == ExamAction.PeekingLeft || CurrentAction == ExamAction.TippingToKai ? -0.60f :
+                                CurrentAction == ExamAction.PeekingRight ?  0.60f : 0f;
+            float targetRollZ = CurrentAction == ExamAction.PeekingLeft || CurrentAction == ExamAction.TippingToKai ?  15f :
                                 CurrentAction == ExamAction.PeekingRight ? -15f : 0f;
             float targetFov   = (CurrentAction == ExamAction.PeekingLeft || CurrentAction == ExamAction.PeekingRight) ? 45f :
                                 CurrentAction == ExamAction.WaterBottle ? 48f : 60f;
@@ -492,16 +1160,15 @@ namespace ExamPanic.Gameplay
             mainCam.transform.localRotation = Quaternion.Euler(Mathf.Clamp(lookPitch + innocentPitch, -42f, 65f), lookYaw, curRollZ);
             mainCam.fieldOfView = curFov;
 
-            // Exaggerated scribbling pencil on desk
             if (pencilTr != null)
             {
-                if (CurrentAction == ExamAction.Writing)
+                bool activelyWritingInk = CurrentAction == ExamAction.Writing && CurrentBlock != null && CurrentBlock.unwrittenMemory > 0.01f;
+                if (activelyWritingInk)
                 {
-                    float speed = MemoryBuffer > 0.05f ? 28f : 11f;
-                    float sx = Mathf.Sin(Time.time * speed) * 0.055f;
-                    float sz = Mathf.Cos(Time.time * speed * 0.6f) * 0.025f;
+                    float sx = Mathf.Sin(Time.time * 28f) * 0.055f;
+                    float sz = Mathf.Cos(Time.time * 16f) * 0.025f;
                     pencilTr.localPosition = Vector3.Lerp(pencilTr.localPosition, new Vector3(0.05f + sx, 0.85f, 0.02f + sz), dt * 20f);
-                    pencilTr.localRotation = Quaternion.Euler(48f + Mathf.Sin(Time.time * speed) * 8f, -18f, -24f);
+                    pencilTr.localRotation = Quaternion.Euler(48f + Mathf.Sin(Time.time * 28f) * 8f, -18f, -24f);
                 }
                 else
                 {
@@ -510,7 +1177,6 @@ namespace ExamPanic.Gameplay
                 }
             }
 
-            // Exaggerated Pocket Crib Sheet whip-up / slam-hide!
             if (cribSheetTr != null)
             {
                 Vector3 cribTarget = CurrentAction == ExamAction.CribSheet
@@ -520,24 +1186,18 @@ namespace ExamPanic.Gameplay
                 cribSheetTr.localRotation = Quaternion.Euler(CurrentAction == ExamAction.CribSheet ? -12f : 45f, 10f, 4f);
             }
 
-            // Exaggerated UV Penlight & Neon Wrist Reveal!
             if (uvWristTr != null)
             {
                 bool activeUV = CurrentAction == ExamAction.UVPenlight;
-                Vector3 uvTarget = activeUV
-                    ? new Vector3(-0.14f, -0.18f, 0.40f)
-                    : new Vector3(-0.35f, -0.58f, 0.25f);
+                Vector3 uvTarget = activeUV ? new Vector3(-0.14f, -0.18f, 0.40f) : new Vector3(-0.35f, -0.58f, 0.25f);
                 uvWristTr.localPosition = Vector3.Lerp(uvWristTr.localPosition, uvTarget, dt * 16f);
                 if (uvLight != null) uvLight.enabled = activeUV;
             }
 
-            // Subtle Water-Bottle sip & label squint!
             if (bottleTr != null)
             {
                 bool activeBottle = CurrentAction == ExamAction.WaterBottle;
-                Vector3 bTarget = activeBottle
-                    ? new Vector3(0.18f, -0.10f, 0.42f)
-                    : new Vector3(0.32f, -0.48f, 0.56f);
+                Vector3 bTarget = activeBottle ? new Vector3(0.18f, -0.10f, 0.42f) : new Vector3(0.32f, -0.48f, 0.56f);
                 bottleTr.localPosition = Vector3.Lerp(bottleTr.localPosition, bTarget, dt * 13f);
                 bottleTr.localRotation = Quaternion.Euler(activeBottle ? -18f : 0f, activeBottle ? -35f : 0f, activeBottle ? 12f : 0f);
             }
@@ -546,12 +1206,12 @@ namespace ExamPanic.Gameplay
         private void BuildFirstPersonDeskAndCheatProps()
         {
             if (examPropsRoot != null) Destroy(examPropsRoot);
+            if (mirrorNoteHandProp != null) Destroy(mirrorNoteHandProp);
             examPropsRoot = new GameObject("ExamFP_Props");
             examPropsRoot.transform.position = assignedDeskPos;
 
             Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
 
-            // 1. Live Ink-Filling 3D Exam Sheet resting flush on top of player's desk!
             GameObject sheet = GameObject.CreatePrimitive(PrimitiveType.Quad);
             sheet.name = "FP_ExamSheet";
             sheet.transform.SetParent(examPropsRoot.transform, false);
@@ -567,7 +1227,6 @@ namespace ExamPanic.Gameplay
             sheet.GetComponent<Renderer>().sharedMaterial = paperMat;
             UpdateLiveExamSheetInk();
 
-            // 2. 3D Wooden Yellow Pencil!
             GameObject pen = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             pen.name = "FP_Pencil";
             pen.transform.SetParent(examPropsRoot.transform, false);
@@ -579,11 +1238,21 @@ namespace ExamPanic.Gameplay
             pen.GetComponent<Renderer>().sharedMaterial = penMat;
             pencilTr = pen.transform;
 
-            // Camera-parented hand props (whip smoothly into view!)
             if (mainCam == null) return;
             CheatInventory inv = CheatInventory.Instance;
 
-            // 3. Pocket Ripped Crib Sheet ([1])
+            // Exposed Mirror Note prop in player's hand while reading behind Mirror 2/3!
+            mirrorNoteHandProp = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            mirrorNoteHandProp.name = "FP_MirrorSlipNote";
+            mirrorNoteHandProp.transform.SetParent(mainCam.transform, false);
+            mirrorNoteHandProp.transform.localPosition = new Vector3(0f, -0.58f, 0.28f);
+            mirrorNoteHandProp.transform.localScale = new Vector3(0.26f, 0.30f, 1f);
+            Destroy(mirrorNoteHandProp.GetComponent<Collider>());
+            Material mnMat = new Material(lit);
+            mnMat.SetTexture("_BaseMap", CreateFormulaPaperTexture(new Color(0.99f, 0.96f, 0.82f), new Color(0.68f, 0.14f, 0.16f)));
+            mirrorNoteHandProp.GetComponent<Renderer>().sharedMaterial = mnMat;
+            mirrorNoteHandProp.SetActive(false);
+
             if (inv != null && inv.Has(CheatTool.LibraryRippedPage))
             {
                 GameObject crib = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -598,7 +1267,6 @@ namespace ExamPanic.Gameplay
                 cribSheetTr = crib.transform;
             }
 
-            // 4. Glowing UV Formula Strip + Violet Light ([2])
             if (inv != null && inv.Has(CheatTool.ScienceLabUVInk))
             {
                 GameObject uv = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -608,8 +1276,7 @@ namespace ExamPanic.Gameplay
                 uv.transform.localScale = new Vector3(0.24f, 0.12f, 1f);
                 Destroy(uv.GetComponent<Collider>());
                 Material uvm = new Material(lit);
-                Texture2D uvTex = CreateFormulaPaperTexture(new Color(0.10f, 0.06f, 0.22f), new Color(0.22f, 0.98f, 1.0f));
-                uvm.SetTexture("_BaseMap", uvTex);
+                uvm.SetTexture("_BaseMap", CreateFormulaPaperTexture(new Color(0.10f, 0.06f, 0.22f), new Color(0.22f, 0.98f, 1.0f)));
                 uvm.EnableKeyword("_EMISSION");
                 uvm.SetColor("_EmissionColor", new Color(0.24f, 0.85f, 1.0f) * 1.4f);
                 uv.GetComponent<Renderer>().sharedMaterial = uvm;
@@ -626,7 +1293,6 @@ namespace ExamPanic.Gameplay
                 uvWristTr = uv.transform;
             }
 
-            // 5. Clear Water Bottle with Micro-Formula Label ([4])
             if (inv != null && inv.Has(CheatTool.Class102WaterBottle))
             {
                 GameObject bottle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -658,11 +1324,9 @@ namespace ExamPanic.Gameplay
             Color[] px = new Color[w * h];
             for (int i = 0; i < px.Length; i++) px[i] = paper;
 
-            // Top red header bar
             for (int y = h - 34; y < h - 22; y++)
                 for (int x = 22; x < w - 22; x++) px[y * w + x] = hdr;
 
-            // Ruled lines + dynamic ink writing filling top-to-bottom!
             for (int line = 0; line < 14; line++)
             {
                 int ly = h - 54 - line * 18;
@@ -674,12 +1338,21 @@ namespace ExamPanic.Gameplay
                     int endX = w - 26 - ((line * 19) % 44);
                     for (int x = 24; x < endX; x++)
                     {
-                        if ((x / 18) % 5 == 0 && (x % 18) < 4) continue; // natural word spaces
+                        if ((x / 18) % 5 == 0 && (x % 18) < 4) continue;
                         int wy = ly + 4 + Mathf.RoundToInt(Mathf.Sin(x * 0.45f + line) * 2.2f);
                         if (wy >= 0 && wy < h) px[wy * w + x] = ink;
                         if (wy + 1 < h) px[(wy + 1) * w + x] = ink;
                     }
                 }
+            }
+
+            // Optional tiny blue ink blot on corner if PaperHasInkBlot (supports contextual washroom excuse!)
+            if (PaperHasInkBlot)
+            {
+                for (int y = 26; y < 44; y++)
+                    for (int x = w - 48; x < w - 28; x++)
+                        if ((x - (w - 38)) * (x - (w - 38)) + (y - 35) * (y - 35) <= 64)
+                            px[y * w + x] = new Color(0.12f, 0.22f, 0.62f);
             }
 
             examPaperTex.SetPixels(px);
@@ -691,13 +1364,11 @@ namespace ExamPanic.Gameplay
             int w = 128, h = 128;
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
             for (int y = 0; y < h; y++)
-            {
                 for (int x = 0; x < w; x++)
                 {
                     bool line = (y % 14 >= 6 && y % 14 <= 9) && x > 10 && x < w - 10 && ((x / 9 + y) % 4 != 0);
                     tex.SetPixel(x, y, line ? ink : bg);
                 }
-            }
             tex.Apply();
             return tex;
         }
@@ -710,7 +1381,6 @@ namespace ExamPanic.Gameplay
             {
                 swappedOutNpc = b2Npc;
                 swappedNpcOrigPos = b2Npc.transform.position;
-                // Move Alex cleanly into Seat A1 (-4.2, 0, 42.16)
                 b2Npc.transform.position = new Vector3(-4.2f, 0f, 42.16f);
             }
         }
@@ -719,7 +1389,6 @@ namespace ExamPanic.Gameplay
         {
             GameObject invObj = GameObject.Find("NPC_ExamHall_Invigilator");
             if (invObj == null) return;
-
             InvigilatorAI ai = invObj.GetComponent<InvigilatorAI>();
             if (ai == null) ai = invObj.AddComponent<InvigilatorAI>();
             ai.BeginExamPatrol(assignedDeskPos);

@@ -4,7 +4,8 @@ namespace ExamPanic.Gameplay
 {
     /// <summary>
     /// Modular Audio Manager with drag-and-drop AudioClip Inspector slots
-    /// plus lightweight WebGL-safe procedural fallback SFX when clips are not yet assigned.
+    /// plus lightweight WebGL-safe procedural fallback SFX (including corridor heels,
+    /// pencil-case crash, door click, paper rustle, bell, and heartbeat).
     /// </summary>
     public class AudioManager : MonoBehaviour
     {
@@ -22,6 +23,9 @@ namespace ExamPanic.Gameplay
         public AudioClip heartbeatSFX;
         public AudioClip examWinSFX;
         public AudioClip caughtBuzzerSFX;
+        public AudioClip shoeFootstepSFX;
+        public AudioClip pencilCaseCrashSFX;
+        public AudioClip doorClickSFX;
 
         [Header("Optional Background Music")]
         public AudioClip prepMusicBGM;
@@ -33,18 +37,8 @@ namespace ExamPanic.Gameplay
         private AudioSource sfxSource;
         private AudioSource bgmSource;
 
-        // Lightweight procedural fallback clips (generated once in Awake, WebGL safe)
-        private AudioClip fbBell;
-        private AudioClip fbBlip;
-        private AudioClip fbSuccess;
-        private AudioClip fbRip;
-        private AudioClip fbRustle;
-        private AudioClip fbAlert;
-        private AudioClip fbSlam;
-        private AudioClip fbPrank;
-        private AudioClip fbHeart;
-        private AudioClip fbWin;
-        private AudioClip fbCaught;
+        private AudioClip fbBell, fbBlip, fbSuccess, fbRip, fbRustle, fbAlert, fbSlam, fbPrank, fbHeart, fbWin, fbCaught;
+        private AudioClip fbShoe, fbCrash, fbDoorClick;
 
         private void Awake()
         {
@@ -70,11 +64,7 @@ namespace ExamPanic.Gameplay
         public void PlayBGM(bool isExamPhase)
         {
             AudioClip clip = isExamPhase ? examTenseBGM : prepMusicBGM;
-            if (clip == null)
-            {
-                bgmSource.Stop();
-                return;
-            }
+            if (clip == null) { bgmSource.Stop(); return; }
             if (bgmSource.clip == clip && bgmSource.isPlaying) return;
             bgmSource.clip = clip;
             bgmSource.volume = bgmVolume;
@@ -83,17 +73,20 @@ namespace ExamPanic.Gameplay
 
         public void StopBGM() => bgmSource.Stop();
 
-        public void PlayBell()          => PlaySFX(schoolBellSFX,    fbBell,    0.85f);
-        public void PlayDialogueBlip()  => PlaySFX(dialogueBlipSFX,  fbBlip,    0.22f);
-        public void PlayPickupSuccess() => PlaySFX(pickupSuccessSFX, fbSuccess, 0.70f);
-        public void PlayPageRip()       => PlaySFX(pageRipSFX,       fbRip,     0.75f);
-        public void PlayPaperRustle()   => PlaySFX(paperRustleSFX,   fbRustle,  0.35f);
-        public void PlayTeacherAlert()  => PlaySFX(teacherAlertSFX,  fbAlert,   0.75f);
-        public void PlayDeskSlam()      => PlaySFX(deskSlamSFX,      fbSlam,    0.92f);
-        public void PlayPrankAlarm()    => PlaySFX(prankAlarmSFX,    fbPrank,   0.80f);
-        public void PlayHeartbeat()     => PlaySFX(heartbeatSFX,     fbHeart,   0.55f);
-        public void PlayWin()           => PlaySFX(examWinSFX,       fbWin,     0.85f);
-        public void PlayCaught()        => PlaySFX(caughtBuzzerSFX,  fbCaught,  0.90f);
+        public void PlayBell()            => PlaySFX(schoolBellSFX,      fbBell,      0.85f);
+        public void PlayDialogueBlip()    => PlaySFX(dialogueBlipSFX,    fbBlip,      0.22f);
+        public void PlayPickupSuccess()   => PlaySFX(pickupSuccessSFX,   fbSuccess,   0.70f);
+        public void PlayPageRip()         => PlaySFX(pageRipSFX,         fbRip,       0.75f);
+        public void PlayPaperRustle()     => PlaySFX(paperRustleSFX,     fbRustle,    0.35f);
+        public void PlayTeacherAlert()    => PlaySFX(teacherAlertSFX,    fbAlert,     0.75f);
+        public void PlayDeskSlam()        => PlaySFX(deskSlamSFX,        fbSlam,      0.92f);
+        public void PlayPrankAlarm()      => PlaySFX(prankAlarmSFX,      fbPrank,     0.80f);
+        public void PlayHeartbeat()       => PlaySFX(heartbeatSFX,       fbHeart,     0.55f);
+        public void PlayWin()             => PlaySFX(examWinSFX,         fbWin,       0.85f);
+        public void PlayCaught()          => PlaySFX(caughtBuzzerSFX,    fbCaught,    0.90f);
+        public void PlayShoeStep(float vol = 0.72f) => PlaySFX(shoeFootstepSFX, fbShoe, vol);
+        public void PlayPencilCaseCrash() => PlaySFX(pencilCaseCrashSFX, fbCrash,     0.95f);
+        public void PlayDoorClick()       => PlaySFX(doorClickSFX,       fbDoorClick, 0.78f);
 
         private void PlaySFX(AudioClip custom, AudioClip fallback, float scale)
         {
@@ -135,7 +128,7 @@ namespace ExamPanic.Gameplay
             {
                 float thump = Mathf.Sin(t * 2f * Mathf.PI * Mathf.Lerp(145f, 42f, t / d));
                 float crack = (Mathf.PerlinNoise(t * 2400f, 0.8f) * 2f - 1f) * Mathf.Exp(-t * 22f);
-                return (thump * Mathf.Exp(-t * 10f) * 0.85f + crack * 0.45f);
+                return thump * Mathf.Exp(-t * 10f) * 0.85f + crack * 0.45f;
             });
             fbPrank   = CreateTone("FB_Prank",   0.85f,  (t, d) =>
             {
@@ -157,6 +150,24 @@ namespace ExamPanic.Gameplay
             {
                 float f = Mathf.Lerp(260f, 110f, t / d);
                 return Mathf.Clamp(Mathf.Sin(t * 2f * Mathf.PI * f) * 2.2f, -1f, 1f) * (1f - t / d) * 0.40f;
+            });
+            fbShoe    = CreateTone("FB_Shoe",    0.09f,  (t, d) =>
+            {
+                float click = Mathf.Sin(t * 2f * Mathf.PI * 720f) * Mathf.Exp(-t * 52f) * 0.65f;
+                float heel  = (Mathf.PerlinNoise(t * 3200f, 2.1f) * 2f - 1f) * Mathf.Exp(-t * 38f) * 0.55f;
+                return click + heel;
+            });
+            fbCrash   = CreateTone("FB_Crash",   0.46f,  (t, d) =>
+            {
+                float clatter = (Mathf.PerlinNoise(t * 4100f, 0.4f) * 2f - 1f) * Mathf.Exp(-t * 7f) * 0.75f;
+                float ping = Mathf.Sin(t * 2f * Mathf.PI * (920f + Mathf.Sin(t * 80f) * 240f)) * Mathf.Exp(-t * 11f) * 0.45f;
+                return clatter + ping;
+            });
+            fbDoorClick = CreateTone("FB_DoorClick", 0.12f, (t, d) =>
+            {
+                float latch = Mathf.Sin(t * 2f * Mathf.PI * 380f) * Mathf.Exp(-t * 34f) * 0.70f;
+                float clack = Mathf.Sin((t - 0.04f) * 2f * Mathf.PI * 640f) * (t > 0.04f ? Mathf.Exp(-(t - 0.04f) * 44f) : 0f) * 0.65f;
+                return latch + clack;
             });
         }
 

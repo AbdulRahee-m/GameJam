@@ -49,7 +49,21 @@ namespace ExamPanic.Player
 
             if (currentPrep != null && currentPrep.IsAvailable())
             {
-                if (currentPrep.holdDuration <= 0.1f)
+                if (currentPrep.IsMirrorSlip)
+                {
+                    if (kb.eKey.isPressed)
+                    {
+                        bool isM3 = currentPrep.kind == PrepInteractionKind.WashroomMirror3BonusSlip;
+                        ExamPhaseController.Instance?.TickMirrorNoteRead(isM3, Time.deltaTime);
+                        float prog = ExamPhaseController.Instance != null ? ExamPhaseController.Instance.MirrorReadProgress : 0f;
+                        SetPrompt(currentPrep.GetPrompt(), false, prog);
+                    }
+                    else
+                    {
+                        ExamPhaseController.Instance?.ReleaseMirrorNoteRead();
+                    }
+                }
+                else if (currentPrep.holdDuration <= 0.1f)
                 {
                     if (kb.eKey.wasPressedThisFrame)
                         currentPrep.CompleteInteraction();
@@ -78,14 +92,18 @@ namespace ExamPanic.Player
                     }
                 }
             }
-            else if (currentDoor != null && kb.eKey.wasPressedThisFrame)
-            {
-                holdProgress = 0f;
-                currentDoor.Interact(this);
-            }
             else
             {
-                holdProgress = 0f;
+                ExamPhaseController.Instance?.ReleaseMirrorNoteRead();
+                if (currentDoor != null && kb.eKey.wasPressedThisFrame)
+                {
+                    holdProgress = 0f;
+                    currentDoor.Interact(this);
+                }
+                else
+                {
+                    holdProgress = 0f;
+                }
             }
         }
 

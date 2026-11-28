@@ -71,8 +71,11 @@ namespace ExamPanic.Player
                 return;
             }
 
-            // During Exam Phase, ExamPhaseController owns seated camera + mouse look!
-            if (GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase)
+            // During Exam Phase, yield to ExamPhaseController ONLY while seated/requesting pass;
+            // during AwayInWashroom / ReturningToSeat, PlayerController drives normal WASD walking!
+            if (GameFlowManager.Instance != null &&
+                GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase &&
+                !GameFlowManager.Instance.IsPlayerMovementAllowed())
             {
                 if (clickToPlayBanner != null) clickToPlayBanner.SetActive(false);
                 return;

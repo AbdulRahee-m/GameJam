@@ -1,4 +1,5 @@
 using UnityEngine;
+using ExamPanic.Interaction;
 using ExamPanic.NPC;
 
 namespace ExamPanic.Gameplay
@@ -14,25 +15,33 @@ namespace ExamPanic.Gameplay
         WarningSlam,
         DistractedRun,
         DistractedInspect,
+        OverdueCorridorMarch,
+        OverdueWashroomInspect,
+        OverdueReturnToHall,
         CaughtFreeze
     }
 
     /// <summary>
     /// Exam Hall Invigilator Teacher AI:
-    /// Patrols between desk aisles without clipping, performs telegraphed fake-out turns,
-    /// reacts to cheating visibility & paper rustling, investigates Prank Alarm distractions,
-    /// delivers a dramatic 50%-suspicion Desk Slam Warning, and catches cheaters at 100%!
+    /// - Classroom Patrol, Telegraphed Fake-Out Turns, Noise Detection, Warning Slam & Distractions
+    /// - 30-Second Washroom Pass Overdue Physical Search:
+    ///   Walks real corridor markers with audible heel footsteps -> clicks Washroom door open ->
+    ///   checks real moving player with Physics.Raycast occlusion (closed cubicle walls genuinely block sight!) ->
+    ///   0.7s unobstructed dwell with exposed note = Caught; stowed = Warning + Back to Desk!
     /// </summary>
     public class InvigilatorAI : MonoBehaviour
     {
         public static InvigilatorAI Instance { get; private set; }
 
         public float walkSpeed = 2.05f;
-        public float runSpeed = 3.65f;
+        public float runSpeed = 3.55f;
         public float visionHalfAngle = 62f;
 
         public InvigilatorState State { get; private set; } = InvigilatorState.PodiumScan;
         public bool IsDistracted => State == InvigilatorState.DistractedRun || State == InvigilatorState.DistractedInspect;
+        public bool IsInCorridorSearch => State == InvigilatorState.OverdueCorridorMarch ||
+                                          State == InvigilatorState.OverdueWashroomInspect ||
+                                          State == InvigilatorState.OverdueReturnToHall;
         public bool IsWatchingPlayer { get; private set; }
         public float WatchIntensity { get; private set; }
 
@@ -41,28 +50,43 @@ namespace ExamPanic.Gameplay
         private Quaternion startRot;
         private bool examActive;
 
-        // Clean aisle-center waypoints inside Exam Hall (zero desk collisions!)
-        // Desks sit at X = -4.2, -1.4, +1.4, +4.2 and Z = 42.8, 40.4, 38.2
         private readonly Vector3[] patrolWaypoints =
         {
-            new Vector3( 0.00f, 0f, 44.30f), // Podium Front
-            new Vector3(-2.80f, 0f, 44.10f), // West Aisle Top
-            new Vector3(-2.80f, 0f, 37.10f), // West Aisle Back
-            new Vector3( 0.00f, 0f, 37.10f), // Center Back
-            new Vector3( 0.00f, 0f, 44.10f), // Center Aisle Front
-            new Vector3( 2.80f, 0f, 44.10f), // East Aisle Top
-            new Vector3( 2.80f, 0f, 37.10f), // East Aisle Back
-            new Vector3( 0.00f, 0f, 37.10f)  // Return Center Back
+            new Vector3( 0.00f, 0f, 44.30f),
+            new Vector3(-2.80f, 0f, 44.10f),
+            new Vector3(-2.80f, 0f, 37.10f),
+            new Vector3( 0.00f, 0f, 37.10f),
+            new Vector3( 0.00f, 0f, 44.10f),
+            new Vector3( 2.80f, 0f, 44.10f),
+            new Vector3( 2.80f, 0f, 37.10f),
+            new Vector3( 0.00f, 0f, 37.10f)
+        };
+
+        // Authored corridor route for Overdue Washroom Pass search (zero wall clipping!)
+        private readonly Vector3[] overdueSearchRoute =
+        {
+            new Vector3( 0.00f, 0f, 36.80f), // Exam Hall Inside Door
+            new Vector3( 0.00f, 0f, 35.10f), // Corridor North
+            new Vector3( 0.00f, 0f, 32.00f), // Corridor outside Washroom
+            new Vector3(-1.75f, 0f, 32.00f), // Washroom Doorstep (door click!)
+            new Vector3(-2.75f, 0f, 32.00f)  // Inside Washroom Doorway Inspect Point
         };
 
         private int wpIndex;
+        private int searchWpIndex;
         private float stateTimer;
         private float fakeTurnCooldown;
+        private float footstepTimer;
+        private float exposedDwellTimer;
+        private float cleanSightTimer;
+        private bool washroomDoorOpenedForSearch;
+        private bool searchFoundCleanHandled;
+        private Transform searchPlayerTarget;
+
         private Vector3 distractionTarget;
         private Vector3 playerDeskPos;
         private Vector3 warningStandPos;
 
-        // Overhead 3D Billboard Alert Sign (?, !?, !!!)
         private GameObject alertSignRoot;
         private TextMesh alertTextMesh;
 
@@ -78,7 +102,6 @@ namespace ExamPanic.Gameplay
         public void BeginExamPatrol(Vector3 assignedDeskWorldPos)
         {
             playerDeskPos = assignedDeskWorldPos;
-            // Stand neatly in the nearest aisle beside player's desk for dramatic warning slam
             float aisleX = assignedDeskWorldPos.x < -2.5f ? -2.80f : 0.00f;
             warningStandPos = new Vector3(aisleX, 0f, assignedDeskWorldPos.z - 0.15f);
 
@@ -87,7 +110,9 @@ namespace ExamPanic.Gameplay
             wpIndex = 1;
             fakeTurnCooldown = 14f;
             examActive = true;
-            EnterState(InvigilatorState.PodiumScan, 4.5f);
+            // Guaranteed safe first 8s glance: start facing slightly toward the blackboard!
+            transform.rotation = Quaternion.Euler(0f, 20f, 0f);
+            EnterState(InvigilatorState.PodiumScan, 5.5f);
         }
 
         public void StopExamPatrol()
@@ -101,19 +126,48 @@ namespace ExamPanic.Gameplay
             UpdateAlertSign("", Color.clear);
         }
 
-        public void TriggerDistraction(Vector3 targetWorldPos)
+        public void StartOverdueWashroomSearch(Transform player)
         {
-            if (!examActive || State == InvigilatorState.CaughtFreeze || State == InvigilatorState.WarningSlam)
+            if (!examActive || State == InvigilatorState.CaughtFreeze) return;
+            searchPlayerTarget = player;
+            searchWpIndex = 0;
+            exposedDwellTimer = 0f;
+            cleanSightTimer = 0f;
+            washroomDoorOpenedForSearch = false;
+            searchFoundCleanHandled = false;
+            footstepTimer = 0.2f;
+            EnterState(InvigilatorState.OverdueCorridorMarch, 20f);
+        }
+
+        public void ResumePatrolAfterExcursion()
+        {
+            if (!examActive || State == InvigilatorState.CaughtFreeze) return;
+            if (IsInCorridorSearch)
+            {
+                // Snap/return cleanly back inside Exam Hall podium if player beat her to the chair!
+                if (transform.position.z < 36.2f)
+                {
+                    transform.position = new Vector3(0f, 0f, 43.8f);
+                    transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                }
+                EnterState(InvigilatorState.PodiumScan, 4.0f);
+            }
+        }
+
+        public void TriggerDistraction(Vector3 targetWorldPos, string bark)
+        {
+            if (!examActive || State == InvigilatorState.CaughtFreeze || State == InvigilatorState.WarningSlam || IsInCorridorSearch)
                 return;
 
-            distractionTarget = new Vector3(targetWorldPos.x, 0f, Mathf.Clamp(targetWorldPos.z + 0.6f, 36.8f, 37.6f));
+            distractionTarget = new Vector3(targetWorldPos.x, 0f, Mathf.Clamp(targetWorldPos.z + 0.6f, 36.8f, 38.0f));
             EnterState(InvigilatorState.DistractedRun, 10f);
-            DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "WHAT IS THAT RINGTONE?! Whose phone is in the back cabinet?!", 3.4f);
+            if (!string.IsNullOrEmpty(bark))
+                DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", bark, 3.4f);
         }
 
         public void TriggerWarningDeskSlam()
         {
-            if (!examActive || State == InvigilatorState.CaughtFreeze) return;
+            if (!examActive || State == InvigilatorState.CaughtFreeze || IsInCorridorSearch) return;
             EnterState(InvigilatorState.WarningMarch, 8f);
         }
 
@@ -121,12 +175,13 @@ namespace ExamPanic.Gameplay
         {
             if (!examActive) return;
             EnterState(InvigilatorState.CaughtFreeze, 5f);
-            FacePoint(playerDeskPos, 999f);
+            Vector3 lookPt = searchPlayerTarget != null && IsInCorridorSearch ? searchPlayerTarget.position : playerDeskPos;
+            FacePoint(lookPt, 999f);
         }
 
         public void NotifyNoiseHeard(Vector3 sourcePos, float radius)
         {
-            if (!examActive || IsDistracted || State == InvigilatorState.WarningMarch ||
+            if (!examActive || IsDistracted || IsInCorridorSearch || State == InvigilatorState.WarningMarch ||
                 State == InvigilatorState.WarningSlam || State == InvigilatorState.CaughtFreeze)
                 return;
 
@@ -143,18 +198,20 @@ namespace ExamPanic.Gameplay
         private void Update()
         {
             if (!examActive) return;
+            if (GameFlowManager.Instance != null && GameFlowManager.Instance.IsClockPaused) return;
 
             stateTimer -= Time.deltaTime;
             if (fakeTurnCooldown > 0f) fakeTurnCooldown -= Time.deltaTime;
 
-            UpdateVisionCheck();
+            if (!IsInCorridorSearch) UpdateDeskVisionCheck();
             TickStateMachine();
             UpdateOverheadBillboard();
         }
 
-        private void UpdateVisionCheck()
+        private void UpdateDeskVisionCheck()
         {
-            if (IsDistracted || State == InvigilatorState.CaughtFreeze)
+            if (IsDistracted || State == InvigilatorState.CaughtFreeze ||
+                (ExamPhaseController.Instance != null && ExamPhaseController.Instance.IsAway))
             {
                 IsWatchingPlayer = false;
                 WatchIntensity = 0f;
@@ -164,12 +221,7 @@ namespace ExamPanic.Gameplay
             Vector3 toPlayer = playerDeskPos - transform.position;
             toPlayer.y = 0f;
             float dist = toPlayer.magnitude;
-            if (dist < 0.01f)
-            {
-                IsWatchingPlayer = true;
-                WatchIntensity = 1f;
-                return;
-            }
+            if (dist < 0.01f) { IsWatchingPlayer = true; WatchIntensity = 1f; return; }
 
             float angle = Vector3.Angle(transform.forward, toPlayer.normalized);
             float effectiveHalfAngle = dist < 2.6f ? 88f : visionHalfAngle;
@@ -188,6 +240,28 @@ namespace ExamPanic.Gameplay
             }
         }
 
+        /// <summary>
+        /// Real occluded Physics.Raycast check outside class!
+        /// Solid walls and closed washroom/cubicle doors genuinely block sight!
+        /// </summary>
+        private bool HasUnobstructedSightToMovingPlayer()
+        {
+            if (searchPlayerTarget == null) return false;
+            Vector3 eyePos = transform.position + Vector3.up * 1.52f;
+            Vector3 targetPos = searchPlayerTarget.position + Vector3.up * 1.38f;
+            Vector3 dir = targetPos - eyePos;
+            float dist = dir.magnitude;
+            if (dist > 11.5f) return false;
+
+            if (Physics.Raycast(eyePos, dir.normalized, out RaycastHit hit, dist - 0.25f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                // If hit belongs to the player, we see them; if it hits a wall or closed cubicle door, sight is BLOCKED!
+                if (!hit.collider.CompareTag("Player") && hit.collider.GetComponentInParent<ExamPanic.Player.PlayerController>() == null)
+                    return false;
+            }
+            return true;
+        }
+
         private void TickStateMachine()
         {
             switch (State)
@@ -195,8 +269,9 @@ namespace ExamPanic.Gameplay
                 case InvigilatorState.PodiumScan:
                 {
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.IdlePodium);
-                    float yaw = 180f + Mathf.Sin(Time.time * 0.9f) * 38f;
-                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, yaw, 0f), Time.deltaTime * 3.5f);
+                    // First 3s of podium scan: glance at blackboard (safe opening window!), then scan room!
+                    float targetYaw = stateTimer > 2.8f ? 10f : (180f + Mathf.Sin(Time.time * 0.9f) * 38f);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, targetYaw, 0f), Time.deltaTime * 3.0f);
                     UpdateAlertSign(IsWatchingPlayer && ExamPhaseController.Instance != null && ExamPhaseController.Instance.IsVisiblyCheating ? "?" : "", new Color(1f, 0.85f, 0.22f));
 
                     if (stateTimer <= 0f)
@@ -213,12 +288,11 @@ namespace ExamPanic.Gameplay
                         wpIndex = (wpIndex + 1) % patrolWaypoints.Length;
                         if (wpIndex == 1)
                         {
-                            EnterState(InvigilatorState.PodiumScan, Random.Range(4.2f, 6.0f));
+                            EnterState(InvigilatorState.PodiumScan, Random.Range(4.2f, 5.8f));
                             break;
                         }
                     }
 
-                    // 28% chance of comedic telegraphed fake-out turn mid-aisle!
                     if (fakeTurnCooldown <= 0f && Mathf.Abs(transform.position.z - 40.5f) < 1.2f)
                     {
                         fakeTurnCooldown = Random.Range(13f, 20f);
@@ -230,7 +304,6 @@ namespace ExamPanic.Gameplay
                         }
                     }
 
-                    // If she clearly spots active cheating, freeze and lock suspicious stare!
                     if (IsWatchingPlayer && ExamPhaseController.Instance != null && ExamPhaseController.Instance.IsVisiblyCheating)
                     {
                         AudioManager.Instance?.PlayTeacherAlert();
@@ -244,11 +317,9 @@ namespace ExamPanic.Gameplay
 
                 case InvigilatorState.TelegraphFakeTurn:
                 {
-                    // Fair 0.85s visual warning before spinning around!
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.TelegraphFakeTurn);
                     UpdateAlertSign("...", new Color(1f, 0.92f, 0.45f));
-                    if (stateTimer <= 0f)
-                        EnterState(InvigilatorState.FakeTurnScan, 2.2f);
+                    if (stateTimer <= 0f) EnterState(InvigilatorState.FakeTurnScan, 2.2f);
                     break;
                 }
 
@@ -257,8 +328,7 @@ namespace ExamPanic.Gameplay
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.SuspiciousLean);
                     FacePoint(playerDeskPos, 8.5f);
                     UpdateAlertSign("?", new Color(1f, 0.82f, 0.22f));
-                    if (stateTimer <= 0f)
-                        EnterState(InvigilatorState.AislePatrol, 10f);
+                    if (stateTimer <= 0f) EnterState(InvigilatorState.AislePatrol, 10f);
                     break;
                 }
 
@@ -267,13 +337,9 @@ namespace ExamPanic.Gameplay
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.SuspiciousLean);
                     FacePoint(playerDeskPos, 7.5f);
                     UpdateAlertSign("!?", new Color(1f, 0.52f, 0.14f));
-
-                    // Keep extending stare while player stays visibly cheating
                     if (ExamPhaseController.Instance != null && ExamPhaseController.Instance.IsVisiblyCheating)
                         stateTimer = Mathf.Max(stateTimer, 1.3f);
-
-                    if (stateTimer <= 0f)
-                        EnterState(InvigilatorState.AislePatrol, 10f);
+                    if (stateTimer <= 0f) EnterState(InvigilatorState.AislePatrol, 10f);
                     break;
                 }
 
@@ -285,7 +351,7 @@ namespace ExamPanic.Gameplay
                     {
                         AudioManager.Instance?.PlayDeskSlam();
                         ExamPhaseController.Instance?.TriggerCameraShake(0.38f, 0.14f);
-                        DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "HEY!! Eyes on YOUR OWN paper! That is your FIRST AND ONLY warning!", 3.6f);
+                        DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "HEY!! Eyes on YOUR OWN paper! That is your ONLY warning!", 3.6f);
                         EnterState(InvigilatorState.WarningSlam, 2.9f);
                     }
                     break;
@@ -296,8 +362,7 @@ namespace ExamPanic.Gameplay
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.WarningDeskSlam);
                     FacePoint(playerDeskPos, 10f);
                     UpdateAlertSign("!!", new Color(1f, 0.22f, 0.16f));
-                    if (stateTimer <= 0f)
-                        EnterState(InvigilatorState.AislePatrol, 10f);
+                    if (stateTimer <= 0f) EnterState(InvigilatorState.AislePatrol, 10f);
                     break;
                 }
 
@@ -306,27 +371,129 @@ namespace ExamPanic.Gameplay
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.DistractedRun);
                     UpdateAlertSign("?!", new Color(0.30f, 0.86f, 1f));
                     if (MoveToward(distractionTarget, runSpeed) || stateTimer <= 0f)
-                        EnterState(InvigilatorState.DistractedInspect, 7.2f);
+                        EnterState(InvigilatorState.DistractedInspect, 6.8f);
                     break;
                 }
 
                 case InvigilatorState.DistractedInspect:
                 {
-                    // Faces South toward the back cabinet (away from player!) for 7.2 golden seconds!
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.SuspiciousLean);
                     transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, 180f, 0f), Time.deltaTime * 6f);
                     UpdateAlertSign("?", new Color(0.30f, 0.86f, 1f));
+                    if (stateTimer <= 0f) EnterState(InvigilatorState.AislePatrol, 10f);
+                    break;
+                }
+
+                // ==================== OVERDUE 30s PASS PHYSICAL CORRIDOR SEARCH ====================
+                case InvigilatorState.OverdueCorridorMarch:
+                {
+                    npcAnim?.SetInvigilatorPose(InvigilatorPose.PatrolWalking);
+                    UpdateAlertSign("!", new Color(1f, 0.42f, 0.16f));
+
+                    // Audible approaching corridor shoes!
+                    footstepTimer -= Time.deltaTime;
+                    if (footstepTimer <= 0f)
+                    {
+                        footstepTimer = 0.42f;
+                        float dist = searchPlayerTarget != null ? Vector3.Distance(transform.position, searchPlayerTarget.position) : 6f;
+                        float vol = Mathf.Clamp(1.05f - dist / 14f, 0.22f, 0.95f);
+                        AudioManager.Instance?.PlayShoeStep(vol);
+                    }
+
+                    Vector3 wp = overdueSearchRoute[searchWpIndex];
+                    if (MoveToward(wp, 2.85f))
+                    {
+                        // When reaching washroom doorstep, click door open & announce arrival before detection!
+                        if (searchWpIndex == 3 && !washroomDoorOpenedForSearch)
+                        {
+                            washroomDoorOpenedForSearch = true;
+                            AudioManager.Instance?.PlayDoorClick();
+                            OpenWashroomDoorForSearch();
+                            DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "*DOOR CLICKS OPEN* \"Are you in here?! Your 30 seconds are UP!\"", 3.0f);
+                        }
+
+                        searchWpIndex++;
+                        if (searchWpIndex >= overdueSearchRoute.Length)
+                        {
+                            EnterState(InvigilatorState.OverdueWashroomInspect, 6.0f);
+                            break;
+                        }
+                    }
+                    break;
+                }
+
+                case InvigilatorState.OverdueWashroomInspect:
+                {
+                    npcAnim?.SetInvigilatorPose(InvigilatorPose.SuspiciousLean);
+                    UpdateAlertSign("!?", new Color(1f, 0.28f, 0.14f));
+                    if (searchPlayerTarget != null) FacePoint(searchPlayerTarget.position, 6f);
+
+                    bool canSee = HasUnobstructedSightToMovingPlayer();
+                    if (canSee && ExamPhaseController.Instance != null)
+                    {
+                        if (ExamPhaseController.Instance.IsHoldingExposedMirrorNote)
+                        {
+                            // 0.7s readable dwell of unobstructed sight while holding unfolded mirror note -> CAUGHT!
+                            exposedDwellTimer += Time.deltaTime;
+                            UpdateAlertSign("!!!", new Color(1f, 0.10f, 0.10f));
+                            if (exposedDwellTimer >= 0.70f)
+                            {
+                                ExamPhaseController.Instance.OnTeacherFoundInWashroom(noteWasExposed: true);
+                                break;
+                            }
+                        }
+                        else if (!searchFoundCleanHandled)
+                        {
+                            // Note was stowed! Clean recovery after 0.6s -> warning + back to desk!
+                            cleanSightTimer += Time.deltaTime;
+                            if (cleanSightTimer >= 0.65f)
+                            {
+                                searchFoundCleanHandled = true;
+                                ExamPhaseController.Instance.OnTeacherFoundInWashroom(noteWasExposed: false);
+                                EnterState(InvigilatorState.OverdueReturnToHall, 12f);
+                                break;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        exposedDwellTimer = Mathf.Max(0f, exposedDwellTimer - Time.deltaTime * 0.5f);
+                    }
+
                     if (stateTimer <= 0f)
-                        EnterState(InvigilatorState.AislePatrol, 10f);
+                        EnterState(InvigilatorState.OverdueReturnToHall, 12f);
+                    break;
+                }
+
+                case InvigilatorState.OverdueReturnToHall:
+                {
+                    npcAnim?.SetInvigilatorPose(InvigilatorPose.PatrolWalking);
+                    UpdateAlertSign("", Color.clear);
+                    if (MoveToward(new Vector3(0f, 0f, 37.5f), 2.5f) || stateTimer <= 0f)
+                        EnterState(InvigilatorState.PodiumScan, 4.0f);
                     break;
                 }
 
                 case InvigilatorState.CaughtFreeze:
                 {
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.CaughtPointing);
-                    FacePoint(playerDeskPos, 12f);
+                    Vector3 pt = searchPlayerTarget != null && transform.position.z < 36.2f ? searchPlayerTarget.position : playerDeskPos;
+                    FacePoint(pt, 12f);
                     UpdateAlertSign("!!!", new Color(1f, 0.12f, 0.12f));
                     break;
+                }
+            }
+        }
+
+        private void OpenWashroomDoorForSearch()
+        {
+            DoorInteractable[] doors = FindObjectsByType<DoorInteractable>(FindObjectsSortMode.None);
+            foreach (var d in doors)
+            {
+                if (d.gameObject.name.IndexOf("Washroom", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    d.roomLabel.IndexOf("Restroom", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    d.ForceOpen();
                 }
             }
         }
@@ -336,7 +503,7 @@ namespace ExamPanic.Gameplay
             Vector3 to = dest - transform.position;
             to.y = 0f;
             float dist = to.magnitude;
-            if (dist <= 0.14f) return true;
+            if (dist <= 0.15f) return true;
 
             Vector3 dir = to / dist;
             transform.position += dir * (speed * Time.deltaTime);
@@ -364,10 +531,13 @@ namespace ExamPanic.Gameplay
         {
             return State switch
             {
+                InvigilatorState.OverdueCorridorMarch => "TEACHER: SHOES IN CORRIDOR — HEADING TO WASHROOM!",
+                InvigilatorState.OverdueWashroomInspect => "TEACHER: CHECKING THE WASHROOM — HIDE THE NOTE!",
+                InvigilatorState.OverdueReturnToHall => "TEACHER: RETURNING TO EXAM HALL — GET TO YOUR CHAIR!",
                 InvigilatorState.DistractedRun or InvigilatorState.DistractedInspect => "TEACHER: DISTRACTED! CHEAT NOW!",
                 InvigilatorState.TelegraphFakeTurn => "TEACHER: ABOUT TO TURN AROUND...!",
-                InvigilatorState.SuspiciousStare or InvigilatorState.FakeTurnScan => "TEACHER: WATCHING YOU — ACT INNOCENT!",
-                InvigilatorState.WarningMarch or InvigilatorState.WarningSlam => "TEACHER: WARNING STRIKE — FREEZE!",
+                InvigilatorState.SuspiciousStare or InvigilatorState.FakeTurnScan => "TEACHER: WATCHING YOU — COVER [S]!",
+                InvigilatorState.WarningMarch or InvigilatorState.WarningSlam => "TEACHER: WARNING SLAM — FREEZE!",
                 InvigilatorState.CaughtFreeze => "TEACHER: CAUGHT RED-HANDED!!!",
                 _ => IsWatchingPlayer ? "TEACHER: FACING YOUR DIRECTION" : "TEACHER: LOOKING AWAY (SAFE WINDOW)"
             };
@@ -377,6 +547,7 @@ namespace ExamPanic.Gameplay
         {
             return State switch
             {
+                InvigilatorState.OverdueCorridorMarch or InvigilatorState.OverdueWashroomInspect => new Color(1f, 0.25f, 0.22f),
                 InvigilatorState.DistractedRun or InvigilatorState.DistractedInspect => new Color(0.35f, 0.96f, 0.58f),
                 InvigilatorState.TelegraphFakeTurn => new Color(1f, 0.88f, 0.25f),
                 InvigilatorState.SuspiciousStare or InvigilatorState.FakeTurnScan => new Color(1f, 0.55f, 0.18f),
