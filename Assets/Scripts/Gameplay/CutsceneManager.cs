@@ -66,11 +66,12 @@ namespace ExamPanic.Gameplay
 
         public void PlayIntroCutscene(Action onComplete)
         {
+            int day = PermanentRecord.ExamDayNumber;
             PlayCutsceneInternal(
                 introCutsceneClip,
                 introVideoUrl,
-                "EXAM PANIC",
-                "INTRO CUTSCENE PLACEHOLDER\n(You slept through your alarm... and the Final Exam starts in 4 minutes!)",
+                $"EXAM DAY #{day} — TIME IS RUNNING OUT!",
+                "\"HEY! WAKE UP!!\"\nYour classmate shakes you awake in the corridor — the Final Exam bell rings in 5 MINUTES and you haven't studied a single page!",
                 onComplete
             );
         }

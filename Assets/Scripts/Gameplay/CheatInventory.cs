@@ -13,9 +13,13 @@ namespace ExamPanic.Gameplay
         LoungePrankRemote,
         Class102WaterBottle,
         WashroomCalmNerves,
-        // Methods carried over from the original 48-hour plan
-        BribedGenius,      // paid off the smartest student; they answer for you mid-exam
-        RecruitedSneezer   // recruited a student to sneeze on cue, distracting the invigilator
+        BribedGenius,       // Paid off a smart classmate; press [G] mid-exam so they angle their paper
+        RecruitedSneezer,   // Gave a student ice cream; telegraphed sneezes every 22-28s distract teacher
+        BribedDistractor,   // Paid a loud classmate to cause a scene on your chosen cue
+        TapCodeAgreed,      // Agreed tap code mapping with a bribed neighbour ([T] mid-exam)
+        BathroomPhoneStashed,
+        PlacedDesksMirror,
+        LoungeHintsRead
     }
 
     public class CheatInventory : MonoBehaviour
@@ -27,64 +31,69 @@ namespace ExamPanic.Gameplay
         public string AssignedSeatCode { get; private set; } = "B2";
         public int DistractionCharges { get; private set; }
 
-        // Exact bound exam blocks (0..BlockCount-1) for truthful prep rewards!
+        // Lunch money budget for bribes & canteen ice cream (re-seeded each day)
+        public int LunchMoney { get; private set; } = 35;
+
+        // Exact bound exam blocks (0..BlockCount-1) for truthful prep rewards
         public int BottleBlockIndex { get; private set; } = -1;
         public int LibraryBlockIndex1 { get; private set; } = -1;
         public int LibraryBlockIndex2 { get; private set; } = -1;
         public bool HasMirror3Clue { get; private set; }
 
         // ===================== THEORY OF THE DAY =====================
-        // Each run is ONE theory. The teacher's desk slip reveals which. Only the textbook and
-        // note belonging to THAT theory are worth carrying, stashing, and retrieving.
-
-        /// <summary>True once the player has read the exam slip on the Class 102 teacher's desk.</summary>
         public bool KnowsTodaysTheory { get; private set; }
-
-        /// <summary>Theory id of the book currently in hand (empty if none). May be the WRONG theory!</summary>
         public string CarriedBookTheoryId { get; private set; } = "";
         public string CarriedNoteTheoryId { get; private set; } = "";
-
-        /// <summary>Theory id of what is hidden in the washroom, retrievable during the exam pass.</summary>
         public string StashedBookTheoryId { get; private set; } = "";
         public string StashedNoteTheoryId { get; private set; } = "";
-
-        /// <summary>
-        /// Theory id of the book taped under the exam desk. You get this by simply still CARRYING
-        /// the book when the bell rings instead of stashing it in the washroom: fast to reach in
-        /// your seat, but reading it there is in full view of the invigilator.
-        /// </summary>
         public string UnderDeskBookTheoryId { get; private set; } = "";
-
+        public bool BookPlantedDuringRush { get; private set; } // Immune to Bag Sweep!
         public bool RetrievedStashedBook { get; private set; }
         public bool RetrievedStashedNote { get; private set; }
 
         public bool HasUnderDeskBook => !string.IsNullOrEmpty(UnderDeskBookTheoryId);
+        public bool HasCarriedBook   => !string.IsNullOrEmpty(CarriedBookTheoryId);
+        public bool HasCarriedNote   => !string.IsNullOrEmpty(CarriedNoteTheoryId);
+        public bool HasStashedBook   => !string.IsNullOrEmpty(StashedBookTheoryId);
+        public bool HasStashedNote   => !string.IsNullOrEmpty(StashedNoteTheoryId);
 
-        public bool HasCarriedBook => !string.IsNullOrEmpty(CarriedBookTheoryId);
-        public bool HasCarriedNote => !string.IsNullOrEmpty(CarriedNoteTheoryId);
-        public bool HasStashedBook => !string.IsNullOrEmpty(StashedBookTheoryId);
-        public bool HasStashedNote => !string.IsNullOrEmpty(StashedNoteTheoryId);
+        // ===================== PLAN v3: SOCIAL CHEATS & BETRAYAL =====================
+        public string BribedAnswerSeat { get; private set; } = "";
+        public string BribedAnswerName { get; private set; } = "";
+        public int BribedAnswerUsesLeft { get; private set; }
+        public bool BribedTargetBetrayed { get; private set; }
 
-        /// <summary>
-        /// Called as the exam begins: a book still in your hands gets smuggled in and taped under
-        /// the desk. Stash it in the washroom instead and this stays empty - that is the whole
-        /// risk trade, decided before the bell rather than during the exam.
-        /// </summary>
-        public void SmuggleCarriedBookToDesk()
-        {
-            if (!HasCarriedBook) return;
-            UnderDeskBookTheoryId = CarriedBookTheoryId;
-            CarriedBookTheoryId = "";
-            OnInventoryChanged?.Invoke();
-        }
+        public string BribedDistractionSeat { get; private set; } = "";
+        public string BribedDistractionName { get; private set; } = "";
+        public DistractionCueKind DistractionCue { get; private set; } = DistractionCueKind.None;
+        public bool BribedDistractionFired { get; private set; }
 
-        public bool UnderDeskBookMatches(string todaysTheoryId) =>
-            HasUnderDeskBook && UnderDeskBookTheoryId == todaysTheoryId;
+        public bool HasIceCream { get; private set; }
+        public string SneezerSeat { get; private set; } = "";
+        public string SneezerName { get; private set; } = "";
 
-        public bool StashedBookMatches(string todaysTheoryId) =>
-            HasStashedBook && StashedBookTheoryId == todaysTheoryId;
-        public bool StashedNoteMatches(string todaysTheoryId) =>
-            HasStashedNote && StashedNoteTheoryId == todaysTheoryId;
+        // Tap code: inverted = false (1=A, 2=B, 3=C), inverted = true (1=C, 2=B, 3=A)
+        public bool TapCodeEnabled { get; private set; }
+        public bool TapCodeInverted { get; private set; }
+
+        // ===================== PLAN v3: BATHROOM PHONE =====================
+        public bool HasCarriedPhone { get; private set; }
+        public bool HasStashedPhone { get; private set; }
+        public bool PhoneConfiscatedAtDoor { get; private set; }
+        public int PhoneBatteryAnswersLeft { get; private set; } = 3;
+
+        // ===================== PLAN v3: COMPACT DESK MIRRORS (UP TO 2) =====================
+        public List<string> PlacedMirrorSeats { get; private set; } = new List<string>();
+        public List<string> ConfiscatedMirrorSeats { get; private set; } = new List<string>();
+
+        // ===================== PLAN v3: LOUNGE HINTS & CATS EASTER EGG =====================
+        public List<string> LoungeHints { get; private set; } = new List<string>();
+        public HashSet<string> CatsFedThisRun { get; private set; } = new HashSet<string>();
+        public int CatsFedCount => CatsFedThisRun.Count;
+
+        public bool UnderDeskBookMatches(string todaysTheoryId) => HasUnderDeskBook && UnderDeskBookTheoryId == todaysTheoryId;
+        public bool StashedBookMatches(string todaysTheoryId)   => HasStashedBook && StashedBookTheoryId == todaysTheoryId;
+        public bool StashedNoteMatches(string todaysTheoryId)   => HasStashedNote && StashedNoteTheoryId == todaysTheoryId;
 
         public event Action<CheatTool> OnToolUnlocked;
         public event Action OnInventoryChanged;
@@ -104,6 +113,8 @@ namespace ExamPanic.Gameplay
             unlocked.Clear();
             AssignedSeatCode = startingSeat;
             DistractionCharges = 0;
+            LunchMoney = 35;
+
             BottleBlockIndex = -1;
             LibraryBlockIndex1 = -1;
             LibraryBlockIndex2 = -1;
@@ -114,19 +125,41 @@ namespace ExamPanic.Gameplay
             CarriedNoteTheoryId = "";
             StashedBookTheoryId = "";
             UnderDeskBookTheoryId = "";
+            BookPlantedDuringRush = false;
             StashedNoteTheoryId = "";
             RetrievedStashedBook = false;
             RetrievedStashedNote = false;
 
+            BribedAnswerSeat = "";
+            BribedAnswerName = "";
+            BribedAnswerUsesLeft = 0;
+            BribedTargetBetrayed = false;
+
+            BribedDistractionSeat = "";
+            BribedDistractionName = "";
+            DistractionCue = DistractionCueKind.None;
+            BribedDistractionFired = false;
+
+            HasIceCream = false;
+            SneezerSeat = "";
+            SneezerName = "";
+
+            TapCodeEnabled = false;
+            TapCodeInverted = false;
+
+            HasCarriedPhone = false;
+            HasStashedPhone = false;
+            PhoneConfiscatedAtDoor = false;
+            PhoneBatteryAnswersLeft = 3;
+
+            PlacedMirrorSeats.Clear();
+            ConfiscatedMirrorSeats.Clear();
+            LoungeHints.Clear();
+            CatsFedThisRun.Clear();
+
             OnInventoryChanged?.Invoke();
         }
 
-        /// <summary>
-        /// Instant "Sit the exam" starting kit: Seat B2 beside Maya and Kai, NO cabinet remote
-        /// (so earning Kai's pencil-case favor matters), and standard Mirror-2 washroom slip.
-        /// The instant run skips Prep entirely, so the player is handed the theory knowledge and a
-        /// correctly stashed note - otherwise those systems would be dead weight in this mode.
-        /// </summary>
         public void SetupInstantExamKit(ExamPaperDeal deal)
         {
             ResetAll("B2");
@@ -135,7 +168,6 @@ namespace ExamPanic.Gameplay
             {
                 unlocked.Add(CheatTool.LibraryRippedPage);
                 LibraryBlockIndex1 = deal.LibraryBlockIndex1;
-
                 KnowsTodaysTheory = true;
                 StashedNoteTheoryId = deal.TheoryId;
             }
@@ -147,7 +179,11 @@ namespace ExamPanic.Gameplay
             DistractionCharges = Has(CheatTool.LoungePrankRemote) ? 2 : 0;
             RetrievedStashedBook = false;
             RetrievedStashedNote = false;
-            OnInventoryChanged?.Invoke();
+            BribedTargetBetrayed = false;
+            BribedDistractionFired = false;
+            BribedAnswerUsesLeft = string.IsNullOrEmpty(BribedAnswerSeat) ? 0 : 3;
+            PhoneBatteryAnswersLeft = 3;
+            ConfiscatedMirrorSeats.Clear();
         }
 
         public bool Has(CheatTool tool) => unlocked.Contains(tool);
@@ -155,20 +191,30 @@ namespace ExamPanic.Gameplay
         public bool Unlock(CheatTool tool)
         {
             if (!unlocked.Add(tool)) return false;
-
-            if (tool == CheatTool.SeatingChartSwapped)
-                AssignedSeatCode = "B2";
-            else if (tool == CheatTool.LoungePrankRemote)
-                DistractionCharges = 2;
-
+            if (tool == CheatTool.LoungePrankRemote) DistractionCharges = 2;
             OnToolUnlocked?.Invoke(tool);
             OnInventoryChanged?.Invoke();
             return true;
         }
 
-        // ===================== THEORY ACTIONS =====================
+        public void SetAssignedSeat(string seatCode)
+        {
+            if (string.IsNullOrEmpty(seatCode)) return;
+            AssignedSeatCode = seatCode;
+            unlocked.Add(CheatTool.SeatingChartSwapped);
+            OnInventoryChanged?.Invoke();
+        }
 
-        /// <summary>Reading the teacher's desk slip reveals which theory today's paper is drawn from.</summary>
+        public bool SpendMoney(int cost)
+        {
+            if (LunchMoney < cost) return false;
+            LunchMoney -= cost;
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        // ===================== THEORY & STASH ACTIONS =====================
+
         public void LearnTodaysTheory()
         {
             if (KnowsTodaysTheory) return;
@@ -176,20 +222,20 @@ namespace ExamPanic.Gameplay
             OnInventoryChanged?.Invoke();
         }
 
-        /// <summary>Pick up a textbook. theoryId may NOT be today's - picking wrong is a real failure state.</summary>
         public void CarryBook(string theoryId)
         {
-            CarriedBookTheoryId = theoryId ?? "";
+            if (string.IsNullOrEmpty(theoryId)) return;
+            CarriedBookTheoryId = theoryId;
             OnInventoryChanged?.Invoke();
         }
 
         public void CarryNote(string theoryId)
         {
-            CarriedNoteTheoryId = theoryId ?? "";
+            if (string.IsNullOrEmpty(theoryId)) return;
+            CarriedNoteTheoryId = theoryId;
             OnInventoryChanged?.Invoke();
         }
 
-        /// <summary>Hide the carried book at a washroom spot. Returns false if nothing is carried.</summary>
         public bool StashCarriedBook()
         {
             if (!HasCarriedBook) return false;
@@ -208,39 +254,212 @@ namespace ExamPanic.Gameplay
             return true;
         }
 
-        public void MarkBookRetrieved()
+        /// <summary>Plant carried book/note during the 35s Bell Rush — immune to Bag Sweep!</summary>
+        public bool PlantDuringBellRush()
         {
-            RetrievedStashedBook = true;
+            bool planted = false;
+            if (HasCarriedBook)
+            {
+                UnderDeskBookTheoryId = CarriedBookTheoryId;
+                CarriedBookTheoryId = "";
+                BookPlantedDuringRush = true;
+                planted = true;
+            }
+            if (HasCarriedNote)
+            {
+                StashedNoteTheoryId = CarriedNoteTheoryId;
+                CarriedNoteTheoryId = "";
+                planted = true;
+            }
+            if (planted) OnInventoryChanged?.Invoke();
+            return planted;
+        }
+
+        /// <summary>
+        /// Called when entering Exam Hall. On Bag Sweep days, anything still CARRIED is confiscated!
+        /// Items stashed in Washroom or planted during Bell Rush survive cleanly.
+        /// </summary>
+        public string SmuggleCarriedItemsIntoExam(bool isBagSweep)
+        {
+            List<string> seized = new List<string>();
+
+            if (isBagSweep)
+            {
+                if (HasCarriedBook)
+                {
+                    CarriedBookTheoryId = "";
+                    seized.Add("textbook");
+                }
+                if (HasCarriedPhone)
+                {
+                    HasCarriedPhone = false;
+                    PhoneConfiscatedAtDoor = true;
+                    seized.Add("smuggled phone");
+                }
+            }
+            else
+            {
+                if (HasCarriedBook)
+                {
+                    UnderDeskBookTheoryId = CarriedBookTheoryId;
+                    CarriedBookTheoryId = "";
+                }
+            }
+
+            OnInventoryChanged?.Invoke();
+            return seized.Count > 0 ? string.Join(" and ", seized) : "";
+        }
+
+        public void SmuggleCarriedBookToDesk()
+        {
+            bool bagSweep = GameFlowManager.Instance != null &&
+                            GameFlowManager.Instance.TodayConfig != null &&
+                            GameFlowManager.Instance.TodayConfig.HasNotice(DailyNoticeKind.BagSweep);
+            SmuggleCarriedItemsIntoExam(bagSweep);
+        }
+
+        public void MarkBookRetrieved() { RetrievedStashedBook = true; OnInventoryChanged?.Invoke(); }
+        public void MarkNoteRetrieved() { RetrievedStashedNote = true; OnInventoryChanged?.Invoke(); }
+        public void ConfiscateUnderDeskBook() { UnderDeskBookTheoryId = ""; OnInventoryChanged?.Invoke(); }
+
+        // ===================== PHONE ACTIONS =====================
+        public void PickUpLostPhone()
+        {
+            HasCarriedPhone = true;
             OnInventoryChanged?.Invoke();
         }
 
-        public void MarkNoteRetrieved()
+        public bool StashPhoneInCistern()
         {
-            RetrievedStashedNote = true;
+            if (!HasCarriedPhone) return false;
+            HasCarriedPhone = false;
+            HasStashedPhone = true;
+            PhoneBatteryAnswersLeft = 3;
+            Unlock(CheatTool.BathroomPhoneStashed);
+            return true;
+        }
+
+        public bool ConsumePhoneBattery()
+        {
+            if (PhoneBatteryAnswersLeft <= 0) return false;
+            PhoneBatteryAnswersLeft--;
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        // ===================== SOCIAL CHEATS (BRIBE / DISTRACTION / SNEEZER / TAP CODE) =====================
+        public void SetBribedAnswerTarget(string seat, string name)
+        {
+            BribedAnswerSeat = seat;
+            BribedAnswerName = name;
+            BribedAnswerUsesLeft = 3;
+            BribedTargetBetrayed = false;
+            Unlock(CheatTool.BribedGenius);
+        }
+
+        public bool ConsumeBribedAnswerUse()
+        {
+            if (BribedAnswerUsesLeft <= 0 || BribedTargetBetrayed) return false;
+            BribedAnswerUsesLeft--;
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        public void MarkBribedTargetBetrayed()
+        {
+            BribedTargetBetrayed = true;
+            BribedAnswerUsesLeft = 0;
             OnInventoryChanged?.Invoke();
         }
 
-        public void UnlockBottleReward(int blockIdx, bool dryEarlyMirror3Clue)
+        public void SetBribedDistraction(string seat, string name, DistractionCueKind cue)
+        {
+            BribedDistractionSeat = seat;
+            BribedDistractionName = name;
+            DistractionCue = cue;
+            BribedDistractionFired = false;
+            Unlock(CheatTool.BribedDistractor);
+        }
+
+        public void MarkBribedDistractionFired()
+        {
+            BribedDistractionFired = true;
+            OnInventoryChanged?.Invoke();
+        }
+
+        public void AcquireIceCream()
+        {
+            HasIceCream = true;
+            OnInventoryChanged?.Invoke();
+        }
+
+        public void RecruitSneezer(string seat, string name)
+        {
+            HasIceCream = false;
+            SneezerSeat = seat;
+            SneezerName = name;
+            Unlock(CheatTool.RecruitedSneezer);
+        }
+
+        public void SetTapCode(bool inverted)
+        {
+            TapCodeEnabled = true;
+            TapCodeInverted = inverted;
+            Unlock(CheatTool.TapCodeAgreed);
+        }
+
+        // ===================== MIRRORS, LOUNGE HINTS, CATS =====================
+        public bool ToggleMirrorOnSeat(string seatCode)
+        {
+            if (PlacedMirrorSeats.Contains(seatCode))
+            {
+                PlacedMirrorSeats.Remove(seatCode);
+                OnInventoryChanged?.Invoke();
+                return true;
+            }
+            if (PlacedMirrorSeats.Count >= 2 || seatCode == AssignedSeatCode) return false;
+            PlacedMirrorSeats.Add(seatCode);
+            Unlock(CheatTool.PlacedDesksMirror);
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        public void ConfiscateMirror(string seatCode)
+        {
+            if (PlacedMirrorSeats.Remove(seatCode))
+            {
+                ConfiscatedMirrorSeats.Add(seatCode);
+                OnInventoryChanged?.Invoke();
+            }
+        }
+
+        public void AddLoungeHints(List<string> hints)
+        {
+            LoungeHints.Clear();
+            if (hints != null) LoungeHints.AddRange(hints);
+            Unlock(CheatTool.LoungeHintsRead);
+        }
+
+        public bool FeedCat(string catName)
+        {
+            if (!CatsFedThisRun.Add(catName)) return false;
+            PermanentRecord.RecordCatFed();
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        // ===================== LEGACY PREP FAVOR REWARDS =====================
+        public void UnlockBottleReward(int blockIdx, bool earnedDryEarlyMirror3Clue)
         {
             BottleBlockIndex = blockIdx;
-            if (dryEarlyMirror3Clue) HasMirror3Clue = true;
-            if (!unlocked.Contains(CheatTool.Class102WaterBottle))
-            {
-                unlocked.Add(CheatTool.Class102WaterBottle);
-                OnToolUnlocked?.Invoke(CheatTool.Class102WaterBottle);
-            }
-            OnInventoryChanged?.Invoke();
+            if (earnedDryEarlyMirror3Clue) HasMirror3Clue = true;
+            Unlock(CheatTool.Class102WaterBottle);
         }
 
         public void UnlockLibraryReward(int blockIdx1)
         {
             LibraryBlockIndex1 = blockIdx1;
-            if (!unlocked.Contains(CheatTool.LibraryRippedPage))
-            {
-                unlocked.Add(CheatTool.LibraryRippedPage);
-                OnToolUnlocked?.Invoke(CheatTool.LibraryRippedPage);
-            }
-            OnInventoryChanged?.Invoke();
+            Unlock(CheatTool.LibraryRippedPage);
         }
 
         public void UnlockLibrarySecondBlock(int blockIdx2)
@@ -257,23 +476,32 @@ namespace ExamPanic.Gameplay
             return true;
         }
 
+        public int Count => unlocked.Count;
+
         public int FeaturedFavorsCompleted
         {
             get
             {
-                int c = 0;
-                if (Has(CheatTool.Class102WaterBottle)) c++;
-                if (Has(CheatTool.LibraryRippedPage))   c++;
-                if (Has(CheatTool.BribedGenius))        c++;
-                if (Has(CheatTool.RecruitedSneezer))    c++;
-                if (HasStashedBook)                     c++;
-                if (HasStashedNote)                     c++;
-                return c;
+                int n = 0;
+                if (Has(CheatTool.Class102WaterBottle)) n++;
+                if (Has(CheatTool.LibraryRippedPage)) n++;
+                if (Has(CheatTool.BribedGenius)) n++;
+                if (Has(CheatTool.RecruitedSneezer)) n++;
+                if (Has(CheatTool.BathroomPhoneStashed)) n++;
+                if (Has(CheatTool.LoungeHintsRead)) n++;
+                return n;
             }
         }
 
-        public int MainObjectivesCompleted => FeaturedFavorsCompleted;
-        public int TotalToolsUnlocked => unlocked.Count;
-        public float SuspicionMultiplier => Has(CheatTool.WashroomCalmNerves) ? 0.75f : 1.0f;
+        /// <summary>Calm nerves + cat easter egg slightly soften suspicion buildup.</summary>
+        public float SuspicionMultiplier
+        {
+            get
+            {
+                float m = Has(CheatTool.WashroomCalmNerves) ? 0.72f : 1.0f;
+                if (CatsFedCount >= 1) m *= 0.92f; // Cat calm aura!
+                return m;
+            }
+        }
     }
 }

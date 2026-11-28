@@ -30,6 +30,11 @@ namespace ExamPanic.EditorTools
             EnsureComp<ResultsReportCardUI>(mgr);
             EnsureComp<ExamPaperUI>(mgr);
             EnsureComp<TheoryBookReader>(mgr);
+            EnsureComp<StudentRegistry>(mgr);
+            EnsureComp<BathroomPhoneUI>(mgr);
+            EnsureComp<MirrorFocusUI>(mgr);
+            EnsureComp<InteractiveCheatMiniUI>(mgr);
+            EnsureComp<SchoolAtmosphereAndVFX>(mgr);
             EnsureComp<ExamPhaseController>(mgr);
             GameFlowManager flow = EnsureComp<GameFlowManager>(mgr);
             // Explicitly stamp solo-plan durations onto serialized scene component!
@@ -51,19 +56,33 @@ namespace ExamPanic.EditorTools
             // Exam-Time 30-Second Washroom Pass Interactables!
             wired += WireProp("MirrorFrame_2",      PrepInteractionKind.WashroomMirror2Slip,      "Hold [E] Unfold Hidden Answer Slip Behind Mirror 2", 3.0f);
             wired += WireProp("MirrorFrame_3",      PrepInteractionKind.WashroomMirror3BonusSlip, "Hold [E] Read Kai's Bonus Slip Behind Mirror 3", 5.0f);
-            wired += WireProp("ExamChair_B2",       PrepInteractionKind.ReturnToAssignedChair,    "Sit Back Down at Seat B2", 0.0f);
-            wired += WireProp("ExamChair_A1",       PrepInteractionKind.ReturnToAssignedChair,    "Sit Back Down at Seat A1", 0.0f);
+            foreach (string code in StudentRegistry.SeatCodes)
+                wired += WireProp($"ExamChair_{code}", PrepInteractionKind.ReturnToAssignedChair, $"Sit Back Down at Seat {code}", 0.0f);
 
-            // Theory-of-the-Day loop: read the slip -> grab the matching book/notes -> hide them in
-            // the washroom -> pull them back out during the 30-second exam washroom pass.
-            wired += WireProp("Class102_TeacherDesk", PrepInteractionKind.ReadExamSlip,       "Read the Exam Slip (Today's Paper)", 3.0f);
-            wired += WireProp("Class102_Notepads_1",  PrepInteractionKind.TakeTheoryNote,     "Take Revision Notes from Class 102", 0.0f);
+            // Theory-of-the-Day loop (interactive micro-puzzles!)
+            wired += WireProp("Class102_TeacherDesk", PrepInteractionKind.ReadExamSlip,       "Search Desk for Today's Exam Slip", 0.0f);
+            wired += WireProp("Class102_Notepads_1",  PrepInteractionKind.TakeTheoryNote,     "Tear Out Revision Notes from Class 102", 0.0f);
             wired += WireProp("Wash_MainBin",         PrepInteractionKind.StashSpotTextbook,  "Hide the Textbook Behind the Washroom Bin", 0.0f);
             wired += WireProp("Wash_Plant",           PrepInteractionKind.StashSpotNote,      "Tuck the Notes Under the Washroom Plant", 0.0f);
 
-            // One physical book per theory on the library shelf, each with a labelled spine, so
-            // picking the right one is a deliberate choice rather than a dice roll.
+            // Plan v3: Principal's Laptop, Teachers' Lounge Hints, Canteen Ice Cream, Science Lab UV, Washroom Phone Cistern, Rotating Phone Spots, Bell-Rush Planting!
+            wired += WireProp("Principal_Laptop",     PrepInteractionKind.OpenSeatingChart,   "Open Principal's Laptop", 0.0f);
+            wired += WireProp("Teachers_Desk_1",      PrepInteractionKind.ReadLoungeHints,    "Inspect Coffee-Stained Lounge Hints", 0.0f);
+            wired += WireProp("Lounge_MidSnackTable", PrepInteractionKind.GrabCanteenIceCream,"Scoop Brain-Freeze Ice Cream", 0.0f);
+            wired += WireProp("Sci_Bench_3",          PrepInteractionKind.CraftScienceUVInk,  "Mix UV Penlight Ink", 0.0f);
+            wired += WireProp("Toilet_1",             PrepInteractionKind.StashPhoneCistern,  "Washroom Toilet Cistern (Phone)", 0.0f);
+            wired += WireProp("Exam_BackCabL",        PrepInteractionKind.BellRushPlantSpot,  "Plant Carried Items (Bell Rush)", 0.0f);
+
+            // 3 Rotating Lost Phone spots
+            wired += WirePhoneSpot("Lounge_Sofa",            PhoneSpawnSpot.LoungeSofaCushion);
+            wired += WirePhoneSpot("NPC_Corridor_OpenLocker",PhoneSpawnSpot.CorridorLockerBank);
+            wired += WirePhoneSpot("Class102_AVCart",        PhoneSpawnSpot.Class102LostProperty);
+
+            // 5 physical theory textbooks on Library shelf
             wired += SpawnLibraryTheoryBooks();
+
+            // 3 cute animated School Cats Easter Egg (Mochi, Shadow, Biscuit)!
+            wired += SpawnSchoolCats();
 
             // Add visible crooked folded paper corner peeking out behind Mirror 2 & Mirror 3!
             AttachCrookedCornerSlip("MirrorFrame_2", "Mirror2_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
@@ -74,7 +93,7 @@ namespace ExamPanic.EditorTools
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
 
-            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired}/15 Interactables (Kai Bottle, Library Cart, Mirrors 2 & 3, Chairs B2 & A1, Exam Slip, Notes, 2 Washroom Stash Spots, 5 Library Theory Books) into '{scene.name}'!");
+            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired} Plan v3 Interactables + 5 Textbooks + 3 School Cats into '{scene.name}'!");
         }
 
         private static void EnsureThemeAsset()
@@ -266,6 +285,71 @@ namespace ExamPanic.EditorTools
             T c = go.GetComponent<T>();
             if (c == null) c = go.AddComponent<T>();
             return c;
+        }
+
+        private static int WirePhoneSpot(string objectName, PhoneSpawnSpot spot)
+        {
+            GameObject go = GameObject.Find(objectName);
+            if (go == null)
+            {
+                Debug.LogWarning($"[ExamPanicGameplaySetup] Could not find phone spot '{objectName}'!");
+                return 0;
+            }
+            PrepInteractable pi = EnsureComp<PrepInteractable>(go);
+            pi.kind = PrepInteractionKind.FindLostPhone;
+            pi.phoneSpotTag = spot;
+            pi.promptLabel = "Search for Lost Smartphone";
+            pi.holdDuration = 0f;
+            if (go.GetComponentInChildren<Collider>() == null)
+            {
+                BoxCollider bc = go.AddComponent<BoxCollider>();
+                bc.isTrigger = true;
+                bc.size = new Vector3(1.1f, 1.3f, 1.1f);
+                bc.center = new Vector3(0f, 0.55f, 0f);
+            }
+            return 1;
+        }
+
+        private static int SpawnSchoolCats()
+        {
+            const string rootName = "SchoolCats_EasterEgg";
+            GameObject old = GameObject.Find(rootName);
+            if (old != null) Object.DestroyImmediate(old);
+
+            GameObject root = new GameObject(rootName);
+
+            var specs = new[]
+            {
+                ("Mochi",   new Vector3( 4.95f, 0f,  5.05f), -135f, new Color(0.88f, 0.52f, 0.20f), new Color(0.98f, 0.94f, 0.84f)),
+                ("Shadow",  new Vector3(-1.45f, 0f, 11.40f),   45f, new Color(0.14f, 0.15f, 0.19f), new Color(0.95f, 0.95f, 0.95f)),
+                ("Biscuit", new Vector3( 1.48f, 0f, 12.10f), -110f, new Color(0.92f, 0.84f, 0.68f), new Color(0.56f, 0.36f, 0.22f))
+            };
+
+            int made = 0;
+            foreach (var (name, pos, yaw, coat, acc) in specs)
+            {
+                GameObject cat = new GameObject($"SchoolCat_{name}");
+                cat.transform.SetParent(root.transform, false);
+                cat.transform.position = pos;
+                cat.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+                SchoolCatEasterEgg comp = cat.AddComponent<SchoolCatEasterEgg>();
+                comp.catName = name;
+                comp.coatColor = coat;
+                comp.accentColor = acc;
+
+                PrepInteractable pi = cat.AddComponent<PrepInteractable>();
+                pi.kind = PrepInteractionKind.PetSchoolCat;
+                pi.catName = name;
+                pi.promptLabel = $"Pet & Feed '{name}'";
+                pi.holdDuration = 0f;
+                pi.beaconOffset = new Vector3(0f, 0.65f, 0f);
+
+                made++;
+            }
+
+            Debug.Log($"[ExamPanicGameplaySetup] Spawned {made} animated School Cats (Mochi, Shadow, Biscuit)!");
+            return made;
         }
 
         private static int WireProp(string objectName, PrepInteractionKind kind, string prompt, float holdSecs)

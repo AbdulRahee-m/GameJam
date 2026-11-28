@@ -24,6 +24,8 @@ namespace ExamPanic.Interaction
 
         private bool isOpen;
         private bool prepLocked;
+        private bool facilityClosed;
+        private string facilityClosedReason = "";
         private Quaternion closedRotation;
         private Quaternion openRotation;
         private Collider doorCollider;
@@ -69,6 +71,9 @@ namespace ExamPanic.Interaction
                 return $"{roomName} — Locked Until Prep Bell ({m:00}:{s:00} left)";
             }
 
+            if (facilityClosed)
+                return string.IsNullOrEmpty(facilityClosedReason) ? $"{roomName} — Closed Today" : facilityClosedReason;
+
             if (doorKind == DoorKind.Locked)
                 return lockedNoticeTimer > 0f ? $"{roomName} — Locked (Cannot Open)" : $"{roomName} — Locked";
 
@@ -82,6 +87,14 @@ namespace ExamPanic.Interaction
                 lockedNoticeTimer = 1.4f;
                 AudioManager.Instance?.PlayTeacherAlert();
                 DialogueUI.Instance?.ShowInnerThought("YOU", "The Exam Hall is locked until the Prep Bell rings! Let me gather cheat tools first (or press [R] when ready)!", 3.2f);
+                return;
+            }
+
+            if (facilityClosed)
+            {
+                lockedNoticeTimer = 1.4f;
+                AudioManager.Instance?.PlayDoorClick();
+                DialogueUI.Instance?.ShowInnerThought("NOTICE ON DOOR", $"{facilityClosedReason}. I'll have to plan another route today!", 3.2f);
                 return;
             }
 
@@ -101,6 +114,13 @@ namespace ExamPanic.Interaction
         {
             prepLocked = locked;
             if (locked) isOpen = false;
+        }
+
+        public void SetFacilityClosed(bool closed, string reason)
+        {
+            facilityClosed = closed;
+            facilityClosedReason = reason ?? "";
+            if (closed) isOpen = false;
         }
 
         public void ForceOpen()  => isOpen = true;

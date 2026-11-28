@@ -1,0 +1,84 @@
+using UnityEngine;
+
+namespace ExamPanic.Gameplay
+{
+    /// <summary>
+    /// Persistent PlayerPrefs record across runs so every Exam Day matters.
+    /// Tracks Exam Day #N, best score/grade, win streak, cats befriended, and highest bell bonus.
+    /// </summary>
+    public static class PermanentRecord
+    {
+        private const string KeyExamDay      = "EP_ExamDayNumber";
+        private const string KeyTotalRuns    = "EP_TotalRuns";
+        private const string KeyPasses       = "EP_TotalPasses";
+        private const string KeyStreak       = "EP_WinStreak";
+        private const string KeyBestStreak   = "EP_BestWinStreak";
+        private const string KeyBestScore    = "EP_BestScore";
+        private const string KeyBestGrade    = "EP_BestGrade";
+        private const string KeyCatsFedTotal = "EP_CatsFedTotal";
+
+        public static int ExamDayNumber => Mathf.Max(1, PlayerPrefs.GetInt(KeyExamDay, 1));
+        public static int TotalRuns     => PlayerPrefs.GetInt(KeyTotalRuns, 0);
+        public static int TotalPasses   => PlayerPrefs.GetInt(KeyPasses, 0);
+        public static int WinStreak     => PlayerPrefs.GetInt(KeyStreak, 0);
+        public static int BestStreak    => PlayerPrefs.GetInt(KeyBestStreak, 0);
+        public static int BestScore     => PlayerPrefs.GetInt(KeyBestScore, 0);
+        public static string BestGrade  => PlayerPrefs.GetString(KeyBestGrade, "—");
+        public static int CatsFedTotal  => PlayerPrefs.GetInt(KeyCatsFedTotal, 0);
+
+        public static void RecordRunCompleted(ExamRunSummary summary, string gradeLetter)
+        {
+            int runs = TotalRuns + 1;
+            PlayerPrefs.SetInt(KeyTotalRuns, runs);
+            PlayerPrefs.SetInt(KeyExamDay, ExamDayNumber + 1);
+
+            if (summary.Passed)
+            {
+                PlayerPrefs.SetInt(KeyPasses, TotalPasses + 1);
+                int streak = WinStreak + 1;
+                PlayerPrefs.SetInt(KeyStreak, streak);
+                if (streak > BestStreak) PlayerPrefs.SetInt(KeyBestStreak, streak);
+            }
+            else
+            {
+                PlayerPrefs.SetInt(KeyStreak, 0);
+            }
+
+            int rounded = Mathf.RoundToInt(summary.FinalScorePercent);
+            if (rounded > BestScore)
+                PlayerPrefs.SetInt(KeyBestScore, rounded);
+
+            if (GradeRank(gradeLetter) > GradeRank(BestGrade))
+                PlayerPrefs.SetString(KeyBestGrade, gradeLetter);
+
+            PlayerPrefs.Save();
+        }
+
+        public static void RecordCatFed()
+        {
+            PlayerPrefs.SetInt(KeyCatsFedTotal, CatsFedTotal + 1);
+            PlayerPrefs.Save();
+        }
+
+        public static string GetStartMenuSummaryLine()
+        {
+            if (TotalRuns <= 0)
+                return $"EXAM DAY #{ExamDayNumber}  ·  Fresh transcript";
+
+            return $"EXAM DAY #{ExamDayNumber}  ·  Best {BestGrade} ({BestScore}/100)  ·  Streak {WinStreak}  ·  Cats fed {CatsFedTotal}";
+        }
+
+        private static int GradeRank(string g)
+        {
+            return g switch
+            {
+                "S" => 5,
+                "A" => 4,
+                "B" => 3,
+                "C" => 2,
+                "F" => 1,
+                _ => 0
+            };
+        }
+    }
+}

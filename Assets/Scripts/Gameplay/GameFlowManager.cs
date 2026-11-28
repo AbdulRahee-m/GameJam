@@ -43,6 +43,10 @@ namespace ExamPanic.Gameplay
         public float PeakSuspicion;
         public string ScenarioName;
         public string TheoryName;
+        public string DailyNoticeHeadline;
+        public float BellBonusMarks;
+        public int ExamDayNumber;
+        public int CatsFedCount;
         public int QuestionsCorrect;
         public int QuestionsWritten;
         public int QuestionsBlank;
@@ -83,6 +87,9 @@ namespace ExamPanic.Gameplay
         public bool IsClockPaused { get; private set; }
         public int CurrentSeed { get; private set; } = 1042;
         public ExamScenarioKind CurrentScenario { get; private set; } = ExamScenarioKind.MixedPapers;
+        public DailyRunConfig TodayConfig { get; private set; }
+        public float PrepSecondsUnused { get; private set; }
+        public float BellBonusMarks => Mathf.Min(10f, PrepSecondsUnused * 0.05f);
         public ExamPaperDeal CurrentDeal { get; private set; }
         public ExamEventLedger Ledger { get; private set; } = new ExamEventLedger();
 
@@ -114,6 +121,11 @@ namespace ExamPanic.Gameplay
             if (GetComponent<ResultsReportCardUI>() == null) gameObject.AddComponent<ResultsReportCardUI>();
             if (GetComponent<ExamPaperUI>() == null) gameObject.AddComponent<ExamPaperUI>();
             if (GetComponent<TheoryBookReader>() == null) gameObject.AddComponent<TheoryBookReader>();
+            if (GetComponent<StudentRegistry>() == null) gameObject.AddComponent<StudentRegistry>();
+            if (GetComponent<BathroomPhoneUI>() == null) gameObject.AddComponent<BathroomPhoneUI>();
+            if (GetComponent<MirrorFocusUI>() == null) gameObject.AddComponent<MirrorFocusUI>();
+            if (GetComponent<InteractiveCheatMiniUI>() == null) gameObject.AddComponent<InteractiveCheatMiniUI>();
+            if (GetComponent<SchoolAtmosphereAndVFX>() == null) gameObject.AddComponent<SchoolAtmosphereAndVFX>();
             if (GetComponent<ExamPhaseController>() == null) gameObject.AddComponent<ExamPhaseController>();
         }
 
@@ -143,6 +155,10 @@ namespace ExamPanic.Gameplay
             DialogueUI.Instance?.HideImmediate();
             CutsceneManager.Instance?.HideImmediate();
             PrepPuzzleUI.Instance?.Close();
+            InteractiveCheatMiniUI.Instance?.Close();
+            SeatingChartUI.Instance?.Close();
+            BathroomPhoneUI.Instance?.Close();
+            MirrorFocusUI.Instance?.Close();
             ExamPaperUI.Instance?.HideImmediate();
             TheoryBookReader.Instance?.HideImmediate();
             ResultsReportCardUI.Instance?.Hide();
@@ -150,33 +166,34 @@ namespace ExamPanic.Gameplay
         }
 
         /// <summary>
-        /// Primary Launch Mode: "Sit the exam" — jumps immediately into Seat B2 beside Maya & Kai!
+        /// Kept only for Editor QA menu compatibility — redirects cleanly to StartSchoolRun unless explicitly QA-tested.
         /// </summary>
         public void StartInstantExamRun()
         {
-            StartMenuUI.Instance?.Hide();
-            PrepPuzzleUI.Instance?.Close();
-            SeatingChartUI.Instance?.Close();
-            IsSchoolRunMode = false;
-
-            CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false);
-            Ledger = new ExamEventLedger { IsSchoolRun = false, RunSeed = CurrentSeed, Scenario = CurrentScenario };
-            CheatInventory.Instance.SetupInstantExamKit(CurrentDeal);
-
-            BeginExamPhase();
+            StartSchoolRun();
         }
 
         /// <summary>
-        /// Secondary Launch Mode: "School Run - Start in the corridor" - 5 min Prep: read the slip, stash, and run favors!
+        /// Mandatory Main Game Flow: Cutscene -> Opening Dialogue -> 300s Prep Phase -> 35s Bell Rush -> 160s Exam -> Report Card.
+        /// Rolls Freshness Engine (Daily Notice, Facility Closures, Student Roster, Phone Location) every Exam Day!
         /// </summary>
         public void StartSchoolRun()
         {
             StartMenuUI.Instance?.Hide();
             IsSchoolRunMode = true;
+            PrepSecondsUnused = 0f;
+
+            int day = PermanentRecord.ExamDayNumber;
+            TodayConfig = DailyRunConfig.Generate(CurrentSeed, day);
+            CurrentScenario = TodayConfig.HasNotice(DailyNoticeKind.SilentHall)
+                ? ExamScenarioKind.SilentHall
+                : ExamScenarioKind.MixedPapers;
 
             CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false);
             Ledger = new ExamEventLedger { IsSchoolRun = true, RunSeed = CurrentSeed, Scenario = CurrentScenario };
-            CheatInventory.Instance.ResetAll("B2"); // B2 default so Class 102 & Library rewards pair with Maya/Kai!
+            CheatInventory.Instance.ResetAll("B2");
+            StudentRegistry.Instance?.GenerateForRun(CurrentSeed, CurrentDeal.TheoryId, TodayConfig.HasNotice(DailyNoticeKind.MixedPapers), "B2");
+            TodayConfig.ApplyToSceneDoors();
             PrepPuzzleUI.Instance?.ResetForNewRun(CurrentDeal);
 
             ResetPlayerToCorridorStart();
@@ -282,14 +299,16 @@ namespace ExamPanic.Gameplay
         {
             SetPhase(GamePhase.OpeningDialogue);
 
+            string noticeStr = TodayConfig != null ? TodayConfig.GetNoticeSummaryLine() : "Standard rules apply.";
+            string closedStr = TodayConfig != null ? TodayConfig.GetClosureSummaryLine() : "All rooms open.";
+
             DialogueLine[] openingLines =
             {
-                new DialogueLine("YOU", "FIVE MINUTES until the Final Exam bell! I did not study a SINGLE page!!"),
-                new DialogueLine("YOU", "They never tell us which paper it is until we sit down. But the exam slip is sitting right there on the Class 102 teacher's desk..."),
-                new DialogueLine("YOU", "Read the slip FIRST. Then grab the matching textbook from the Library and the notes from Class 102 — and hide them in the washroom before the bell."),
-                new DialogueLine("KAI (CLASS 102)", "Psst — over in Class 102! My revision strip is stuck inside a shaken bottle. Open it dry and it's yours!"),
-                new DialogueLine("LIBRARIAN AIDE (LIBRARY)", "Quick, in the Library! Help me put 3 returns-cart books back in order before collection and take my bookmark tracing!"),
-                new DialogueLine("YOU", "Five minutes, two favors, and a paper I can't name yet. Early bonuses close at 90s — or press [R] anytime to rush straight to the Exam!")
+                new DialogueLine("CLASSMATE", $"WAIT—YOU JUST WOKE UP?! Exam Day #{PermanentRecord.ExamDayNumber} starts in 5 MINUTES!"),
+                new DialogueLine("YOU", "OH NO! I didn't study a SINGLE page!! If I fail this, I'm DONE!"),
+                new DialogueLine("DAILY NOTICE", $"{noticeStr}\n({closedStr})"),
+                new DialogueLine("YOU", "Think fast! Check the Class 102 Teacher's Desk for today's paper slip, raid the Teachers' Lounge for hints, check the Principal's Laptop to bribe classmates or rig seats, or stash a textbook & phone in the washroom!"),
+                new DialogueLine("YOU", "Time is running out! Leave Prep early with [R] to keep a Bell Bonus (up to +10 marks) — and say hi to the school cats if you spot one!")
             };
 
             DialogueUI.Instance.PlaySequence(openingLines, true, () =>
@@ -302,7 +321,10 @@ namespace ExamPanic.Gameplay
         public void SkipPrepToBell()
         {
             if (CurrentPhase != GamePhase.PrepPhase) return;
+            PrepSecondsUnused = Mathf.Max(0f, PrepTimeRemaining);
             PrepPuzzleUI.Instance?.ForceCloseOnBell();
+            InteractiveCheatMiniUI.Instance?.Close();
+            SeatingChartUI.Instance?.Close();
             PrepTimeRemaining = 0f;
             TriggerPrepBellRush();
         }
@@ -336,15 +358,17 @@ namespace ExamPanic.Gameplay
         private void BeginExamPhase()
         {
             PrepPuzzleUI.Instance?.Close();
+            InteractiveCheatMiniUI.Instance?.Close();
             SeatingChartUI.Instance?.Close();
+            BathroomPhoneUI.Instance?.Close();
+            MirrorFocusUI.Instance?.Close();
             ExamPaperUI.Instance?.HideImmediate();
             ExamTimeRemaining = examDurationSeconds;
             CheatInventory.Instance?.ResetExamConsumablesOnly();
-            // A book still in your hands at the bell gets taped under the desk; one left in
-            // the washroom stays there. That choice is made in Prep, not during the exam.
-            CheatInventory.Instance?.SmuggleCarriedBookToDesk();
 
-            // Fresh deal blocks using the EXACT same seed so Retry preserves the identical paper!
+            bool bagSweep = TodayConfig != null && TodayConfig.HasNotice(DailyNoticeKind.BagSweep);
+            string seized = CheatInventory.Instance != null ? CheatInventory.Instance.SmuggleCarriedItemsIntoExam(bagSweep) : "";
+
             bool isA1 = CheatInventory.Instance != null && CheatInventory.Instance.AssignedSeatCode == "A1";
             if (CurrentDeal == null)
                 CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, isA1);
@@ -360,10 +384,11 @@ namespace ExamPanic.Gameplay
             AudioManager.Instance?.PlayVoiceTeacherStart();
             ExamPhaseController.Instance?.BeginExam(CheatInventory.Instance.AssignedSeatCode, CurrentDeal);
 
+            string bagWarn = !string.IsNullOrEmpty(seized) ? $"[BAG SWEEP!] Your carried {seized} was CONFISCATED at the door! " : "";
             DialogueUI.Instance?.ShowInnerThought(
                 "INVIGILATOR",
-                $"({CurrentDeal.TheoryDisplayName}) 160 seconds! [P] lifts your question paper — tick an answer, then put it down and hold [SPACE] to write it in. [B] reads the book under your desk (risky!), [D] peeks at Maya, [H] asks for a washroom pass!",
-                4.8f
+                $"{bagWarn}({CurrentDeal.TheoryDisplayName}) 160s! [P] Paper · [SPACE] Ink · [B] Book · [G] Bribe · [T] Tap · [M] Mirror · [K] Desk Heist · [H] Raise Hand!",
+                5.2f
             );
         }
 
@@ -378,11 +403,45 @@ namespace ExamPanic.Gameplay
             if (CurrentPhase == GamePhase.GameOver) return;
             SetPhase(GamePhase.GameOver);
             AudioManager.Instance?.StopBGM();
+            BathroomPhoneUI.Instance?.Close();
+            MirrorFocusUI.Instance?.Close();
+            InteractiveCheatMiniUI.Instance?.Close();
 
-            if (summary.Passed) AudioManager.Instance?.PlayWin();
-            else AudioManager.Instance?.PlayCaught();
+            // Apply Bell Bonus to passing/non-caught scores!
+            if (!summary.CaughtRedHanded && !summary.CaughtWithMirrorNote && !summary.MissedLateBell && !summary.AbsentAtBell)
+            {
+                summary.BellBonusMarks = BellBonusMarks;
+                summary.FinalScorePercent = Mathf.Clamp(summary.FinalScorePercent + BellBonusMarks, 0f, 100f);
+                summary.Passed = summary.FinalScorePercent >= 60f;
+            }
+            summary.ExamDayNumber = PermanentRecord.ExamDayNumber;
+            summary.DailyNoticeHeadline = TodayConfig != null ? TodayConfig.GetNoticeHeadline() : "STANDARD";
+            summary.CatsFedCount = CheatInventory.Instance != null ? CheatInventory.Instance.CatsFedCount : 0;
+
+            string grade = ComputeGradeLetter(summary);
+            PermanentRecord.RecordRunCompleted(summary, grade);
+
+            if (summary.Passed)
+            {
+                AudioManager.Instance?.PlayWin();
+                if (playerTransform != null)
+                    SchoolAtmosphereAndVFX.Instance?.BurstPaperConfetti(playerTransform.position + Vector3.up * 1.6f);
+            }
+            else
+            {
+                AudioManager.Instance?.PlayCaught();
+            }
 
             ResultsReportCardUI.Instance?.ShowResults(summary);
+        }
+
+        private static string ComputeGradeLetter(ExamRunSummary s)
+        {
+            if (s.MissedLateBell || s.AbsentAtBell || s.CaughtWithMirrorNote || s.CaughtRedHanded || !s.Passed || s.FinalScorePercent < 60f) return "F";
+            if (s.FinalScorePercent >= 99.9f && s.TeacherWarnings == 0) return "S";
+            if (s.FinalScorePercent >= 90f) return "A";
+            if (s.FinalScorePercent >= 75f) return "B";
+            return "C";
         }
 
         /// <summary>
@@ -419,11 +478,8 @@ namespace ExamPanic.Gameplay
         {
             ResultsReportCardUI.Instance?.Hide();
             ExamPhaseController.Instance?.CleanupExamState();
-            CurrentScenario = CurrentScenario == ExamScenarioKind.MixedPapers
-                ? ExamScenarioKind.SilentHall
-                : ExamScenarioKind.MixedPapers;
             CurrentSeed = UnityEngine.Random.Range(1000, 99999);
-            StartInstantExamRun();
+            StartSchoolRun();
         }
 
         public void RestartFullRun()
@@ -490,6 +546,8 @@ namespace ExamPanic.Gameplay
             if (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive) return true;
             if (SeatingChartUI.Instance != null && SeatingChartUI.Instance.IsOpen) return true;
             if (PrepPuzzleUI.Instance != null && PrepPuzzleUI.Instance.IsOpen) return true;
+            if (InteractiveCheatMiniUI.Instance != null && InteractiveCheatMiniUI.Instance.IsOpen) return true;
+            if (BathroomPhoneUI.Instance != null && BathroomPhoneUI.Instance.IsOpen) return true;
             if (ExamPaperUI.Instance != null && ExamPaperUI.Instance.IsOpen) return true;
 
             return false;

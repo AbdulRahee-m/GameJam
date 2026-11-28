@@ -72,22 +72,24 @@ namespace ExamPanic.Gameplay
             int ts = Mathf.FloorToInt(s.ExamTimeLeft % 60f);
 
             statsLeftText.text =
+                "Exam Day & Notice\n" +
                 "Paper\n" +
                 "Answers correct\n" +
-                "Left blank\n" +
-                "Written score\n" +
+                "Written + Bell Bonus\n" +
                 "Time remaining\n" +
-                "Teacher warnings\n" +
-                "Close calls";
+                "Warnings / Close calls\n" +
+                "Easter Egg (Cats fed)";
 
+            string bonusStr = s.BellBonusMarks > 0.05f ? $" (+{s.BellBonusMarks:0.0} bell)" : "";
+            string catStr = s.CatsFedCount >= 3 ? $"{s.CatsFedCount}/3 · FRIEND OF FELINES!" : $"{s.CatsFedCount} / 3";
             statsRightText.text =
+                $"Day #{Mathf.Max(1, s.ExamDayNumber)} · {(string.IsNullOrEmpty(s.DailyNoticeHeadline) ? s.ScenarioName : s.DailyNoticeHeadline)}\n" +
                 $"{(string.IsNullOrEmpty(s.TheoryName) ? s.ScenarioName : s.TheoryName)}  (#{s.RunSeed})\n" +
-                $"{s.QuestionsCorrect} of {s.QuestionsWritten} written\n" +
-                $"{s.QuestionsBlank}\n" +
-                $"{Mathf.RoundToInt(s.FinalScorePercent)} / 100\n" +
+                $"{s.QuestionsCorrect} of {s.QuestionsWritten} written ({s.QuestionsBlank} blank)\n" +
+                $"{Mathf.RoundToInt(s.FinalScorePercent)} / 100{bonusStr}\n" +
                 $"{tm:00}:{ts:00}\n" +
-                $"{s.TeacherWarnings}\n" +
-                $"{s.CloseCalls}";
+                $"{s.TeacherWarnings} warn · {s.CloseCalls} close\n" +
+                catStr;
 
             canRetryPaper = !s.MissedLateBell;
             rowObjs[0].SetActive(canRetryPaper);

@@ -82,7 +82,7 @@ namespace ExamPanic.Gameplay
 
         private Transform playerTransform;
         private AudioClip fbBell, fbBlip, fbSuccess, fbRip, fbRustle, fbAlert, fbSlam, fbPrank, fbHeart, fbWin, fbCaught;
-        private AudioClip fbShoe, fbCrash, fbDoorClick;
+        private AudioClip fbShoe, fbCrash, fbDoorClick, fbPhoneRing, fbSniff, fbSneeze, fbPencilTap, fbCatMeow;
 
         public MusicMood CurrentMood => currentMood;
         public bool IsPlayerInCorridorZone { get; private set; } = true;
@@ -291,6 +291,11 @@ namespace ExamPanic.Gameplay
         public void PlayShoeStep(float vol = 0.72f) => PlaySFX(shoeFootstepSFX,  fbShoe,      vol);
         public void PlayPencilCaseCrash()         => PlaySFX(pencilCaseCrashSFX, fbCrash,     0.92f);
         public void PlayDoorClick()               => PlaySFX(doorClickSFX,       fbDoorClick, 0.78f);
+        public void PlayPhoneRing(float vol = 0.7f)=> PlaySFX(null,              fbPhoneRing, vol);
+        public void PlaySneezeTelegraph()         => PlaySFX(null,               fbSniff,     0.72f);
+        public void PlaySneezeExplosion()         => PlaySFX(null,               fbSneeze,    0.96f);
+        public void PlayPencilTap()               => PlaySFX(null,               fbPencilTap, 0.65f);
+        public void PlayCatMeow()                 => PlaySFX(null,               fbCatMeow,   0.62f);
 
         private void PlaySFX(AudioClip custom, AudioClip fallback, float scale)
         {
@@ -381,6 +386,38 @@ namespace ExamPanic.Gameplay
                 float latch = Mathf.Sin(t * 2f * Mathf.PI * 380f) * Mathf.Exp(-t * 34f) * 0.70f;
                 float clack = Mathf.Sin((t - 0.04f) * 2f * Mathf.PI * 640f) * (t > 0.04f ? Mathf.Exp(-(t - 0.04f) * 44f) : 0f) * 0.65f;
                 return latch + clack;
+            });
+            fbPhoneRing = CreateTone("FB_PhoneRing", 0.36f, (t, d) =>
+            {
+                float f1 = Mathf.Sin(t * 2f * Mathf.PI * 980f);
+                float f2 = Mathf.Sin(t * 2f * Mathf.PI * 1320f);
+                float warble = 0.5f + 0.5f * Mathf.Sin(t * 2f * Mathf.PI * 22f);
+                return (f1 * 0.5f + f2 * 0.4f) * warble * Mathf.Clamp01(1f - t / d) * 0.72f;
+            });
+            fbSniff = CreateTone("FB_Sniff", 0.32f, (t, d) =>
+            {
+                float n = Mathf.PerlinNoise(t * 2600f, 3.1f) * 2f - 1f;
+                float env = Mathf.Sin((t / d) * Mathf.PI);
+                return n * env * 0.42f;
+            });
+            fbSneeze = CreateTone("FB_Sneeze", 0.52f, (t, d) =>
+            {
+                float n = Mathf.PerlinNoise(t * 3400f, 5.2f) * 2f - 1f;
+                float burst = t < 0.12f ? (t / 0.12f) : Mathf.Exp(-(t - 0.12f) * 7.5f);
+                float vocal = Mathf.Sin(t * 2f * Mathf.PI * Mathf.Lerp(480f, 180f, t / d)) * 0.45f;
+                return (n * 0.75f + vocal) * burst * 0.90f;
+            });
+            fbPencilTap = CreateTone("FB_PencilTap", 0.055f, (t, d) =>
+            {
+                float wood = Mathf.Sin(t * 2f * Mathf.PI * 1450f) * Mathf.Exp(-t * 80f);
+                return wood * 0.72f;
+            });
+            fbCatMeow = CreateTone("FB_CatMeow", 0.44f, (t, d) =>
+            {
+                float p = t / d;
+                float pitch = p < 0.35f ? Mathf.Lerp(560f, 840f, p / 0.35f) : Mathf.Lerp(840f, 470f, (p - 0.35f) / 0.65f);
+                float env = Mathf.Sin(p * Mathf.PI);
+                return (Mathf.Sin(t * 2f * Mathf.PI * pitch) * 0.65f + Mathf.Sin(t * 2f * Mathf.PI * pitch * 2f) * 0.25f) * env * 0.48f;
             });
         }
 

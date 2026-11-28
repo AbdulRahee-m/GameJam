@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using ExamPanic.NPC;
 
@@ -5,44 +6,42 @@ namespace ExamPanic.Gameplay
 {
     public enum PrepInteractionKind
     {
-        OpenSeatingChart,
+        OpenSeatingChart,       // Principal's Laptop -> 2-tab Register + 4x3 Seating Grid + Mirrors
         PeekPrincipalExam,
         DistractPrincipal,
-        RipLibraryPage,
-        CraftScienceUVInk,
+        RipLibraryPage,         // Library Returns Cart puzzle
+        CraftScienceUVInk,      // Science Lab UV Penlight interactive micro-puzzle
         GrabLoungePrankRemote,
-        CopyClass102Bottle,
+        CopyClass102Bottle,     // Kai's Shaken Bottle puzzle
         SplashWashroomWater,
-        // Exam-time Washroom Pass Excursion interactables!
+        // Exam-time Washroom Pass Excursion interactables
         WashroomMirror2Slip,
         WashroomMirror3BonusSlip,
         ReturnToAssignedChair,
-        // Theory-of-the-day loop: read the slip, grab the matching book/note, hide it, retrieve it
-        ReadExamSlip,        // Class 102 teacher's desk - reveals which theory today's paper uses
-        TakeTheoryTextbook,  // Library shelf - blind grab unless you read the slip first
-        TakeTheoryNote,      // Class 102 notepads - blind grab unless you read the slip first
-        StashSpotTextbook,   // Washroom bin - stash in Prep, retrieve during the exam pass
-        StashSpotNote        // Washroom plant - stash in Prep, retrieve during the exam pass
+        // Theory-of-the-day loop
+        ReadExamSlip,           // Class 102 teacher's desk -> DeskPaperShuffle puzzle
+        TakeTheoryTextbook,     // 5 Library shelf books -> physical choice + [B] 3D reader
+        TakeTheoryNote,         // Class 102 notepads -> PerforatedNoteTear rhythm puzzle
+        StashSpotTextbook,      // Washroom bin -> stash in Prep, retrieve in Exam pass
+        StashSpotNote,          // Washroom plant -> stash in Prep, retrieve in Exam pass
+        // Plan v3 + User Requests
+        ReadLoungeHints,        // Teachers' Room coffee desk -> LoungeCoffeeHints puzzle (3 real hints!)
+        FindLostPhone,          // Rotating spawn (Lounge/Locker/Class102) -> LostPhoneSearch puzzle
+        StashPhoneCistern,      // Washroom Toilet_1 -> stash phone in Prep, open BathroomPhoneUI in Exam pass!
+        GrabCanteenIceCream,    // Student Lounge snack table -> IceCreamScoop puzzle (for Sneezer!)
+        BellRushPlantSpot,      // Exam Hall radiator/desk during 35s Bell Rush -> plant immune to Bag Sweep!
+        PetSchoolCat            // Cute School Cat Easter Egg -> PetSchoolCat rhythm minigame + heart VFX!
     }
 
-    /// <summary>
-    /// World [E] interactable covering:
-    /// - School Run Featured Favors (Kai's Bottle in Class 102 + Library Returns Cart)
-    /// - Exam-Time 30-Second Washroom Pass (Mirror 2 standard slip, Mirror 3 bonus slip, Assigned Chair reseat!)
-    /// </summary>
     public class PrepInteractable : MonoBehaviour
     {
         public PrepInteractionKind kind;
         public string promptLabel = "Inspect";
         public float holdDuration = 0f;
         public Vector3 beaconOffset = new Vector3(0f, 0.55f, 0f);
-
-        /// <summary>
-        /// For the five library shelf books: which theory THIS copy covers. The spine is labelled,
-        /// so a player who read the exam slip can pick deliberately; one who did not is choosing a
-        /// title at random out of five.
-        /// </summary>
         public string theoryId = "";
+        public PhoneSpawnSpot phoneSpotTag = PhoneSpawnSpot.LoungeSofaCushion;
+        public string catName = "Mochi";
 
         public static float PrincipalDistractedTimer;
 
@@ -83,7 +82,6 @@ namespace ExamPanic.Gameplay
                 beaconObj.transform.Rotate(Vector3.up, 75f * Time.deltaTime, Space.World);
             }
 
-            // Speak automatically when player walks near Kai (Class 102) or Library Aide during Prep!
             if (voiceProximityCooldown <= 0f && playerTr != null && IsAvailable() &&
                 GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase &&
                 (PrepPuzzleUI.Instance == null || !PrepPuzzleUI.Instance.IsOpen))
@@ -109,150 +107,154 @@ namespace ExamPanic.Gameplay
         {
             if (GameFlowManager.Instance == null) return false;
             GamePhase phase = GameFlowManager.Instance.CurrentPhase;
+            CheatInventory inv = CheatInventory.Instance;
+
+            // --- SCHOOL CATS: Available anytime during Prep or Bell Rush! ---
+            if (kind == PrepInteractionKind.PetSchoolCat)
+                return (phase == GamePhase.PrepPhase || phase == GamePhase.BellRush) && (inv == null || !inv.CatsFedThisRun.Contains(catName));
+
+            // --- BELL RUSH PLANTING (35s): Immune to Bag Sweep! ---
+            if (kind == PrepInteractionKind.BellRushPlantSpot)
+                return phase == GamePhase.BellRush && inv != null && (inv.HasCarriedBook || inv.HasCarriedNote);
 
             // --- EXAM WASHROOM PASS EXCURSION INTERACTABLES ---
             if (kind == PrepInteractionKind.WashroomMirror2Slip)
-            {
-                return phase == GamePhase.ExamPhase &&
-                       GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom &&
-                       ExamPhaseController.Instance != null &&
-                       ExamPhaseController.Instance.CanReadMirror2;
-            }
+                return phase == GamePhase.ExamPhase && GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom &&
+                       ExamPhaseController.Instance != null && ExamPhaseController.Instance.CanReadMirror2;
+
             if (kind == PrepInteractionKind.WashroomMirror3BonusSlip)
-            {
-                return phase == GamePhase.ExamPhase &&
-                       GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom &&
-                       CheatInventory.Instance != null && CheatInventory.Instance.HasMirror3Clue &&
-                       ExamPhaseController.Instance != null &&
-                       ExamPhaseController.Instance.CanReadMirror3;
-            }
+                return phase == GamePhase.ExamPhase && GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom &&
+                       inv != null && inv.HasMirror3Clue && ExamPhaseController.Instance != null && ExamPhaseController.Instance.CanReadMirror3;
+
             if (kind == PrepInteractionKind.ReturnToAssignedChair)
-            {
                 return phase == GamePhase.ExamPhase &&
                        (GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom ||
                         GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.ReturningToSeat);
-            }
 
-            // --- STASH SPOTS: stash during Prep, retrieve during the exam washroom pass ---
-            if (kind == PrepInteractionKind.StashSpotTextbook || kind == PrepInteractionKind.StashSpotNote)
+            // --- WASHROOM PHONE CISTERN ---
+            if (kind == PrepInteractionKind.StashPhoneCistern)
             {
-                CheatInventory sInv = CheatInventory.Instance;
-                if (sInv == null) return false;
-                bool isBook = kind == PrepInteractionKind.StashSpotTextbook;
-
-                if (phase == GamePhase.PrepPhase)
-                    return isBook ? sInv.HasCarriedBook : sInv.HasCarriedNote;
-
-                if (phase == GamePhase.ExamPhase &&
-                    GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom)
-                {
-                    return isBook
-                        ? sInv.HasStashedBook && !sInv.RetrievedStashedBook
-                        : sInv.HasStashedNote && !sInv.RetrievedStashedNote;
-                }
+                if (inv == null) return false;
+                if (phase == GamePhase.PrepPhase) return inv.HasCarriedPhone;
+                if (phase == GamePhase.ExamPhase && GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom)
+                    return inv.HasStashedPhone && inv.PhoneBatteryAnswersLeft > 0;
                 return false;
             }
 
-            // --- PREP PHASE FAVORS (Disabled during Rush & Exam!) ---
-            if (phase != GamePhase.PrepPhase) return false;
-
-            // Solo build features ONLY the two complete School Run favors so unbuilt stations never dispense free outclassing tools!
-            if (kind == PrepInteractionKind.CopyClass102Bottle)
-                return CheatInventory.Instance == null || !CheatInventory.Instance.Has(CheatTool.Class102WaterBottle);
-
-            if (kind == PrepInteractionKind.RipLibraryPage)
+            // --- STASH SPOTS: stash during Prep, retrieve during Exam Washroom Pass ---
+            if (kind == PrepInteractionKind.StashSpotTextbook || kind == PrepInteractionKind.StashSpotNote)
             {
-                if (CheatInventory.Instance == null || !CheatInventory.Instance.Has(CheatTool.LibraryRippedPage))
+                if (inv == null) return false;
+                bool isBook = kind == PrepInteractionKind.StashSpotTextbook;
+                if (phase == GamePhase.PrepPhase)
+                    return isBook ? inv.HasCarriedBook : inv.HasCarriedNote;
+                if (phase == GamePhase.ExamPhase && GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom)
+                    return isBook ? inv.HasStashedBook && !inv.RetrievedStashedBook : inv.HasStashedNote && !inv.RetrievedStashedNote;
+                return false;
+            }
+
+            // --- PREP PHASE ONLY BELOW ---
+            if (phase != GamePhase.PrepPhase || inv == null) return false;
+
+            switch (kind)
+            {
+                case PrepInteractionKind.OpenSeatingChart:
+                    return true; // Always reopenable during Prep to plan bribes, seats, and mirrors!
+                case PrepInteractionKind.CopyClass102Bottle:
+                    return !inv.Has(CheatTool.Class102WaterBottle);
+                case PrepInteractionKind.RipLibraryPage:
+                    return !inv.Has(CheatTool.LibraryRippedPage) || (!GameFlowManager.Instance.EarlyChimePassed && inv.LibraryBlockIndex2 < 0);
+                case PrepInteractionKind.ReadExamSlip:
+                    return !inv.KnowsTodaysTheory;
+                case PrepInteractionKind.TakeTheoryTextbook:
+                    if (inv.HasStashedBook || inv.HasUnderDeskBook) return false;
+                    if (!string.IsNullOrEmpty(theoryId) && inv.CarriedBookTheoryId == theoryId) return false;
                     return true;
-                // Keep clickable if bonus 2nd trace is still open before 25s chime!
-                return !GameFlowManager.Instance.EarlyChimePassed && CheatInventory.Instance.LibraryBlockIndex2 < 0;
+                case PrepInteractionKind.TakeTheoryNote:
+                    return !inv.HasCarriedNote && !inv.HasStashedNote;
+                case PrepInteractionKind.ReadLoungeHints:
+                    return !inv.Has(CheatTool.LoungeHintsRead);
+                case PrepInteractionKind.FindLostPhone:
+                    if (inv.HasCarriedPhone || inv.HasStashedPhone) return false;
+                    return GameFlowManager.Instance.TodayConfig == null || GameFlowManager.Instance.TodayConfig.PhoneSpot == phoneSpotTag;
+                case PrepInteractionKind.GrabCanteenIceCream:
+                    return !inv.HasIceCream && string.IsNullOrEmpty(inv.SneezerSeat);
+                case PrepInteractionKind.CraftScienceUVInk:
+                    return !inv.Has(CheatTool.ScienceLabUVInk);
+                default:
+                    return false;
             }
-
-            CheatInventory inv = CheatInventory.Instance;
-            if (inv == null) return false;
-
-            if (kind == PrepInteractionKind.ReadExamSlip)
-                return !inv.KnowsTodaysTheory;
-
-            // You may swap freely between the five shelf copies right up until you hide one;
-            // once it is stashed or smuggled the shelf is closed. The copy already in your hands
-            // is not offered again.
-            if (kind == PrepInteractionKind.TakeTheoryTextbook)
-            {
-                if (inv.HasStashedBook || inv.HasUnderDeskBook) return false;
-                if (!string.IsNullOrEmpty(theoryId) && inv.CarriedBookTheoryId == theoryId) return false;
-                return true;
-            }
-
-            if (kind == PrepInteractionKind.TakeTheoryNote)
-                return !inv.HasCarriedNote && !inv.HasStashedNote;
-
-            return false;
         }
 
-        /// <summary>
-        /// Which theory's book/note the player actually picks up. Reading the teacher's desk slip
-        /// first means you grab the right one; grabbing blind is a seeded gamble across all five
-        /// theories, which is exactly the mistake the slip exists to prevent.
-        /// </summary>
         private string PickGrabbedTheoryId(int salt)
         {
             ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
             if (deal == null) return "";
-
             if (CheatInventory.Instance != null && CheatInventory.Instance.KnowsTodaysTheory)
                 return deal.TheoryId;
-
             System.Random rng = new System.Random(deal.Seed + salt);
             return ExamTheoryBank.All[rng.Next(0, ExamTheoryBank.All.Count)].id;
         }
 
         public string GetPrompt()
         {
-            if (kind == PrepInteractionKind.CopyClass102Bottle)
-                return "[E] Talk to Kai — Open Shaken Revision Bottle ([4] Reward)";
-            if (kind == PrepInteractionKind.RipLibraryPage)
-                return CheatInventory.Instance != null && CheatInventory.Instance.Has(CheatTool.LibraryRippedPage)
-                    ? "[E] Library Returns Cart — Trace Bonus 2nd Block (4s)"
-                    : "[E] Library Returns Cart — Order 3 Books ([1] Crib Reward)";
-            if (kind == PrepInteractionKind.WashroomMirror2Slip)
-                return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror2Prompt() : "Hold [E] Read Folded Slip Behind Mirror 2";
-            if (kind == PrepInteractionKind.WashroomMirror3BonusSlip)
-                return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror3Prompt() : "Hold [E] Read Kai's Bonus Slip Behind Mirror 3";
-            if (kind == PrepInteractionKind.ReturnToAssignedChair)
-                return "[E] Sit Back Down at Your Exam Desk (End Washroom Pass)";
-
             CheatInventory inv = CheatInventory.Instance;
-
-            if (kind == PrepInteractionKind.ReadExamSlip)
-                return "Hold [E] Read the Exam Slip on the Teacher's Desk (Today's Paper)";
-
-            if (kind == PrepInteractionKind.TakeTheoryTextbook)
+            switch (kind)
             {
-                if (string.IsNullOrEmpty(theoryId))
-                    return "[E] Grab a Textbook (you have NO idea which paper it is!)";
-
-                ExamTheory t = ExamTheoryBank.ById(theoryId);
-                string swap = inv != null && inv.HasCarriedBook ? " (swap)" : "";
-                return $"[E] Take \"{t.bookTitle}\" — {t.professor}{swap}";
+                case PrepInteractionKind.OpenSeatingChart:
+                    return "[E] Open Principal's Laptop (Student Register, Bribes, Seating & Mirrors)";
+                case PrepInteractionKind.CopyClass102Bottle:
+                    return "[E] Talk to Kai — Open Shaken Revision Bottle Puzzle ([4])";
+                case PrepInteractionKind.RipLibraryPage:
+                    return inv != null && inv.Has(CheatTool.LibraryRippedPage)
+                        ? "[E] Library Returns Cart — Trace Bonus 2nd Block (4s)"
+                        : "[E] Library Returns Cart — Order 3 Books Puzzle ([1])";
+                case PrepInteractionKind.WashroomMirror2Slip:
+                    return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror2Prompt() : "Hold [E] Read Slip Behind Mirror 2";
+                case PrepInteractionKind.WashroomMirror3BonusSlip:
+                    return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror3Prompt() : "Hold [E] Read Kai's Slip Behind Mirror 3";
+                case PrepInteractionKind.ReturnToAssignedChair:
+                    return "[E] Sit Back Down at Your Exam Desk (End Washroom Pass)";
+                case PrepInteractionKind.ReadExamSlip:
+                    return "[E] Search Teacher's Desk Clutter for Today's Exam Slip (Puzzle)";
+                case PrepInteractionKind.TakeTheoryTextbook:
+                {
+                    if (string.IsNullOrEmpty(theoryId)) return "[E] Grab a Textbook (Blind Guess!)";
+                    ExamTheory t = ExamTheoryBank.ById(theoryId);
+                    string swap = inv != null && inv.HasCarriedBook ? " (swap)" : "";
+                    return $"[E] Take \"{t.bookTitle}\" — {t.professor}{swap}";
+                }
+                case PrepInteractionKind.TakeTheoryNote:
+                    return inv != null && inv.KnowsTodaysTheory
+                        ? "[E] Tear Out Revision Notes for Today's Paper (Timing Puzzle)"
+                        : "[E] Tear Out Random Notes (Check Exam Slip First!)";
+                case PrepInteractionKind.StashSpotTextbook:
+                    return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
+                        ? "[E] Hide Textbook Behind Washroom Bin"
+                        : "[E] Retrieve Hidden Textbook Behind Bin";
+                case PrepInteractionKind.StashSpotNote:
+                    return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
+                        ? "[E] Tuck Notes Under Washroom Plant"
+                        : "[E] Retrieve Hidden Notes Under Plant";
+                case PrepInteractionKind.ReadLoungeHints:
+                    return "[E] Inspect Teachers' Lounge Coffee-Stained Notes (Puzzle -> 3 Hints!)";
+                case PrepInteractionKind.FindLostPhone:
+                    return "[E] Search Hiding Spot for the Lost Smartphone (Puzzle)";
+                case PrepInteractionKind.StashPhoneCistern:
+                    return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
+                        ? "[E] Hide Smartphone Inside Toilet Cistern (Safe from Bag Sweep!)"
+                        : "[E] Pull Out Hidden Bathroom Phone (Ads & Calls Warning!)";
+                case PrepInteractionKind.GrabCanteenIceCream:
+                    return "[E] Scoop Brain-Freeze Ice Cream for the Sneezer (Rhythm Puzzle)";
+                case PrepInteractionKind.BellRushPlantSpot:
+                    return "[E] Plant Carried Book/Notes Under Desk (IMMUNE to Bag Sweep!)";
+                case PrepInteractionKind.PetSchoolCat:
+                    return $"[E] Pet & Feed Treat to School Cat '{catName}' (Easter Egg!)";
+                case PrepInteractionKind.CraftScienceUVInk:
+                    return "[E] Mix Invisible UV Ink Formula (Timing Puzzle -> [2] Penlight)";
+                default:
+                    return $"[E] {promptLabel}";
             }
-
-            if (kind == PrepInteractionKind.TakeTheoryNote)
-                return inv != null && inv.KnowsTodaysTheory
-                    ? "[E] Take the Notes for Today's Paper"
-                    : "[E] Grab Some Notes (you have NO idea which paper it is!)";
-
-            if (kind == PrepInteractionKind.StashSpotTextbook)
-                return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
-                    ? "[E] Hide the Textbook Behind the Bin"
-                    : "[E] Pull the Hidden Textbook Out from Behind the Bin";
-
-            if (kind == PrepInteractionKind.StashSpotNote)
-                return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
-                    ? "[E] Tuck the Notes Under the Plant Pot"
-                    : "[E] Pull the Hidden Notes Out from Under the Plant Pot";
-
-            return $"[E] {promptLabel}";
         }
 
         public bool CanStartHold() => IsAvailable();
@@ -263,6 +265,9 @@ namespace ExamPanic.Gameplay
 
             switch (kind)
             {
+                case PrepInteractionKind.OpenSeatingChart:
+                    SeatingChartUI.Instance?.Open(() => SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.6f));
+                    break;
                 case PrepInteractionKind.CopyClass102Bottle:
                     PrepPuzzleUI.Instance?.OpenKaiBottle();
                     break;
@@ -272,25 +277,41 @@ namespace ExamPanic.Gameplay
                 case PrepInteractionKind.ReturnToAssignedChair:
                     ExamPhaseController.Instance?.ReseatFromWashroomPass();
                     break;
-
                 case PrepInteractionKind.ReadExamSlip:
-                    DoReadExamSlip();
+                    InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.DeskPaperShuffle, DoReadExamSlip);
                     break;
-
                 case PrepInteractionKind.TakeTheoryTextbook:
                     DoTakeBook();
                     break;
-
                 case PrepInteractionKind.TakeTheoryNote:
-                    DoTakeNote();
+                    InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.PerforatedNoteTear, DoTakeNote);
                     break;
-
                 case PrepInteractionKind.StashSpotTextbook:
                     DoStashSpot(true);
                     break;
-
                 case PrepInteractionKind.StashSpotNote:
                     DoStashSpot(false);
+                    break;
+                case PrepInteractionKind.ReadLoungeHints:
+                    InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.LoungeCoffeeHints, DoFinishLoungeHints);
+                    break;
+                case PrepInteractionKind.FindLostPhone:
+                    InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.LostPhoneSearch, DoFinishFindPhone);
+                    break;
+                case PrepInteractionKind.StashPhoneCistern:
+                    DoPhoneCistern();
+                    break;
+                case PrepInteractionKind.GrabCanteenIceCream:
+                    InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.IceCreamScoop, DoFinishIceCream);
+                    break;
+                case PrepInteractionKind.BellRushPlantSpot:
+                    DoBellRushPlant();
+                    break;
+                case PrepInteractionKind.PetSchoolCat:
+                    InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.PetSchoolCat, DoFinishPetCat, catName);
+                    break;
+                case PrepInteractionKind.CraftScienceUVInk:
+                    InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.PerforatedNoteTear, DoFinishUVInk);
                     break;
             }
 
@@ -311,40 +332,34 @@ namespace ExamPanic.Gameplay
             }
 
             AudioManager.Instance?.PlayPickupSuccess();
+            SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.85f);
             DialogueUI.Instance?.ShowInnerThought(
                 "EXAM SLIP",
-                $"{deal.Theory.slipLine}\n\nSo THAT is today's paper. Now find \"{deal.Theory.bookTitle}\" and hide it before the bell!",
-                6.0f
+                $"{deal.Theory.slipLine}\n\nFound it! Now grab \"{deal.Theory.bookTitle}\" in the Library or check the Teachers' Lounge for question hints!",
+                5.6f
             );
         }
 
         private void DoTakeBook()
         {
-            // Shelf copies name their own theory; anything else falls back to a blind grab.
             string id = !string.IsNullOrEmpty(theoryId) ? theoryId : PickGrabbedTheoryId(977);
             if (string.IsNullOrEmpty(id)) return;
 
             CheatInventory.Instance?.CarryBook(id);
             ExamTheory grabbed = ExamTheoryBank.ById(id);
-
             AudioManager.Instance?.PlayPickupSuccess();
-
-            // Open it right away so the player actually reads what they picked up. The book states
-            // the facts in prose and never marks an answer - that part is on them.
+            SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.4f);
             TheoryBookReader.Instance?.Open(id, atDesk: false);
 
             ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
             bool knows = CheatInventory.Instance != null && CheatInventory.Instance.KnowsTodaysTheory;
             bool isTodays = deal != null && id == deal.TheoryId;
 
-            string line;
-            if (knows && isTodays)
-                line = $"\"{grabbed.bookTitle}\" - that is today's paper. Read it, remember what matters, then hide it before the bell.";
-            else if (knows)
-                line = $"\"{grabbed.bookTitle}\"... that is not today's subject. Useful reading, wrong exam.";
-            else
-                line = $"Pulled \"{grabbed.bookTitle}\" off the shelf. No idea if it matches today's paper - I never checked the slip.";
-
+            string line = knows && isTodays
+                ? $"\"{grabbed.bookTitle}\" — matches today's paper! Read it now, stash it in the washroom, or plant it during the Bell Rush!"
+                : knows
+                    ? $"\"{grabbed.bookTitle}\"... wait, that is NOT today's subject!"
+                    : $"Grabbed \"{grabbed.bookTitle}\". Hope it matches today's paper — I never checked the Exam Slip!";
             DialogueUI.Instance?.ShowInnerThought("YOU", line, 4.6f);
         }
 
@@ -352,19 +367,116 @@ namespace ExamPanic.Gameplay
         {
             string id = PickGrabbedTheoryId(1301);
             if (string.IsNullOrEmpty(id)) return;
-
             CheatInventory.Instance?.CarryNote(id);
             ExamTheory grabbed = ExamTheoryBank.ById(id);
             bool blind = CheatInventory.Instance == null || !CheatInventory.Instance.KnowsTodaysTheory;
 
-            AudioManager.Instance?.PlayPickupSuccess();
+            AudioManager.Instance?.PlayPageRip();
+            SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.6f);
             DialogueUI.Instance?.ShowInnerThought(
                 "YOU",
-                blind
-                    ? $"Pocketed the \"{grabbed.noteTitle}\". Could be the right paper. Could be worthless."
-                    : $"The \"{grabbed.noteTitle}\" - that matches today's paper. Stash it!",
+                blind ? $"Tore out \"{grabbed.noteTitle}\". Blind guess — could be right or useless!"
+                      : $"Clean tear! \"{grabbed.noteTitle}\" matches today's paper — stash it in the washroom or plant during Bell Rush!",
                 4.2f
             );
+        }
+
+        private void DoFinishLoungeHints()
+        {
+            ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
+            if (deal == null) return;
+
+            List<string> hints = new List<string>();
+            for (int i = 0; i < Mathf.Min(3, ExamPaperDeal.BlockCount); i++)
+            {
+                ExamQuestionItem q = deal.Blocks[i].question;
+                hints.Add($"Q{i + 1} ({q.shapeWordTab}): Teacher circled \"{q.shortPrompt}\"");
+            }
+            CheatInventory.Instance?.AddLoungeHints(hints);
+            AudioManager.Instance?.PlayPickupSuccess();
+            SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.8f);
+            DialogueUI.Instance?.ShowInnerThought(
+                "LOUNGE GOSSIP & COFFEE NOTES",
+                "She's definitely setting these three today:\n• " + string.Join("\n• ", hints) + "\nStudy those pages hardest in the Library!",
+                6.5f
+            );
+        }
+
+        private void DoFinishFindPhone()
+        {
+            CheatInventory.Instance?.PickUpLostPhone();
+            AudioManager.Instance?.PlayPickupSuccess();
+            SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.6f);
+            DialogueUI.Instance?.ShowInnerThought(
+                "YOU",
+                "JACKPOT — found the lost smartphone! Hide it inside the Washroom Toilet Cistern before the bell (or Bag Sweep will seize it)!",
+                4.8f
+            );
+        }
+
+        private void DoPhoneCistern()
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            GameFlowManager flow = GameFlowManager.Instance;
+            if (inv == null || flow == null) return;
+
+            if (flow.CurrentPhase == GamePhase.PrepPhase)
+            {
+                if (inv.StashPhoneInCistern())
+                {
+                    AudioManager.Instance?.PlayPickupSuccess();
+                    SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.7f);
+                    DialogueUI.Instance?.ShowInnerThought("YOU", "Phone wrapped in plastic and hidden inside the cistern! Pull it out during your Washroom Pass — watch out for ads & calls!", 4.5f);
+                }
+            }
+            else if (flow.CurrentPhase == GamePhase.ExamPhase)
+            {
+                BathroomPhoneUI.Instance?.Open();
+            }
+        }
+
+        private void DoFinishIceCream()
+        {
+            CheatInventory.Instance?.AcquireIceCream();
+            AudioManager.Instance?.PlayPickupSuccess();
+            SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.7f);
+            DialogueUI.Instance?.ShowInnerThought(
+                "YOU",
+                "Got Brain-Freeze Ice Cream! Open the Principal's Laptop (Tab 1) to pick which classmate to feed it to — they'll sneeze every 24s in the exam!",
+                5.0f
+            );
+        }
+
+        private void DoBellRushPlant()
+        {
+            if (CheatInventory.Instance != null && CheatInventory.Instance.PlantDuringBellRush())
+            {
+                AudioManager.Instance?.PlayPickupSuccess();
+                SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.7f);
+                DialogueUI.Instance?.ShowInnerThought("YOU", "Planted cleanly during the Bell Rush — 100% IMMUNE to Bag Sweep! Now get inside before the 35s bell!", 4.0f);
+            }
+        }
+
+        private void DoFinishPetCat()
+        {
+            SchoolCatEasterEgg cat = GetComponent<SchoolCatEasterEgg>();
+            cat?.TriggerHappyReaction();
+            if (CheatInventory.Instance != null && CheatInventory.Instance.FeedCat(catName))
+            {
+                int count = CheatInventory.Instance.CatsFedCount;
+                string extra = count >= 3
+                    ? "ALL 3 SCHOOL CATS BEFRIENDED! Unlocked 'Friend of the Felines' + calm exam nerves!"
+                    : $"{catName} purrs loudly and rubs against your ankles! ({count}/3 school cats fed · Calms exam suspicion!)";
+                DialogueUI.Instance?.ShowInnerThought($"CAT · {catName.ToUpper()}", extra, 4.2f);
+            }
+        }
+
+        private void DoFinishUVInk()
+        {
+            CheatInventory.Instance?.Unlock(CheatTool.ScienceLabUVInk);
+            AudioManager.Instance?.PlayPickupSuccess();
+            SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.7f);
+            DialogueUI.Instance?.ShowInnerThought("YOU", "Mixed the invisible UV ink! Hold [2] during the exam for a silent UV penlight glow!", 4.2f);
         }
 
         private void DoStashSpot(bool isBook)
@@ -373,7 +485,6 @@ namespace ExamPanic.Gameplay
             GameFlowManager flow = GameFlowManager.Instance;
             if (inv == null || flow == null) return;
 
-            // --- PREP: hide what you are carrying ---
             if (flow.CurrentPhase == GamePhase.PrepPhase)
             {
                 string carried = isBook ? inv.CarriedBookTheoryId : inv.CarriedNoteTheoryId;
@@ -382,29 +493,20 @@ namespace ExamPanic.Gameplay
 
                 string todays = flow.CurrentDeal != null ? flow.CurrentDeal.TheoryId : "";
                 bool correct = carried == todays;
-
-                if (isBook)
-                {
-                    if (correct) flow.Ledger.StashedCorrectBook = true;
-                    else flow.Ledger.StashedWrongBook = true;
-                }
-                else if (correct)
-                {
-                    flow.Ledger.StashedCorrectNote = true;
-                }
+                if (isBook) { if (correct) flow.Ledger.StashedCorrectBook = true; else flow.Ledger.StashedWrongBook = true; }
+                else if (correct) flow.Ledger.StashedCorrectNote = true;
 
                 AudioManager.Instance?.PlayPickupSuccess();
+                SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.6f);
                 DialogueUI.Instance?.ShowInnerThought(
                     "YOU",
-                    isBook
-                        ? "Textbook hidden. If I can talk my way to a washroom pass mid-exam, it is mine."
-                        : "Notes tucked away. Thirty seconds of washroom pass should be enough to read them.",
+                    isBook ? "Textbook hidden behind the bin! Retrieve it during your 30s Washroom Pass."
+                           : "Notes tucked under the plant! Retrieve them during your 30s Washroom Pass.",
                     4.0f
                 );
                 return;
             }
 
-            // --- EXAM (washroom pass): retrieve what you hid ---
             if (flow.CurrentPhase == GamePhase.ExamPhase && ExamPhaseController.Instance != null)
             {
                 if (isBook) ExamPhaseController.Instance.RetrieveStashedBook();
@@ -438,24 +540,24 @@ namespace ExamPanic.Gameplay
 
             Vector3 lossy = transform.lossyScale;
             beaconObj.transform.localScale = new Vector3(
-                0.14f / Mathf.Max(0.01f, Mathf.Abs(lossy.x)),
-                0.14f / Mathf.Max(0.01f, Mathf.Abs(lossy.y)),
-                0.14f / Mathf.Max(0.01f, Mathf.Abs(lossy.z))
+                0.13f / Mathf.Max(0.01f, Mathf.Abs(lossy.x)),
+                0.13f / Mathf.Max(0.01f, Mathf.Abs(lossy.y)),
+                0.13f / Mathf.Max(0.01f, Mathf.Abs(lossy.z))
             );
             beaconObj.transform.localRotation = Quaternion.Euler(45f, 45f, 45f);
             beaconBaseLocalPos = beaconObj.transform.localPosition;
-
             Destroy(beaconObj.GetComponent<Collider>());
 
             Renderer r = beaconObj.GetComponent<Renderer>();
             Shader urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             Material m = new Material(urp);
-            Color col = kind == PrepInteractionKind.ReturnToAssignedChair ? new Color(0.28f, 0.96f, 0.54f) :
-                        IsMirrorSlip ? new Color(0.32f, 0.86f, 1.0f) :
-                                       new Color(1.0f, 0.82f, 0.20f);
+            Color col = kind == PrepInteractionKind.PetSchoolCat ? new Color(1.0f, 0.50f, 0.68f) :
+                        kind == PrepInteractionKind.ReturnToAssignedChair ? new Color(0.28f, 0.96f, 0.54f) :
+                        IsMirrorSlip || kind == PrepInteractionKind.StashPhoneCistern ? new Color(0.32f, 0.86f, 1.0f) :
+                        new Color(1.0f, 0.82f, 0.20f);
             m.SetColor("_BaseColor", col);
             m.EnableKeyword("_EMISSION");
-            m.SetColor("_EmissionColor", col * 1.55f);
+            m.SetColor("_EmissionColor", col * 1.45f);
             r.sharedMaterial = m;
         }
     }

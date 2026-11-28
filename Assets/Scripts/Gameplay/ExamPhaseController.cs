@@ -18,7 +18,9 @@ namespace ExamPanic.Gameplay
         WaterBottle,
         ActInnocent,
         TippingToKai,
-        ReadingBook   // textbook from under the desk, open in your lap - fully visible
+        ReadingBook,  // textbook from under the desk, open in your lap - fully visible
+        MirrorFocus,  // peering into a placed compact mirror across the room
+        AnswerKeyHeist // sneaking a read of the front-desk answer key while teacher is distracted!
     }
 
     public enum KaiFavorState
@@ -72,7 +74,9 @@ namespace ExamPanic.Gameplay
             CurrentAction == ExamAction.CribSheet ||
             CurrentAction == ExamAction.UVPenlight ||
             CurrentAction == ExamAction.TippingToKai ||
-            CurrentAction == ExamAction.ReadingBook;
+            CurrentAction == ExamAction.ReadingBook ||
+            CurrentAction == ExamAction.MirrorFocus ||
+            CurrentAction == ExamAction.AnswerKeyHeist;
 
         public bool IsSeated => GameFlowManager.Instance != null &&
                                 GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase &&
@@ -120,6 +124,20 @@ namespace ExamPanic.Gameplay
 
         // Kai trade timer
         private float kaiShareProgress;
+
+        // Plan v3 Social Cheats, Sneezer, Tap Code, Spot Check, Answer-Key Heist & Washroom Argument!
+        private float sneezerCooldown = 22f;
+        private bool sneezerTelegraphActive;
+        private float sneezerTelegraphTimer;
+        private bool spotCheckFired;
+        private float heistProgress;
+        private int typoChallengesUsed;
+        private readonly HashSet<int> usedPassExcuses = new HashSet<int>();
+        private int passRefusalCount;
+        private bool tapCodeListening;
+        private float tapCodeTimer;
+        private int tapCodeRemainingTaps;
+        private float betrayalCooldown;
 
         // Scene refs & camera rig
         private Transform playerTransform;
@@ -178,11 +196,9 @@ namespace ExamPanic.Gameplay
 
             isSeatA1 = seatCode == "A1";
             sittingNextToMaya = !isSeatA1;
-            assignedDeskPos = sittingNextToMaya
-                ? new Vector3(-1.4f, 0f, 40.4f)   // Seat B2 (Kai at B1 Left, Maya at B3 Right!)
-                : new Vector3(-4.2f, 0f, 42.8f);  // Seat A1 (Wall Left, Sam at A2 Right)
+            assignedDeskPos = StudentRegistry.GetDeskWorldPos(seatCode);
 
-            SwapSeatNpcIfNeeded(sittingNextToMaya);
+            SwapSeatNpcForCode(seatCode);
 
             // Apply the Principal 25-mark head start as two whole blocks (2 x 12.5) if earned!
             CheatInventory inv = CheatInventory.Instance;
@@ -229,6 +245,15 @@ namespace ExamPanic.Gameplay
 
             bottleMemBlocks.Clear();
             libraryMemBlocks.Clear();
+            usedPassExcuses.Clear();
+            passRefusalCount = 0;
+            typoChallengesUsed = 0;
+            sneezerCooldown = 21f;
+            sneezerTelegraphActive = false;
+            spotCheckFired = false;
+            heistProgress = 0f;
+            tapCodeListening = false;
+            betrayalCooldown = 0f;
 
             SeatPlayerAtDeskTransform();
             BuildFirstPersonDeskAndCheatProps();
@@ -346,9 +371,9 @@ namespace ExamPanic.Gameplay
                 focusGuardTimer = 0.25f; // Browser focus click can NEVER also hand in or trigger a choice!
             }
 
-            // The under-desk textbook is open in your lap. Unlike the question paper this is
-            // plainly cheating, so suspicion climbs the whole time it is up.
+            // The under-desk textbook or placed compact mirror is open — plainly visible cheating!
             bool bookOpen = TheoryBookReader.Instance != null && TheoryBookReader.Instance.IsOpenAtDesk;
+            bool mirrorOpen = MirrorFocusUI.Instance != null && MirrorFocusUI.Instance.IsOpen;
 
             if (bookOpen)
             {
@@ -360,6 +385,16 @@ namespace ExamPanic.Gameplay
                 }
                 CurrentAction = ExamAction.ReadingBook;
                 lastFrameAction = ExamAction.ReadingBook;
+            }
+            else if (mirrorOpen)
+            {
+                if (CurrentAction != ExamAction.MirrorFocus)
+                {
+                    AbandonPartialWrite();
+                    timesPeeked++;
+                }
+                CurrentAction = ExamAction.MirrorFocus;
+                lastFrameAction = ExamAction.MirrorFocus;
             }
             else if (paperOpen)
             {
@@ -376,6 +411,7 @@ namespace ExamPanic.Gameplay
                 HandleSeatedExamInput(kb, mouse, dt);
             }
 
+            UpdatePlanV3ExamSystems(dt);
             UpdateKaiOfferTrigger();
             SimulateCheatingAndSuspicion(dt);
             AnimateCameraAndDeskProps();
@@ -411,6 +447,27 @@ namespace ExamPanic.Gameplay
             if (kb.bKey.wasPressedThisFrame && focusGuardTimer <= 0f)
             {
                 OpenUnderDeskBook();
+                return;
+            }
+
+            // [M] Peer into placed Compact Mirrors (focus minigame!)
+            if (kb.mKey.wasPressedThisFrame && focusGuardTimer <= 0f)
+            {
+                MirrorFocusUI.Instance?.Open();
+                return;
+            }
+
+            // [G] Signal bribed classmate to angle their answer sheet toward you!
+            if (kb.gKey.wasPressedThisFrame && focusGuardTimer <= 0f)
+            {
+                TryUseBribedGenius();
+                return;
+            }
+
+            // [T] Pencil Tap Code with bribed neighbour (count audible taps by ear!)
+            if (kb.tKey.wasPressedThisFrame && focusGuardTimer <= 0f)
+            {
+                TryTriggerTapCode();
                 return;
             }
 
@@ -450,7 +507,9 @@ namespace ExamPanic.Gameplay
 
             ExamAction next = ExamAction.Idle;
 
-            if (kb.fKey.isPressed && KaiState == KaiFavorState.RequestActive)
+            if (kb.kKey.isPressed && InvigilatorAI.Instance != null && InvigilatorAI.Instance.IsDistracted)
+                next = ExamAction.AnswerKeyHeist;
+            else if (kb.fKey.isPressed && KaiState == KaiFavorState.RequestActive)
                 next = ExamAction.TippingToKai;
             else if (kb.sKey.isPressed || (mouse != null && mouse.rightButton.isPressed))
                 next = ExamAction.ActInnocent;
@@ -547,6 +606,7 @@ namespace ExamPanic.Gameplay
                             bool wasRight = CurrentBlock.selectedBox == CurrentBlock.question.playerBox;
                             CurrentBlock.CommitInk();
                             AudioManager.Instance?.PlayDialogueBlip();
+                            SchoolAtmosphereAndVFX.Instance?.BurstInkSplash(assignedDeskPos + new Vector3(0f, 0.85f, 0f));
 
                             // The sheet never tells you whether you were right - only the report card does.
                             NeighborFeedbackText = wasRight || !CurrentBlock.IsAnswerKnown
@@ -668,6 +728,36 @@ namespace ExamPanic.Gameplay
                     }
                     break;
                 }
+
+                case ExamAction.AnswerKeyHeist:
+                {
+                    // Front-desk answer key heist: requires ~7.5s of stacked distraction; turning back = INSTANT CAUGHT!
+                    if (ai != null && !ai.IsDistracted)
+                    {
+                        DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "WHAT ARE YOU DOING AT MY FRONT DESK?! ZERO TOLERANCE — EXPELLED!!", 3.6f);
+                        StartCoroutine(RunCaughtDramaticRoutine(caughtWithMirrorNote: false));
+                        return;
+                    }
+                    heistProgress += dt / 7.5f;
+                    NeighborFeedbackText = $"HEIST! Reading Front-Desk Answer Key... {Mathf.Clamp01(heistProgress) * 100f:F0}% (Stack distractions!)";
+                    if (heistProgress >= 1f)
+                    {
+                        heistProgress = 0f;
+                        int granted = 0;
+                        for (int i = 0; i < ExamPaperDeal.BlockCount && granted < 3; i++)
+                        {
+                            if (!ActiveDeal.Blocks[i].IsInked && !ActiveDeal.Blocks[i].IsAnswerKnown)
+                            {
+                                AddUnwrittenMemory(i, ExamPaperDeal.MarksPerBlock);
+                                granted++;
+                            }
+                        }
+                        AudioManager.Instance?.PlayPickupSuccess();
+                        SchoolAtmosphereAndVFX.Instance?.BurstSparkles(new Vector3(0f, 1.3f, 45.1f));
+                        DialogueUI.Instance?.ShowInnerThought("HEIST COMPLETE!", $"Memorized {granted} EXACT answers right off the Invigilator's front-desk key!! Open [P] to tick them!", 4.6f);
+                    }
+                    break;
+                }
             }
 
             // 2. Suspicion Calculation
@@ -682,6 +772,12 @@ namespace ExamPanic.Gameplay
                     case ExamAction.PeekingLeft:
                     case ExamAction.PeekingRight:
                         suspDelta = 34f * watchMult * calmMult;
+                        break;
+                    case ExamAction.ReadingBook:
+                        suspDelta = 46f * watchMult * calmMult;
+                        break;
+                    case ExamAction.MirrorFocus:
+                        suspDelta = 38f * watchMult * calmMult;
                         break;
                     case ExamAction.TippingToKai:
                         suspDelta = 30f * watchMult * calmMult;
@@ -727,13 +823,14 @@ namespace ExamPanic.Gameplay
                 }
             }
 
-            // 50% First Warning Desk-Slam Strike!
+            // 50% First Warning Desk-Slam Strike! (Also triggers betrayal pressure on high-disciplinary bribed targets!)
             if (!warningTriggered && SuspicionPercent >= 50f)
             {
                 warningTriggered = true;
                 warningCount++;
                 if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.TeacherWarnings = warningCount;
                 ai?.TriggerWarningDeskSlam();
+                CheckBribedTargetBetrayal("your warning strike");
             }
 
             if (SuspicionPercent >= 100f)
@@ -913,7 +1010,10 @@ namespace ExamPanic.Gameplay
             passApprovalDelay = 0f;
             passApprovalReady = false;
             passExcusePending = false;
-            passRequestFeedback = "You raise your hand. The Invigilator looks over.\n[1] \"May I use the washroom?\"   |   [2] \"My pen leaked — may I wash my hands?\"   |   [ESC] Cancel";
+            passRequestFeedback =
+                "RAISE HAND — Choose once-per-run excuse (Invigilator weighs timing, record & proof):\n" +
+                "[1] Washroom emergency   [2] Pen leaked (needs ink blot!)   [3] Contact lens slipped   [4] Stomach cramp\n" +
+                "[5] \"Sir, is this question a typo?\" (FREE hint, 2x max!)   |   [ESC] Cancel";
             CurrentAction = ExamAction.Idle;
             GameFlowManager.Instance?.SetExamSubstate(ExamSubstate.RequestingPass);
             AudioManager.Instance?.PlayDialogueBlip();
@@ -933,7 +1033,7 @@ namespace ExamPanic.Gameplay
                     else if (passExcusePending)
                     {
                         passExcusePending = false;
-                        passRequestFeedback = "INVIGILATOR: \"Your paper looks spotless to me...\"\nPress [1] \"May I use the washroom?\"   |   [ESC] Cancel";
+                        GameFlowManager.Instance?.SetExamSubstate(ExamSubstate.Seated);
                     }
                 }
                 return;
@@ -948,30 +1048,76 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
-            if (kb.digit1Key.wasPressedThisFrame)
+            // [5] "Sir, is Q4 a typo?" — free funny hint delivered in her voice, 2x max!
+            if (kb.digit5Key.wasPressedThisFrame)
             {
-                passRequestFeedback = "INVIGILATOR: \"Hmm... Thirty seconds. Back in your seat before the bell!\"";
-                passApprovalDelay = 1.15f;
-                passApprovalReady = true;
-                AudioManager.Instance?.PlayDialogueBlip();
-            }
-            else if (kb.digit2Key.wasPressedThisFrame)
-            {
-                if (PaperHasInkBlot)
+                typoChallengesUsed++;
+                if (typoChallengesUsed <= 2 && CurrentBlock != null)
                 {
-                    passRequestFeedback = "INVIGILATOR: \"Ugh, ink everywhere! Go wash up — 30 seconds sharp!\"";
-                    passApprovalDelay = 0.55f;
-                    passApprovalReady = true;
                     AudioManager.Instance?.PlayDialogueBlip();
+                    string emphasis = CurrentBlock.question.correctValue.Split(' ')[0].ToUpper();
+                    DialogueUI.Instance?.ShowInnerThought(
+                        "INVIGILATOR (RE-READING ALOUD)",
+                        $"\"No typo! Read Q{ActiveBlockIndex + 1} again: '{CurrentBlock.question.shortPrompt}' — pay attention to the '{emphasis}' figure!\" ({2 - typoChallengesUsed} left)",
+                        5.0f
+                    );
+                    GameFlowManager.Instance?.SetExamSubstate(ExamSubstate.Seated);
                 }
                 else
                 {
-                    passRequestFeedback = "INVIGILATOR squints at your clean page... (2s skeptical pause)";
-                    passApprovalDelay = 1.85f;
-                    passExcusePending = true;
-                    passApprovalReady = false;
+                    SuspicionPercent = Mathf.Clamp(SuspicionPercent + 18f, 0f, 100f);
                     AudioManager.Instance?.PlayTeacherAlert();
+                    DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "\"That is THREE times! Stop stalling and keep your eyes on your desk!\" (+18% Suspicion!)", 3.8f);
+                    GameFlowManager.Instance?.SetExamSubstate(ExamSubstate.Seated);
                 }
+                return;
+            }
+
+            int pickedExcuse = kb.digit1Key.wasPressedThisFrame ? 1 :
+                               kb.digit2Key.wasPressedThisFrame ? 2 :
+                               kb.digit3Key.wasPressedThisFrame ? 3 :
+                               kb.digit4Key.wasPressedThisFrame ? 4 : 0;
+            if (pickedExcuse == 0) return;
+
+            if (usedPassExcuses.Contains(pickedExcuse))
+            {
+                passRequestFeedback = "INVIGILATOR: \"You ALREADY tried that excuse today!\" Pick another or [ESC]!";
+                AudioManager.Instance?.PlayTeacherAlert();
+                return;
+            }
+            usedPassExcuses.Add(pickedExcuse);
+
+            // Real Plausibility x Record Argument!
+            float plausibility = 0.78f;
+            if (examElapsed < 14f) plausibility -= 0.48f;          // Asking at 0:08 is absurd!
+            plausibility -= SuspicionPercent * 0.006f;             // High suspicion hurts credibility
+            plausibility -= passRefusalCount * 0.14f;
+            if (pickedExcuse == 2) plausibility = PaperHasInkBlot ? 0.99f : 0.08f; // Needs real ink blot!
+            if (pickedExcuse == 3) plausibility += 0.08f;
+
+            bool approved = pickedExcuse == 2 ? PaperHasInkBlot : (Random.value <= Mathf.Clamp(plausibility, 0.12f, 0.96f));
+            if (approved)
+            {
+                passRequestFeedback = pickedExcuse == 2
+                    ? "INVIGILATOR: \"Ugh, ink all over your fingers! Wash up — 30 seconds sharp!\""
+                    : "INVIGILATOR: \"Fine... Thirty seconds. Back in your seat before the bell!\"";
+                passApprovalDelay = pickedExcuse == 2 ? 0.55f : 1.05f;
+                passApprovalReady = true;
+                AudioManager.Instance?.PlayDialogueBlip();
+            }
+            else
+            {
+                passRefusalCount++;
+                SuspicionPercent = Mathf.Clamp(SuspicionPercent + 10f, 0f, 100f);
+                passRequestFeedback = examElapsed < 14f
+                    ? "INVIGILATOR: \"The exam JUST started! Sit down!\" (+10% Suspicion)"
+                    : pickedExcuse == 2
+                        ? "INVIGILATOR: \"Your paper is spotless! Don't lie to me!\" (+10% Suspicion)"
+                        : "INVIGILATOR: \"I don't buy it. Eyes back on your exam!\" (+10% Suspicion)";
+                passApprovalDelay = 1.65f;
+                passExcusePending = true;
+                passApprovalReady = false;
+                AudioManager.Instance?.PlayTeacherAlert();
             }
         }
 
@@ -1615,15 +1761,211 @@ namespace ExamPanic.Gameplay
             return tex;
         }
 
-        private void SwapSeatNpcIfNeeded(bool moveB2ToA1)
+        // ==================== PLAN v3 RUNTIME SYSTEMS (SNEEZER, BRIBERY, TAP CODE, SPOT CHECK) ====================
+
+        private void UpdatePlanV3ExamSystems(float dt)
         {
-            if (!moveB2ToA1) return;
-            GameObject b2Npc = GameObject.Find("NPC_ExamStudent_B2");
-            if (b2Npc != null)
+            CheatInventory inv = CheatInventory.Instance;
+            DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
+            if (inv == null) return;
+
+            if (betrayalCooldown > 0f) betrayalCooldown -= dt;
+
+            // 1. THE SNEEZER RHYTHM LOOP (2s 'snff... snff...' telegraph -> ACHOO! -> 5.2s distraction!)
+            if (!string.IsNullOrEmpty(inv.SneezerSeat))
             {
-                swappedOutNpc = b2Npc;
-                swappedNpcOrigPos = b2Npc.transform.position;
-                b2Npc.transform.position = new Vector3(-4.2f, 0f, 42.16f);
+                if (!sneezerTelegraphActive)
+                {
+                    sneezerCooldown -= dt;
+                    if (sneezerCooldown <= 0f)
+                    {
+                        sneezerTelegraphActive = true;
+                        sneezerTelegraphTimer = 2.0f;
+                        AudioManager.Instance?.PlaySneezeTelegraph();
+                        TriggerSeatNpcReaction(inv.SneezerSeat, StudentReactionPose.SneezeInhale, 2.0f);
+                        DialogueUI.Instance?.ShowInnerThought(inv.SneezerName.ToUpper(), "*snff... snff...* (Sneeze incoming in 2 seconds — get ready!)", 2.0f);
+                    }
+                }
+                else
+                {
+                    sneezerTelegraphTimer -= dt;
+                    if (sneezerTelegraphTimer <= 0f)
+                    {
+                        sneezerTelegraphActive = false;
+                        sneezerCooldown = Random.Range(22f, 28f);
+                        Vector3 sp = StudentRegistry.GetDeskWorldPos(inv.SneezerSeat);
+                        AudioManager.Instance?.PlaySneezeExplosion();
+                        SchoolAtmosphereAndVFX.Instance?.BurstSneezeCloud(sp + Vector3.up * 1.15f);
+                        TriggerSeatNpcReaction(inv.SneezerSeat, StudentReactionPose.SneezeExplode, 1.8f);
+                        TriggerCameraShake(0.16f, 0.04f);
+                        if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.UsedSneezeDistraction = true;
+                        InvigilatorAI.Instance?.TriggerDistraction(sp, $"BLESS YOU, {inv.SneezerName.ToUpper()}! Here, take a tissue!", 5.2f);
+                    }
+                }
+            }
+
+            // 2. BRIBED DISTRACTION AUTO-CUE (Window Pass ~45s or Halfway Bell ~80s!)
+            if (!string.IsNullOrEmpty(inv.BribedDistractionSeat) && !inv.BribedDistractionFired)
+            {
+                float triggerAt = inv.DistractionCue == DistractionCueKind.WindowPass ? 45f : 80f;
+                if (examElapsed >= triggerAt)
+                {
+                    inv.MarkBribedDistractionFired();
+                    Vector3 dp = StudentRegistry.GetDeskWorldPos(inv.BribedDistractionSeat);
+                    AudioManager.Instance?.PlayPencilCaseCrash();
+                    SchoolAtmosphereAndVFX.Instance?.BurstPaperConfetti(dp + Vector3.up * 1.1f);
+                    TriggerSeatNpcReaction(inv.BribedDistractionSeat, StudentReactionPose.DistractionPanic, 4.5f);
+                    InvigilatorAI.Instance?.TriggerDistraction(dp, $"{inv.BribedDistractionName.ToUpper()}!! SIT DOWN AND STOP CAUSING A SCENE!", 7.2f);
+                }
+            }
+
+            // 3. SPOT CHECK DAILY NOTICE (80s mark: searches random desk!)
+            if (cfg != null && cfg.HasNotice(DailyNoticeKind.SpotCheck) && !spotCheckFired && examElapsed >= 80f)
+            {
+                spotCheckFired = true;
+                string spotSeat = cfg.SpotCheckTargetSeat;
+                AudioManager.Instance?.PlayTeacherAlert();
+                if (spotSeat == inv.AssignedSeatCode && inv.HasUnderDeskBook)
+                {
+                    inv.ConfiscateUnderDeskBook();
+                    SuspicionPercent = Mathf.Clamp(SuspicionPercent + 25f, 0f, 100f);
+                    DialogueUI.Instance?.ShowInnerThought("SPOT CHECK!", "She searched YOUR desk and CONFISCATED your under-desk textbook!! (+25% Suspicion!)", 4.6f);
+                }
+                else if (spotSeat == inv.BribedAnswerSeat)
+                {
+                    DialogueUI.Instance?.ShowInnerThought("SPOT CHECK!", $"The Invigilator is spot-checking {inv.BribedAnswerName}'s desk!", 3.2f);
+                    CheckBribedTargetBetrayal("the Spot Check");
+                }
+                else
+                {
+                    DialogueUI.Instance?.ShowInnerThought("SPOT CHECK!", $"Spot Check landed on Seat {spotSeat} — lucky break, your desk stayed clear!", 3.2f);
+                }
+            }
+
+            // 4. TAP CODE AUDIBLE REPLY SEQUENCE (Count the taps by ear!)
+            if (tapCodeListening)
+            {
+                tapCodeTimer -= dt;
+                if (tapCodeTimer <= 0f)
+                {
+                    if (tapCodeRemainingTaps > 0)
+                    {
+                        AudioManager.Instance?.PlayPencilTap();
+                        tapCodeRemainingTaps--;
+                        tapCodeTimer = 0.42f;
+                    }
+                    else
+                    {
+                        tapCodeListening = false;
+                    }
+                }
+            }
+        }
+
+        private void TryUseBribedGenius()
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            if (inv == null || string.IsNullOrEmpty(inv.BribedAnswerSeat))
+            {
+                NeighborFeedbackText = "No classmate bribed! Check the Principal's Laptop during Prep.";
+                return;
+            }
+            if (inv.BribedTargetBetrayed)
+            {
+                NeighborFeedbackText = $"{inv.BribedAnswerName} already ratted you out and refuses to look your way!";
+                return;
+            }
+            if (!inv.ConsumeBribedAnswerUse())
+            {
+                NeighborFeedbackText = $"{inv.BribedAnswerName} already gave you 3 answers — they won't risk more!";
+                return;
+            }
+            if (CurrentBlock == null) return;
+
+            StudentProfile sp = StudentRegistry.Instance?.GetBySeat(inv.BribedAnswerSeat);
+            TriggerSeatNpcReaction(inv.BribedAnswerSeat, StudentReactionPose.AnglePaperShow, 3.0f);
+
+            if (sp != null && sp.TheoryId != ActiveDeal.TheoryId)
+            {
+                AudioManager.Instance?.PlayTeacherAlert();
+                DialogueUI.Instance?.ShowInnerThought(inv.BribedAnswerName.ToUpper(), "Uh... my sheet is a DIFFERENT theory paper! Mixed Papers got us!", 3.8f);
+                return;
+            }
+
+            AddUnwrittenMemory(ActiveBlockIndex, ExamPaperDeal.MarksPerBlock);
+            if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.UsedGeniusAnswer = true;
+            AudioManager.Instance?.PlayPickupSuccess();
+            DialogueUI.Instance?.ShowInnerThought(
+                inv.BribedAnswerName.ToUpper(),
+                $"*Angles sheet toward you* Q{ActiveBlockIndex + 1} is \"{CurrentBlock.question.correctValue}\" ({inv.BribedAnswerUsesLeft} uses left)!",
+                3.8f
+            );
+        }
+
+        private void TryTriggerTapCode()
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            if (inv == null || !inv.TapCodeEnabled || inv.BribedTargetBetrayed)
+            {
+                NeighborFeedbackText = "No Tap Code agreed! Bribe a classmate & set Tap Code on the Principal's Laptop during Prep.";
+                return;
+            }
+            if (CurrentBlock == null || tapCodeListening) return;
+
+            DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
+            float noiseMult = cfg != null ? cfg.NoiseRadiusMultiplier : 1f;
+
+            AudioManager.Instance?.PlayPencilTap();
+            InvigilatorAI.Instance?.NotifyNoiseHeard(assignedDeskPos, 5.2f * noiseMult);
+
+            // Convert correct box A/B/C -> 1/2/3 (or inverted 3/2/1). Count by ear!
+            int boxNum = CurrentBlock.question.playerBox == "A" ? 1 : (CurrentBlock.question.playerBox == "B" ? 2 : 3);
+            tapCodeRemainingTaps = inv.TapCodeInverted ? (4 - boxNum) : boxNum;
+            tapCodeTimer = 0.85f;
+            tapCodeListening = true;
+            string mapTxt = inv.TapCodeInverted ? "1=C, 2=B, 3=A" : "1=A, 2=B, 3=C";
+            NeighborFeedbackText = $"Tapped Q{ActiveBlockIndex + 1}! LISTEN & COUNT {inv.BribedAnswerName}'s reply taps ({mapTxt})!";
+        }
+
+        private void CheckBribedTargetBetrayal(string triggerReason)
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            if (inv == null || string.IsNullOrEmpty(inv.BribedAnswerSeat) || inv.BribedTargetBetrayed || betrayalCooldown > 0f)
+                return;
+            StudentProfile sp = StudentRegistry.Instance?.GetBySeat(inv.BribedAnswerSeat);
+            if (sp == null) return;
+
+            betrayalCooldown = 25f;
+            if (Random.value < sp.BetrayalRisk)
+            {
+                inv.MarkBribedTargetBetrayed();
+                SuspicionPercent = Mathf.Clamp(SuspicionPercent + 32f, 0f, 100f);
+                AudioManager.Instance?.PlayTeacherAlert();
+                SchoolAtmosphereAndVFX.Instance?.BurstAngerSteam(StudentRegistry.GetDeskWorldPos(inv.BribedAnswerSeat) + Vector3.up * 1.3f);
+                DialogueUI.Instance?.ShowInnerThought(
+                    "BETRAYAL!!",
+                    $"{sp.Name} (Disciplinary {sp.DisciplinaryRating}/10) FOLDED under {triggerReason} and pointed right at YOU! (+32% Suspicion!)",
+                    4.8f
+                );
+            }
+        }
+
+        private void TriggerSeatNpcReaction(string seatCode, StudentReactionPose pose, float dur)
+        {
+            GameObject npc = GameObject.Find($"NPC_ExamStudent_{seatCode}");
+            if (npc == null) return;
+            npc.GetComponent<AmbientNPCAnimator>()?.TriggerStudentReaction(pose, dur);
+        }
+
+        private void SwapSeatNpcForCode(string seatCode)
+        {
+            if (seatCode == "A1") return; // A1 is natively empty
+            GameObject occupant = GameObject.Find($"NPC_ExamStudent_{seatCode}");
+            if (occupant != null)
+            {
+                swappedOutNpc = occupant;
+                swappedNpcOrigPos = occupant.transform.position;
+                occupant.transform.position = new Vector3(-4.2f, 0f, 42.16f);
             }
         }
 

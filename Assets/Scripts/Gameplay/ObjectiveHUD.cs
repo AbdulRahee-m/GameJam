@@ -243,28 +243,28 @@ namespace ExamPanic.Gameplay
         private void UpdatePrepSubLine()
         {
             ExamPanicUITheme th = ExamPanicUITheme.Current;
-            float earlyLeft = GameFlowManager.Instance.EarlyChimeRemaining;
-            if (earlyLeft > 0f)
-            {
-                prepSubText.text = $"Early bonus closes in {Mathf.CeilToInt(earlyLeft)}s";
-                prepSubText.color = th.ochre;
-            }
-            else
-            {
-                prepSubText.text = "Both favors open until the bell";
-                prepSubText.color = th.sage;
-            }
+            float liveBellBonus = Mathf.Min(10f, GameFlowManager.Instance.PrepTimeRemaining * 0.05f);
+            string notice = GameFlowManager.Instance.TodayConfig != null
+                ? GameFlowManager.Instance.TodayConfig.GetNoticeHeadline()
+                : "STANDARD";
+            int money = CheatInventory.Instance != null ? CheatInventory.Instance.LunchMoney : 0;
+
+            prepSubText.text = $"Notice: {notice} · ${money} · Bell Bonus +{liveBellBonus:0.1}";
+            prepSubText.color = liveBellBonus <= 2f ? th.lightRed : th.ochre;
         }
 
         private void UpdatePrepActionPrompt()
         {
             ExamPanicUITheme th = ExamPanicUITheme.Current;
-            if (PrepPuzzleUI.Instance != null && PrepPuzzleUI.Instance.IsOpen)
+            if ((PrepPuzzleUI.Instance != null && PrepPuzzleUI.Instance.IsOpen) ||
+                (InteractiveCheatMiniUI.Instance != null && InteractiveCheatMiniUI.Instance.IsOpen) ||
+                (SeatingChartUI.Instance != null && SeatingChartUI.Instance.IsOpen))
             {
                 actionPromptBox.SetActive(false);
                 return;
             }
-            SetActionPrompt("R · Go to the exam", th.ochre);
+            float liveBellBonus = Mathf.Min(10f, GameFlowManager.Instance.PrepTimeRemaining * 0.05f);
+            SetActionPrompt($"R · Ring bell early (+{liveBellBonus:0.1} bonus)", th.ochre);
         }
 
         private void HandleToolUnlockedToast(CheatTool tool)

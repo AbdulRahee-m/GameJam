@@ -102,17 +102,24 @@ namespace ExamPanic.Gameplay
         public void BeginExamPatrol(Vector3 assignedDeskWorldPos)
         {
             playerDeskPos = assignedDeskWorldPos;
-            float aisleX = assignedDeskWorldPos.x < -2.5f ? -2.80f : 0.00f;
+            float aisleX = assignedDeskWorldPos.x < -2.5f ? -2.80f : (assignedDeskWorldPos.x > 2.5f ? 2.80f : 0.00f);
             warningStandPos = new Vector3(aisleX, 0f, assignedDeskWorldPos.z - 0.15f);
+
+            // Substitute Invigilator Daily Notice: faster, more erratic patrol!
+            bool isSub = GameFlowManager.Instance != null &&
+                         GameFlowManager.Instance.TodayConfig != null &&
+                         GameFlowManager.Instance.TodayConfig.HasNotice(DailyNoticeKind.SubstituteInvigilator);
+            walkSpeed = isSub ? 2.65f : 2.10f;
+            runSpeed  = isSub ? 4.05f : 3.55f;
 
             transform.position = new Vector3(0f, 0f, 44.35f);
             transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             wpIndex = 1;
-            fakeTurnCooldown = 14f;
+            fakeTurnCooldown = isSub ? 9.5f : 14f;
             examActive = true;
-            // Guaranteed safe first 8s glance: start facing slightly toward the blackboard!
+            // Guaranteed safe first glance: start facing slightly toward the blackboard!
             transform.rotation = Quaternion.Euler(0f, 20f, 0f);
-            EnterState(InvigilatorState.PodiumScan, 5.5f);
+            EnterState(InvigilatorState.PodiumScan, isSub ? 3.8f : 5.5f);
         }
 
         public void StopExamPatrol()
@@ -154,16 +161,31 @@ namespace ExamPanic.Gameplay
             }
         }
 
-        public void TriggerDistraction(Vector3 targetWorldPos, string bark)
+        public float DistractionTimeRemaining => IsDistracted ? Mathf.Max(0f, stateTimer) : 0f;
+
+        public void TriggerDistraction(Vector3 targetWorldPos, string bark, float inspectDuration = 6.5f)
         {
             if (!examActive || State == InvigilatorState.CaughtFreeze || State == InvigilatorState.WarningSlam || IsInCorridorSearch)
                 return;
 
-            distractionTarget = new Vector3(targetWorldPos.x, 0f, Mathf.Clamp(targetWorldPos.z + 0.6f, 36.8f, 38.0f));
-            EnterState(InvigilatorState.DistractedRun, 10f);
+            // Stacking two distractions (e.g., Sneezer + Bribed Distraction / Prank Remote) extends her
+            // away window to 10+ seconds — enabling the Front-Desk Answer-Key Heist!
+            if (IsDistracted)
+            {
+                stateTimer = Mathf.Min(15f, stateTimer + inspectDuration * 0.85f);
+                if (!string.IsNullOrEmpty(bark))
+                    DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", bark + " (DISTRACTION STACKED!)", 3.2f);
+                return;
+            }
+
+            distractionTarget = new Vector3(Mathf.Clamp(targetWorldPos.x, -4.4f, 4.4f), 0f, Mathf.Clamp(targetWorldPos.z + 0.5f, 36.8f, 43.2f));
+            EnterState(InvigilatorState.DistractedRun, Mathf.Max(8f, inspectDuration + 2.5f));
+            pendingDistractInspectDuration = inspectDuration;
             if (!string.IsNullOrEmpty(bark))
                 DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", bark, 3.4f);
         }
+
+        private float pendingDistractInspectDuration = 6.8f;
 
         public void TriggerWarningDeskSlam()
         {
@@ -351,6 +373,7 @@ namespace ExamPanic.Gameplay
                     {
                         AudioManager.Instance?.PlayDeskSlam();
                         AudioManager.Instance?.PlayVoiceTeacherWarning();
+                        SchoolAtmosphereAndVFX.Instance?.BurstAngerSteam(transform.position + Vector3.up * 1.9f);
                         ExamPhaseController.Instance?.TriggerCameraShake(0.38f, 0.14f);
                         DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "HEY!! Eyes on YOUR OWN paper! That is your ONLY warning!", 3.6f);
                         EnterState(InvigilatorState.WarningSlam, 2.9f);
@@ -372,13 +395,13 @@ namespace ExamPanic.Gameplay
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.DistractedRun);
                     UpdateAlertSign("?!", new Color(0.30f, 0.86f, 1f));
                     if (MoveToward(distractionTarget, runSpeed) || stateTimer <= 0f)
-                        EnterState(InvigilatorState.DistractedInspect, 6.8f);
+                        EnterState(InvigilatorState.DistractedInspect, pendingDistractInspectDuration);
                     break;
                 }
 
                 case InvigilatorState.DistractedInspect:
                 {
-                    npcAnim?.SetInvigilatorPose(InvigilatorPose.SuspiciousLean);
+                    npcAnim?.SetInvigilatorPose(InvigilatorPose.DistractedConfused);
                     transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, 180f, 0f), Time.deltaTime * 6f);
                     UpdateAlertSign("?", new Color(0.30f, 0.86f, 1f));
                     if (stateTimer <= 0f) EnterState(InvigilatorState.AislePatrol, 10f);
