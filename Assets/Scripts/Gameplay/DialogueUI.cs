@@ -109,7 +109,7 @@ namespace ExamPanic.Gameplay
         {
             if (topBannerRoot != null) topBannerRoot.SetActive(show);
             if (show && topStatusPillText != null)
-                topStatusPillText.text = $"Exam Day #{PermanentRecord.ExamDayNumber}  |  Best {PermanentRecord.BestGrade} ({PermanentRecord.BestScore}/100)  |  Streak {PermanentRecord.WinStreak}  |  Cats Fed {PermanentRecord.CatsFedTotal}";
+                topStatusPillText.text = $"Exam Day {PermanentRecord.ExamDayNumber}   |   Best Grade: {PermanentRecord.BestGrade}   |   Streak: {PermanentRecord.WinStreak}";
         }
 
         private void SetSpeakerBadge(string speaker)

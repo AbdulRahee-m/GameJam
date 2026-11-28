@@ -120,13 +120,13 @@ namespace ExamPanic.Gameplay
             tabBtn1Bg.color = activeTab == 1 ? th.ochre : th.teal;
 
             int money = inv != null ? inv.LunchMoney : 0;
-            string ice = inv != null && inv.HasIceCream ? " · Ice Cream: READY" : "";
-            headerBudgetText.text = $"LUNCH MONEY: ${money}{ice}  ·  MIRRORS: {(inv != null ? inv.PlacedMirrorSeats.Count : 0)}/2";
+            string ice = inv != null && inv.HasIceCream ? "   |   Ice Cream Ready" : "";
+            headerBudgetText.text = $"Lunch Money: ${money}{ice}   |   Mirrors: {(inv != null ? inv.PlacedMirrorSeats.Count : 0)} of 2";
 
             if (cfg != null)
-                noticeBannerText.text = $"DAY #{cfg.ExamDay} NOTICE: {cfg.GetNoticeHeadline()}  —  {cfg.GetClosureSummaryLine()}";
+                noticeBannerText.text = $"Day {cfg.ExamDay} Notice: {cfg.GetNoticeHeadline()}  —  {cfg.GetClosureSummaryLine()}";
             else
-                noticeBannerText.text = "PRINCIPAL'S OFFICE DATABASE · CONFIDENTIAL";
+                noticeBannerText.text = "Principal Margaret Hale's Westwood Database";
 
             RefreshRegisterTab();
             RefreshSeatingGridTab();
@@ -148,14 +148,14 @@ namespace ExamPanic.Gameplay
                 bool isSneezer = inv != null && inv.SneezerSeat == sp.SeatCode;
 
                 string tags = "";
-                if (sp.IsPlayerSeat) tags = " [YOU]";
-                if (isBribedAns) tags += " [ANS]";
-                if (isBribedDst) tags += " [DIST]";
-                if (isSneezer) tags += " [SNZ]";
+                if (sp.IsPlayerSeat) tags = " (You)";
+                if (isBribedAns) tags += " — Bribed";
+                if (isBribedDst) tags += " — Distractor";
+                if (isSneezer) tags += " — Sneezer";
 
-                string paperTag = (deal != null && sp.TheoryId != deal.TheoryId && !sp.IsPlayerSeat) ? " · DIFF PAPER" : "";
+                string paperTag = (deal != null && sp.TheoryId != deal.TheoryId && !sp.IsPlayerSeat) ? "  (Other Paper)" : "";
 
-                rosterTexts[i].text = $"{sp.SeatCode}  {sp.Name,-6}  Avg {sp.AveragePercent}%   Disc {sp.DisciplinaryRating}/10{paperTag}{tags}";
+                rosterTexts[i].text = $"{sp.SeatCode}  {sp.Name,-6}   Grade Avg {sp.AveragePercent}%   Loyalty {10 - sp.DisciplinaryRating}/10{paperTag}{tags}";
                 rosterBgs[i].color = isSel
                     ? new Color(0.72f, 0.53f, 0.24f, 0.95f)
                     : sp.IsPlayerSeat
@@ -412,24 +412,26 @@ namespace ExamPanic.Gameplay
             dRt.offsetMin = Vector2.zero; dRt.offsetMax = Vector2.zero;
             dim.AddComponent<Image>().color = new Color(0.03f, 0.05f, 0.08f, 0.82f);
 
-            // Laptop bezel card
+            // Chamfered Academy Navy & Brass-Gold Westwood OS Desktop Window!
             GameObject card = new GameObject("LaptopWindow");
             card.transform.SetParent(go.transform, false);
             RectTransform cRt = card.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(1180f, 760f);
-            card.AddComponent<Image>().color = th.ink;
+            cRt.sizeDelta = new Vector2(1200f, 770f);
+            Image cardImg = card.AddComponent<Image>();
+            cardImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 16, 4);
+            cardImg.type = Image.Type.Sliced;
 
             // Top Title Bar
-            MakeTxt(card.transform, "Title", th.displayFont, 30, FontStyle.Bold, th.ivory, TextAnchor.MiddleLeft,
-                new Vector2(0.03f, 0.91f), new Vector2(0.50f, 0.98f)).text = "PRINCIPAL'S LAPTOP  ·  EXAM OPS";
+            MakeTxt(card.transform, "Title", th.displayFont, 30, FontStyle.Bold, AcademyUIArt.PostItYellow, TextAnchor.MiddleLeft,
+                new Vector2(0.03f, 0.91f), new Vector2(0.50f, 0.98f)).text = "PRINCIPAL HALE'S DESKTOP";
 
-            headerBudgetText = MakeTxt(card.transform, "Budget", font, 19, FontStyle.Bold, th.ochre, TextAnchor.MiddleRight,
-                new Vector2(0.48f, 0.91f), new Vector2(0.87f, 0.98f));
+            headerBudgetText = MakeTxt(card.transform, "Budget", font, 19, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleRight,
+                new Vector2(0.46f, 0.91f), new Vector2(0.87f, 0.98f));
 
-            Button closeBtn = CreateButton(card.transform, "CloseBtn", font, th.brickRed,
+            Button closeBtn = CreateButton(card.transform, "CloseBtn", font, AcademyUIArt.AlertRed,
                 new Vector2(0.89f, 0.915f), new Vector2(0.975f, 0.975f), out Text closeT);
-            closeT.text = "ESC";
+            closeT.text = "CLOSE";
             closeBtn.onClick.AddListener(Close);
 
             // Notice banner
@@ -585,10 +587,11 @@ namespace ExamPanic.Gameplay
             rt.anchorMin = aMin; rt.anchorMax = aMax;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             Image img = go.AddComponent<Image>();
-            img.color = bgCol;
+            img.sprite = AcademyUIArt.GetRoundedPill(bgCol, AcademyUIArt.BrassGold, 10, 2);
+            img.type = Image.Type.Sliced;
             Button b = go.AddComponent<Button>();
             b.targetGraphic = img;
-            label = MakeTxt(go.transform, "Label", font, 17, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            label = MakeTxt(go.transform, "Label", font, 17, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
             return b;
         }
 

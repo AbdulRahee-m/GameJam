@@ -80,13 +80,22 @@ namespace ExamPanic.Gameplay
         public void PlayIntroCutscene(Action onComplete)
         {
             int day = PermanentRecord.ExamDayNumber;
+            string dayTitle = day == 1 ? "EXAM DAY 1  —  THE WAKE-UP CALL"
+                            : day == 2 ? "EXAM DAY 2  —  THE CRACKDOWN"
+                            : day == 3 ? "EXAM DAY 3  —  FINAL SHOWDOWN"
+                            : $"EXAM DAY {day}  —  OVERTIME FINALS";
+            string line = day == 1
+                ? "\"Hey, wake up! The first final exam starts in five minutes and you haven't studied a single page!\""
+                : day == 2
+                ? "\"Bad news! Principal Hale locked down a wing after yesterday's exam. Five minutes to the bell!\""
+                : "\"This is it — the final paper before graduation! Mr. Sterling is watching like a hawk today!\"";
             PlayCutsceneInternal(
                 introCutsceneClip,
                 introVideoUrl,
                 introArtTex,
-                $"EXAM DAY #{day}  —  TIME IS RUNNING OUT!",
-                "CLASSMATE",
-                "\"HEY! WAKE UP!!\" The Final Exam bell rings in 5 minutes and you haven't studied a single page!",
+                dayTitle,
+                "TESSA",
+                line,
                 onComplete
             );
         }

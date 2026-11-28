@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using ExamPanic.UI;
 
 namespace ExamPanic.Gameplay
 {
@@ -36,12 +37,12 @@ namespace ExamPanic.Gameplay
         private readonly Image[,] optBgs = new Image[ExamPaperDeal.BlockCount, 3];
         private readonly Text[,] optTexts = new Text[ExamPaperDeal.BlockCount, 3];
 
-        private static readonly Color ColIdle      = new Color(0.17f, 0.21f, 0.27f, 1f);
-        private static readonly Color ColHover     = new Color(0.24f, 0.30f, 0.38f, 1f);
-        private static readonly Color ColPicked    = new Color(0.90f, 0.66f, 0.16f, 1f);
-        private static readonly Color ColInked     = new Color(0.16f, 0.26f, 0.40f, 1f);
-        private static readonly Color ColConfirmed = new Color(0.15f, 0.48f, 0.28f, 1f);
-        private static readonly Color ColLocked    = new Color(0.12f, 0.14f, 0.18f, 1f);
+        private static readonly Color ColIdle      = new Color(0.94f, 0.90f, 0.80f, 1f);
+        private static readonly Color ColHover     = new Color(0.98f, 0.94f, 0.84f, 1f);
+        private static readonly Color ColPicked    = new Color(0.96f, 0.81f, 0.34f, 1f); // Highlighter yellow pencil circle
+        private static readonly Color ColInked     = new Color(0.12f, 0.25f, 0.44f, 1f); // Blue exam ink stamp
+        private static readonly Color ColConfirmed = new Color(0.74f, 0.90f, 0.78f, 1f); // Soft sage confirmed highlight
+        private static readonly Color ColLocked    = new Color(0.89f, 0.86f, 0.78f, 0.72f);
 
         private void Awake()
         {
@@ -112,7 +113,7 @@ namespace ExamPanic.Gameplay
             ExamPaperDeal deal = ex != null ? ex.ActiveDeal : null;
             if (deal == null) return;
 
-            theoryText.text = $"{deal.TheoryDisplayName}   ·   {deal.Theory.professor}   ·   {ExamPaperDeal.BlockCount} questions × {ExamPaperDeal.MarksPerBlock:0.#} marks";
+            theoryText.text = $"{deal.TheoryDisplayName}  —  {deal.Theory.professor}  ({ExamPaperDeal.BlockCount} Questions)";
 
             int ticked = 0, inked = 0, known = 0;
 
@@ -125,25 +126,24 @@ namespace ExamPanic.Gameplay
                 else if (blk.HasSelection) ticked++;
                 if (blk.IsAnswerKnown) known++;
 
-                string state = blk.IsInked ? "  [WRITTEN]"
-                             : blk.HasSelection ? "  [ticked — not written yet]"
+                string state = blk.IsInked ? "  (Inked)"
+                             : blk.HasSelection ? "  (Selected — write at desk)"
                              : "";
-                string sure = blk.IsAnswerKnown && !blk.IsInked ? "   ★ you are sure of this one" : "";
+                string sure = blk.IsAnswerKnown && !blk.IsInked ? "  — Confirmed" : "";
 
                 rowLabels[i].text =
-                    $"<b>Q{i + 1}</b>  {blk.question.shapeWordTab}{state}{sure}\n{blk.question.shortPrompt}";
+                    $"<b>{i + 1}.</b>  {blk.question.shortPrompt}{state}{sure}";
                 rowLabels[i].color = blk.IsInked
-                    ? new Color(0.62f, 0.70f, 0.80f)
-                    : new Color(0.97f, 0.95f, 0.88f);
+                    ? new Color(0.32f, 0.40f, 0.50f)
+                    : AcademyUIArt.InkDark;
 
                 for (int o = 0; o < 3; o++)
                 {
                     string box = ExamQuestionItem.Boxes[o];
-                    optTexts[i, o].text = $"{box}   {blk.question.PlayerOptionForBox(box)}";
+                    optTexts[i, o].text = $"{box}.  {blk.question.PlayerOptionForBox(box)}";
 
                     bool isPicked = blk.selectedBox == box;
                     bool isInkedBox = blk.inkedBox == box;
-                    // Peeking or a prepared source tells you WHICH box is right — that is the payoff.
                     bool isConfirmed = blk.IsAnswerKnown && box == blk.question.playerBox;
 
                     Color c;
@@ -153,13 +153,13 @@ namespace ExamPanic.Gameplay
                     else c = ColIdle;
 
                     optBgs[i, o].color = c;
-                    optTexts[i, o].color = (isPicked && !blk.IsInked) ? new Color(0.10f, 0.08f, 0.04f) : Color.white;
+                    optTexts[i, o].color = (blk.IsInked && isInkedBox) ? AcademyUIArt.PaperCream : AcademyUIArt.InkDark;
                     optButtons[i, o].interactable = !blk.IsInked;
 
                     ColorBlock cb = optButtons[i, o].colors;
                     cb.normalColor = Color.white;
-                    cb.highlightedColor = new Color(1.12f, 1.12f, 1.12f);
-                    cb.pressedColor = new Color(0.86f, 0.86f, 0.86f);
+                    cb.highlightedColor = new Color(1.04f, 1.04f, 1.04f);
+                    cb.pressedColor = new Color(0.90f, 0.90f, 0.90f);
                     cb.disabledColor = Color.white;
                     optButtons[i, o].colors = cb;
                 }
@@ -167,15 +167,16 @@ namespace ExamPanic.Gameplay
 
             int unanswered = ExamPaperDeal.BlockCount - inked - ticked;
             statusText.text =
-                $"WRITTEN {inked}   ·   TICKED BUT NOT WRITTEN {ticked}   ·   BLANK {unanswered}   ·   CONFIRMED BY PEEKING {known}\n" +
-                "Tick a box, then close the paper and hold [SPACE] at your desk to write each answer in. Ticking alone scores nothing.";
-            statusText.color = ticked > 0 ? new Color(0.98f, 0.80f, 0.36f) : new Color(0.80f, 0.86f, 0.94f);
+                $"Written: {inked}   |   Selected: {ticked}   |   Blank: {unanswered}   |   Confirmed: {known}\n" +
+                "Pick your options, then put the paper down and hold Space at your desk to ink them in.";
+            statusText.color = ticked > 0 ? new Color(0.58f, 0.34f, 0.08f) : AcademyUIArt.Navy;
         }
 
         private void BuildPaperUI()
         {
-            Font font = Resources.Load<Font>("Fonts/UI_InterSemiBold");
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            ExamPanicUITheme th = ExamPanicUITheme.Current;
+            Font font = th.uiFont != null ? th.uiFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font disp = th.displayFont != null ? th.displayFont : font;
 
             GameObject go = new GameObject("ExamPaper_Canvas");
             go.transform.SetParent(transform, false);
@@ -194,33 +195,60 @@ namespace ExamPanic.Gameplay
             RectTransform dRt = dim.AddComponent<RectTransform>();
             dRt.anchorMin = Vector2.zero; dRt.anchorMax = Vector2.one;
             dRt.offsetMin = Vector2.zero; dRt.offsetMax = Vector2.zero;
-            dim.AddComponent<Image>().color = new Color(0.02f, 0.03f, 0.06f, 0.82f);
+            dim.AddComponent<Image>().color = new Color(0.05f, 0.09f, 0.16f, 0.80f);
 
+            // Authentic Printed Cream Westwood Academy Final Examination Parchment Sheet!
             GameObject card = new GameObject("PaperCard");
             card.transform.SetParent(go.transform, false);
             RectTransform cRt = card.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(1500f, 960f);
-            card.AddComponent<Image>().color = new Color(0.07f, 0.09f, 0.13f, 0.99f);
+            cRt.sizeDelta = new Vector2(1480f, 950f);
+            Image cardImg = card.AddComponent<Image>();
+            cardImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 10, 4);
+            cardImg.type = Image.Type.Sliced;
 
-            headerText = MakeTxt(card.transform, "Hdr", font, 26, FontStyle.Bold, new Color(0.98f, 0.84f, 0.44f),
-                new Vector2(0.03f, 0.935f), new Vector2(0.97f, 0.985f));
-            headerText.text = "FINAL EXAMINATION — QUESTION PAPER";
+            // Classic red notebook left margin line
+            GameObject margin = new GameObject("RedMarginLine");
+            margin.transform.SetParent(card.transform, false);
+            RectTransform mRt = margin.AddComponent<RectTransform>();
+            mRt.anchorMin = new Vector2(0.022f, 0.04f); mRt.anchorMax = new Vector2(0.024f, 0.96f);
+            mRt.offsetMin = mRt.offsetMax = Vector2.zero;
+            margin.AddComponent<Image>().color = new Color(0.82f, 0.28f, 0.26f, 0.55f);
 
-            theoryText = MakeTxt(card.transform, "Theory", font, 17, FontStyle.Normal, new Color(0.74f, 0.82f, 0.92f),
-                new Vector2(0.03f, 0.892f), new Vector2(0.97f, 0.934f));
+            // Top Navy Academy Header Bar
+            GameObject hdrBar = new GameObject("HeaderBar");
+            hdrBar.transform.SetParent(card.transform, false);
+            RectTransform hbRt = hdrBar.AddComponent<RectTransform>();
+            hbRt.anchorMin = new Vector2(0.004f, 0.918f); hbRt.anchorMax = new Vector2(0.996f, 0.994f);
+            hbRt.offsetMin = hbRt.offsetMax = Vector2.zero;
+            hdrBar.AddComponent<Image>().color = AcademyUIArt.Navy;
 
-            const float top = 0.878f;
-            const float bottom = 0.155f;
+            headerText = MakeTxt(hdrBar.transform, "Hdr", disp, 30, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                new Vector2(0.03f, 0.08f), new Vector2(0.97f, 0.92f));
+            headerText.text = "WESTWOOD ACADEMY  —  FINAL EXAMINATION PAPER";
+
+            theoryText = MakeTxt(card.transform, "Theory", font, 19, FontStyle.Bold, AcademyUIArt.Navy,
+                new Vector2(0.035f, 0.868f), new Vector2(0.965f, 0.914f));
+
+            // Fine brass horizontal rule below subject line
+            GameObject rule = new GameObject("BrassRule");
+            rule.transform.SetParent(card.transform, false);
+            RectTransform rRt = rule.AddComponent<RectTransform>();
+            rRt.anchorMin = new Vector2(0.035f, 0.862f); rRt.anchorMax = new Vector2(0.965f, 0.865f);
+            rRt.offsetMin = rRt.offsetMax = Vector2.zero;
+            rule.AddComponent<Image>().color = AcademyUIArt.BrassGold;
+
+            const float top = 0.854f;
+            const float bottom = 0.160f;
             float rowH = (top - bottom) / ExamPaperDeal.BlockCount;
 
             for (int i = 0; i < ExamPaperDeal.BlockCount; i++)
             {
                 float yTop = top - i * rowH;
-                float yBot = yTop - rowH * 0.88f;
+                float yBot = yTop - rowH * 0.86f;
 
-                rowLabels[i] = MakeTxt(card.transform, $"Q{i}", font, 15, FontStyle.Normal, Color.white,
-                    new Vector2(0.025f, yBot), new Vector2(0.445f, yTop));
+                rowLabels[i] = MakeTxt(card.transform, $"Q{i}", font, 16, FontStyle.Bold, AcademyUIArt.InkDark,
+                    new Vector2(0.035f, yBot), new Vector2(0.445f, yTop));
                 rowLabels[i].alignment = TextAnchor.MiddleLeft;
                 rowLabels[i].supportRichText = true;
                 rowLabels[i].horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -237,12 +265,14 @@ namespace ExamPanic.Gameplay
                     br.offsetMin = Vector2.zero; br.offsetMax = Vector2.zero;
 
                     Image img = b.AddComponent<Image>();
+                    img.sprite = AcademyUIArt.GetRoundedPill(Color.white, AcademyUIArt.BrassGold, 10, 2);
+                    img.type = Image.Type.Sliced;
                     img.color = ColIdle;
                     Button btn = b.AddComponent<Button>();
                     btn.targetGraphic = img;
                     btn.onClick.AddListener(() => OnPick(bi, oi));
 
-                    Text t = MakeTxt(b.transform, "T", font, 14, FontStyle.Bold, Color.white, Vector2.zero, Vector2.one);
+                    Text t = MakeTxt(b.transform, "T", font, 15, FontStyle.Bold, AcademyUIArt.InkDark, Vector2.zero, Vector2.one);
                     t.horizontalOverflow = HorizontalWrapMode.Wrap;
 
                     optButtons[i, o] = btn;
@@ -251,12 +281,12 @@ namespace ExamPanic.Gameplay
                 }
             }
 
-            statusText = MakeTxt(card.transform, "Status", font, 15, FontStyle.Bold, new Color(0.84f, 0.90f, 0.96f),
-                new Vector2(0.03f, 0.065f), new Vector2(0.97f, 0.148f));
+            statusText = MakeTxt(card.transform, "Status", font, 17, FontStyle.Bold, AcademyUIArt.Navy,
+                new Vector2(0.035f, 0.072f), new Vector2(0.965f, 0.150f));
 
-            Button closeBtn = CreateButton(card.transform, "CloseBtn", font, new Color(0.30f, 0.34f, 0.42f),
-                new Vector2(0.38f, 0.012f), new Vector2(0.62f, 0.058f), out Text closeTxt);
-            closeTxt.text = "PUT THE PAPER DOWN  [P] / [ESC]";
+            Button closeBtn = CreateButton(card.transform, "CloseBtn", font, AcademyUIArt.Navy,
+                new Vector2(0.36f, 0.015f), new Vector2(0.64f, 0.065f), out Text closeTxt);
+            closeTxt.text = "PUT PAPER DOWN (P)";
             closeBtn.onClick.AddListener(Close);
 
             go.SetActive(false);
@@ -271,10 +301,11 @@ namespace ExamPanic.Gameplay
             rt.anchorMin = aMin; rt.anchorMax = aMax;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             Image img = go.AddComponent<Image>();
-            img.color = bgCol;
+            img.sprite = AcademyUIArt.GetRoundedPill(bgCol, AcademyUIArt.BrassGold, 14, 2);
+            img.type = Image.Type.Sliced;
             Button b = go.AddComponent<Button>();
             b.targetGraphic = img;
-            label = MakeTxt(go.transform, "Label", font, 17, FontStyle.Bold, Color.white, Vector2.zero, Vector2.one);
+            label = MakeTxt(go.transform, "Label", font, 18, FontStyle.Bold, AcademyUIArt.PaperCream, Vector2.zero, Vector2.one);
             return b;
         }
 

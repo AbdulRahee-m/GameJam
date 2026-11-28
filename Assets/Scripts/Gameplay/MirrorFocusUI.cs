@@ -111,7 +111,7 @@ namespace ExamPanic.Gameplay
             DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
             bool overcast = cfg != null && cfg.HasNotice(DailyNoticeKind.Overcast);
 
-            headerText.text = $"COMPACT MIRROR  ·  SEAT {seatCode} ({(target != null ? target.Name : "Classmate")}){(overcast ? "  [OVERCAST BLUR]" : "")}";
+            headerText.text = $"BRASS POCKET MIRROR  —  SEAT {seatCode} ({(target != null ? target.Name : "Classmate")}){(overcast ? "  (Low Light)" : "")}";
 
             float dt = Time.deltaTime;
             driftPhase += dt * (overcast ? 3.2f : 2.1f);
@@ -137,11 +137,11 @@ namespace ExamPanic.Gameplay
                 resolveBarFill.fillAmount = resolveProgress;
 
                 if (resolveProgress < 0.35f)
-                    mirrorViewText.text = "▓▒░  BLURRY REFLECTION  ░▒▓\n[ Adjust focus with Mouse Wheel or A / D ]";
+                    mirrorViewText.text = "Out of focus — steady the brass dial with Mouse Wheel or A / D";
                 else if (resolveProgress < 0.85f)
-                    mirrorViewText.text = "▒░  PAPER COMING INTO FOCUS... HOLD STEADY!  ░▒";
+                    mirrorViewText.text = "Handwriting coming into focus... hold it steady!";
                 else
-                    mirrorViewText.text = "HOLD... READING THE BOXES...";
+                    mirrorViewText.text = "Almost sharp... reading their answer!";
 
                 if (resolveProgress >= 1f)
                 {
@@ -151,8 +151,8 @@ namespace ExamPanic.Gameplay
             }
 
             hintText.text = inv.PlacedMirrorSeats.Count > 1
-                ? "Scroll / [A][D] Focus  ·  [TAB] Switch Mirror  ·  [M]/[ESC] Look Away"
-                : "Scroll / [A][D] Focus  ·  [M]/[ESC] Look Away";
+                ? "Scroll or A / D: Focus   |   Tab: Switch Mirror   |   M: Look Away"
+                : "Scroll or A / D: Focus   |   M: Look Away";
         }
 
         private void ResolveMirrorAnswer(StudentProfile target)
@@ -160,19 +160,17 @@ namespace ExamPanic.Gameplay
             ExamPhaseController ex = ExamPhaseController.Instance;
             if (ex == null || ex.ActiveDeal == null || ex.CurrentBlock == null) return;
 
-            // Mixed Papers bite: if the target has a different theory paper, reflection shows useless formulas!
             if (target != null && target.TheoryId != ex.ActiveDeal.TheoryId)
             {
                 ExamTheory other = ExamTheoryBank.ById(target.TheoryId);
-                mirrorViewText.text = $"CRYSTAL CLEAR... AND COMPLETELY USELESS!\n{target.Name} is sitting {(other != null ? other.displayName : "another paper")}!";
+                mirrorViewText.text = $"Clear reflection, wrong paper! {target.Name} is taking {(other != null ? other.displayName : "another subject")}.";
                 AudioManager.Instance?.PlayTeacherAlert();
                 return;
             }
 
-            // Accuracy scales with target's Average %!
             ExamBlockState blk = ex.CurrentBlock;
             blk.unwrittenMemory = ExamPaperDeal.MarksPerBlock;
-            mirrorViewText.text = $"FOCUSED!! Q{ex.ActiveBlockIndex + 1} REFLECTION:\n\"{blk.question.correctValue}\"  (Confirmed for your paper!)";
+            mirrorViewText.text = $"Question {ex.ActiveBlockIndex + 1} Answer:  \"{blk.question.correctValue}\"";
             AudioManager.Instance?.PlayPickupSuccess();
         }
 
@@ -192,53 +190,60 @@ namespace ExamPanic.Gameplay
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
 
+            // Brushed-Brass & Navy Compact Mirror Housing!
             GameObject card = new GameObject("MirrorViewport");
             card.transform.SetParent(go.transform, false);
             RectTransform cRt = card.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(680f, 360f);
-            card.AddComponent<Image>().color = new Color(0.10f, 0.18f, 0.22f, 0.96f);
+            cRt.sizeDelta = new Vector2(720f, 390f);
+            Image cardImg = card.AddComponent<Image>();
+            cardImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 18, 5);
+            cardImg.type = Image.Type.Sliced;
 
-            headerText = MakeTxt(card.transform, "Hdr", th.displayFont, 24, FontStyle.Bold, th.ochre,
-                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.82f), new Vector2(0.96f, 0.96f));
+            headerText = MakeTxt(card.transform, "Hdr", th.displayFont, 25, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.83f), new Vector2(0.96f, 0.96f));
 
-            // Reflection glass pane
+            // Frosted Cream-Silver Reflection Pane framed in Brass
             GameObject glass = new GameObject("Glass");
             glass.transform.SetParent(card.transform, false);
             RectTransform gRt = glass.AddComponent<RectTransform>();
-            gRt.anchorMin = new Vector2(0.06f, 0.42f); gRt.anchorMax = new Vector2(0.94f, 0.80f);
+            gRt.anchorMin = new Vector2(0.06f, 0.41f); gRt.anchorMax = new Vector2(0.94f, 0.81f);
             gRt.offsetMin = Vector2.zero; gRt.offsetMax = Vector2.zero;
-            glass.AddComponent<Image>().color = new Color(0.76f, 0.84f, 0.86f, 0.22f);
+            Image gImg = glass.AddComponent<Image>();
+            gImg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.92f, 0.94f, 0.93f, 0.94f), AcademyUIArt.BrassGold, 26, 3);
+            gImg.type = Image.Type.Sliced;
 
-            mirrorViewText = MakeTxt(glass.transform, "View", font, 20, FontStyle.Bold, th.ivory,
-                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.94f));
+            mirrorViewText = MakeTxt(glass.transform, "View", font, 22, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleCenter, new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.92f));
 
-            // Focus track
+            // Brass Focus Track
             GameObject track = new GameObject("FocusTrack");
             track.transform.SetParent(card.transform, false);
             RectTransform tRt = track.AddComponent<RectTransform>();
-            tRt.anchorMin = new Vector2(0.08f, 0.26f); tRt.anchorMax = new Vector2(0.92f, 0.36f);
+            tRt.anchorMin = new Vector2(0.08f, 0.25f); tRt.anchorMax = new Vector2(0.92f, 0.36f);
             tRt.offsetMin = Vector2.zero; tRt.offsetMax = Vector2.zero;
-            track.AddComponent<Image>().color = new Color(0.05f, 0.08f, 0.10f, 0.95f);
+            Image tBg = track.AddComponent<Image>();
+            tBg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.NavyDeep, AcademyUIArt.BrassGold, 14, 2);
+            tBg.type = Image.Type.Sliced;
 
             GameObject sweet = new GameObject("SweetBand");
             sweet.transform.SetParent(track.transform, false);
             sweetBandRect = sweet.AddComponent<RectTransform>();
-            sweet.AddComponent<Image>().color = new Color(0.24f, 0.72f, 0.44f, 0.72f);
+            sweet.AddComponent<Image>().color = new Color(0.32f, 0.78f, 0.54f, 0.80f);
 
             GameObject needle = new GameObject("Needle");
             needle.transform.SetParent(track.transform, false);
             needleRect = needle.AddComponent<RectTransform>();
-            needleRect.sizeDelta = new Vector2(10f, 0f);
-            needle.AddComponent<Image>().color = th.ochre;
+            needleRect.sizeDelta = new Vector2(12f, 0f);
+            needle.AddComponent<Image>().color = AcademyUIArt.PostItYellow;
 
             // Resolve progress bar
             GameObject barBg = new GameObject("ResolveBg");
             barBg.transform.SetParent(card.transform, false);
             RectTransform brRt = barBg.AddComponent<RectTransform>();
-            brRt.anchorMin = new Vector2(0.08f, 0.16f); brRt.anchorMax = new Vector2(0.92f, 0.21f);
+            brRt.anchorMin = new Vector2(0.08f, 0.15f); brRt.anchorMax = new Vector2(0.92f, 0.205f);
             brRt.offsetMin = Vector2.zero; brRt.offsetMax = Vector2.zero;
-            barBg.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.12f);
+            barBg.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.16f);
 
             GameObject barFill = new GameObject("ResolveFill");
             barFill.transform.SetParent(barBg.transform, false);
@@ -249,10 +254,10 @@ namespace ExamPanic.Gameplay
             resolveBarFill.sprite = ExamPanicUITheme.WhiteSprite;
             resolveBarFill.type = Image.Type.Filled;
             resolveBarFill.fillMethod = Image.FillMethod.Horizontal;
-            resolveBarFill.color = th.lightTeal;
+            resolveBarFill.color = AcademyUIArt.BrassGold;
 
-            hintText = MakeTxt(card.transform, "Hint", font, 15, FontStyle.Bold, th.sage,
-                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.14f));
+            hintText = MakeTxt(card.transform, "Hint", font, 16, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.13f));
 
             go.SetActive(false);
         }

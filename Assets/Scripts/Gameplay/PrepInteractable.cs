@@ -244,60 +244,60 @@ namespace ExamPanic.Gameplay
             switch (kind)
             {
                 case PrepInteractionKind.OpenSeatingChart:
-                    return "[E] Open Principal's Laptop (Student Register, Bribes, Seating & Mirrors)";
+                    return "[E] Use Principal's Laptop";
                 case PrepInteractionKind.CopyClass102Bottle:
-                    return "[E] Talk to Kai — Open Shaken Revision Bottle Puzzle ([4])";
+                    return "[E] Help Kai Open His Bottle";
                 case PrepInteractionKind.RipLibraryPage:
                     return inv != null && inv.Has(CheatTool.LibraryRippedPage)
-                        ? "[E] Library Returns Cart — Trace Bonus 2nd Block (4s)"
-                        : "[E] Library Returns Cart — Order 3 Books Puzzle ([1])";
+                        ? "[E] Trace Second Bookmark Clue"
+                        : "[E] Sort Library Returns Cart";
                 case PrepInteractionKind.WashroomMirror2Slip:
                     return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror2Prompt() : "Hold [E] Read Slip Behind Mirror 2";
                 case PrepInteractionKind.WashroomMirror3BonusSlip:
                     return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror3Prompt() : "Hold [E] Read Kai's Slip Behind Mirror 3";
                 case PrepInteractionKind.ReturnToAssignedChair:
-                    return "[E] Sit Back Down at Your Exam Desk (End Washroom Pass)";
+                    return "[E] Sit Back Down at Your Desk";
                 case PrepInteractionKind.ReadExamSlip:
-                    return "[E] Search Teacher's Desk Clutter for Today's Exam Slip (Puzzle)";
+                    return "[E] Search Ms. Nair's Desk for Exam Slip";
                 case PrepInteractionKind.TakeTheoryTextbook:
                 {
-                    if (string.IsNullOrEmpty(theoryId)) return "[E] Grab a Textbook (Blind Guess!)";
+                    if (string.IsNullOrEmpty(theoryId)) return "[E] Take a Textbook";
                     ExamTheory t = ExamTheoryBank.ById(theoryId);
-                    string swap = inv != null && inv.HasCarriedBook ? " (swap)" : "";
-                    return $"[E] Take \"{t.bookTitle}\" — {t.professor}{swap}";
+                    string swap = inv != null && inv.HasCarriedBook ? " (Swap)" : "";
+                    return $"[E] Take \"{t.bookTitle}\"{swap}";
                 }
                 case PrepInteractionKind.TakeTheoryNote:
                     return inv != null && inv.KnowsTodaysTheory
-                        ? "[E] Tear Out Revision Notes for Today's Paper (Timing Puzzle)"
-                        : "[E] Tear Out Random Notes (Check Exam Slip First!)";
+                        ? "[E] Tear Out Revision Notes"
+                        : "[E] Tear Out Notes (Check Desk Slip First)";
                 case PrepInteractionKind.StashSpotTextbook:
                     return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
-                        ? "[E] Hide Textbook Behind Washroom Bin"
-                        : "[E] Retrieve Hidden Textbook Behind Bin";
+                        ? "[E] Hide Textbook Behind Bin"
+                        : "[E] Grab Hidden Textbook";
                 case PrepInteractionKind.StashSpotNote:
                     return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
-                        ? "[E] Tuck Notes Under Washroom Plant"
-                        : "[E] Retrieve Hidden Notes Under Plant";
+                        ? "[E] Tuck Notes Under Plant"
+                        : "[E] Grab Hidden Notes";
                 case PrepInteractionKind.ReadLoungeHints:
-                    return "[E] Inspect Teachers' Lounge Coffee-Stained Notes (Puzzle -> 3 Hints!)";
+                    return "[E] Wipe Coffee-Stained Teacher Notes";
                 case PrepInteractionKind.FindLostPhone:
-                    return "[E] Search Hiding Spot for the Lost Smartphone (Puzzle)";
+                    return "[E] Search for the Lost Smartphone";
                 case PrepInteractionKind.StashPhoneCistern:
                     return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
-                        ? "[E] Hide Smartphone Inside Toilet Cistern (Safe from Bag Sweep!)"
-                        : "[E] Pull Out Hidden Bathroom Phone (Ads & Calls Warning!)";
+                        ? "[E] Hide Smartphone in Toilet Cistern"
+                        : "[E] Use Hidden Bathroom Phone";
                 case PrepInteractionKind.GrabCanteenIceCream:
-                    return "[E] Scoop Brain-Freeze Ice Cream for the Sneezer (Rhythm Puzzle)";
+                    return "[E] Stack Brain-Freeze Ice Cream";
                 case PrepInteractionKind.BellRushPlantSpot:
-                    return "[E] Plant Carried Book/Notes Under Desk (IMMUNE to Bag Sweep!)";
+                    return "[E] Plant Carried Items Under Desk";
                 case PrepInteractionKind.PetSchoolCat:
                 {
                     SchoolCatEasterEgg pet = GetComponent<SchoolCatEasterEgg>();
-                    string species = (pet != null && pet.isDog) ? "School Dog" : "School Cat";
-                    return $"[E] Pet & Feed {species} '{catName}' (Reduces Stress!)";
+                    string kindWord = (pet != null && pet.isDog) ? "Play with" : "Pet and Feed";
+                    return $"[E] {kindWord} {catName}";
                 }
                 case PrepInteractionKind.CraftScienceUVInk:
-                    return "[E] Mix Invisible UV Ink Formula (Timing Puzzle -> [2] Penlight)";
+                    return "[E] Mix Invisible UV Ink";
                 default:
                     return $"[E] {promptLabel}";
             }
@@ -357,7 +357,7 @@ namespace ExamPanic.Gameplay
                     InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.PetSchoolCat, DoFinishPetCat, catName);
                     break;
                 case PrepInteractionKind.CraftScienceUVInk:
-                    InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.PerforatedNoteTear, DoFinishUVInk);
+                    InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.MixScienceUVInk, DoFinishUVInk);
                     break;
             }
 
@@ -511,13 +511,13 @@ namespace ExamPanic.Gameplay
             if (CheatInventory.Instance != null && CheatInventory.Instance.FeedCat(catName))
             {
                 int count = CheatInventory.Instance.CatsFedCount;
-                int pct = count * 18;
-                string react = isDog ? "wags excitedly and barks happily!" : "purrs loudly and rubs against your ankles!";
-                string extra = count >= 3
-                    ? $"ALL 3 SCHOOL PETS FED (2 Cats + 1 Dog)! Stress massively reduced (-{pct}% exam suspicion buildup) · 'Best Friend of Animals' unlocked!"
-                    : $"{catName} {react} Stress reduced (-{pct}% exam suspicion buildup · {count}/3 pets fed)!";
-                DialogueUI.Instance?.ShowInnerThought($"{(isDog ? "DOG" : "CAT")} · {catName.ToUpper()}", extra, 4.4f);
-                ObjectiveHUD.Instance?.ShowToast($"Stress reduced! (-{pct}% suspicion · {count}/3 pets fed)", 3.5f);
+                string react = isDog
+                    ? $"{catName} catches the treat mid-air and wags excitedly! Your nerves feel much calmer."
+                    : $"{catName} curls softly around your shoes and purrs. Your exam jitters fade away.";
+                if (count >= 3)
+                    react = $"You befriended all three Westwood pets! You feel completely calm heading into the exam.";
+                DialogueUI.Instance?.ShowInnerThought(catName.ToUpperInvariant(), react, 4.0f);
+                ObjectiveHUD.Instance?.ShowToast($"Stress reduced ({count} of 3 campus pets befriended)", 3.2f);
             }
         }
 
@@ -526,7 +526,7 @@ namespace ExamPanic.Gameplay
             CheatInventory.Instance?.Unlock(CheatTool.ScienceLabUVInk);
             AudioManager.Instance?.PlayPickupSuccess();
             SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.7f);
-            DialogueUI.Instance?.ShowInnerThought("YOU", "Mixed the invisible UV ink! Hold [2] during the exam for a silent UV penlight glow!", 4.2f);
+            DialogueUI.Instance?.ShowInnerThought("YOU", "Perfect mix! The invisible ink will only show under my UV penlight during the exam.", 3.8f);
         }
 
         private void DoStashSpot(bool isBook)

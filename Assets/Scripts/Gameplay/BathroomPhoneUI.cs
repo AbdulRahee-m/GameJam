@@ -48,13 +48,13 @@ namespace ExamPanic.Gameplay
 
         private static readonly string[] AdTitles =
         {
-            "CONGRATS!! YOU ARE VISITOR #999,999!",
+            "FREE STUDY BOOST — TAP NOW!",
             "PRINCIPALS HATE THIS ONE WEIRD TRICK!",
-            "FREE SCIENTIFIC CALCULATOR — CLICK NOW!",
-            "HOT SINGLE TEXTBOOKS IN YOUR AREA!",
-            "DOWNLOAD 64GB MORE MEMORY INSTANTLY!",
+            "FREE SCIENTIFIC CALCULATOR APP!",
+            "HOT SINGLE TEXTBOOKS NEARBY!",
+            "DOWNLOAD 64GB MORE MEMORY TODAY!",
             "URGENT: YOUR PENCIL WARRANTY EXPIRED!",
-            "SPIN THE WHEEL FOR AN INSTANT A+!!"
+            "SPIN THE WHEEL FOR AN INSTANT A+!"
         };
 
         private static readonly string[] Callers =
@@ -244,8 +244,8 @@ namespace ExamPanic.Gameplay
                 bool known = blk.IsAnswerKnown || blk.IsInked;
                 qButtons[i].interactable = bat > 0 && !known;
                 qBtnTexts[i].text = known
-                    ? $"Q{i + 1}: {blk.question.shortPrompt}  →  [{blk.question.playerBox}] {blk.question.correctValue} (KNOWN)"
-                    : $"Q{i + 1}: {blk.question.shortPrompt}   [TAP TO LOOK UP]";
+                    ? $"Question {i + 1}: {blk.question.correctValue} (Memorized)"
+                    : $"Question {i + 1}: {blk.question.shortPrompt}  —  Tap to look up";
             }
         }
 
@@ -256,7 +256,7 @@ namespace ExamPanic.Gameplay
             if (inv == null || ex == null || ex.ActiveDeal == null) return;
             if (!inv.ConsumePhoneBattery())
             {
-                statusText.text = "PHONE DEAD! 0% battery — stash it and run back!";
+                statusText.text = "Battery dead! Hide the phone and get back to your seat!";
                 AudioManager.Instance?.PlayTeacherAlert();
                 return;
             }
@@ -267,7 +267,7 @@ namespace ExamPanic.Gameplay
             {
                 blk.unwrittenMemory = ExamPaperDeal.MarksPerBlock;
                 AudioManager.Instance?.PlayPickupSuccess();
-                statusText.text = $"ANSWER FOUND! Q{idx + 1} = Box {blk.question.playerBox} ({blk.question.correctValue})! Memorized!";
+                statusText.text = $"Got it! Question {idx + 1} is \"{blk.question.correctValue}\".";
             }
 
             if (inv.PhoneBatteryAnswersLeft > 0)
@@ -298,99 +298,113 @@ namespace ExamPanic.Gameplay
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
 
-            // Phone Bezel centered
+            // Sleek Rounded Smartphone Frame with Brass Accent Bezel!
             GameObject bezel = new GameObject("PhoneBezel");
             bezel.transform.SetParent(go.transform, false);
             RectTransform bRt = bezel.AddComponent<RectTransform>();
             bRt.anchorMin = new Vector2(0.5f, 0.5f); bRt.anchorMax = new Vector2(0.5f, 0.5f);
-            bRt.sizeDelta = new Vector2(540f, 820f);
-            bezel.AddComponent<Image>().color = new Color(0.08f, 0.09f, 0.12f, 0.98f);
+            bRt.sizeDelta = new Vector2(540f, 840f);
+            Image bzImg = bezel.AddComponent<Image>();
+            bzImg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.NavyDeep, AcademyUIArt.BrassGold, 44, 4);
+            bzImg.type = Image.Type.Sliced;
+
+            // Top Phone Speaker Notch
+            GameObject notch = new GameObject("SpeakerNotch");
+            notch.transform.SetParent(bezel.transform, false);
+            RectTransform nRt = notch.AddComponent<RectTransform>();
+            nRt.anchorMin = new Vector2(0.36f, 0.962f); nRt.anchorMax = new Vector2(0.64f, 0.980f);
+            nRt.offsetMin = nRt.offsetMax = Vector2.zero;
+            notch.AddComponent<Image>().color = new Color(0.03f, 0.05f, 0.09f);
 
             // Top Phone Status Bar
-            batteryText = MakeTxt(bezel.transform, "Battery", font, 17, FontStyle.Bold, new Color(0.5f, 0.94f, 0.65f),
-                TextAnchor.MiddleLeft, new Vector2(0.05f, 0.93f), new Vector2(0.75f, 0.985f));
-            Button escBtn = MakeBtn(bezel.transform, "ClosePhone", font, th.brickRed,
-                new Vector2(0.78f, 0.935f), new Vector2(0.95f, 0.985f), "HIDE [ESC]");
+            batteryText = MakeTxt(bezel.transform, "Battery", font, 17, FontStyle.Bold, new Color(0.52f, 0.94f, 0.68f),
+                TextAnchor.MiddleLeft, new Vector2(0.06f, 0.91f), new Vector2(0.72f, 0.958f));
+            Button escBtn = MakeBtn(bezel.transform, "ClosePhone", font, AcademyUIArt.AlertRed,
+                new Vector2(0.74f, 0.915f), new Vector2(0.94f, 0.956f), "HIDE");
             escBtn.onClick.AddListener(Close);
 
-            // Answers Panel
+            // Answers Panel (Warm Cream App Feed!)
             answersPanel = new GameObject("AnswersPanel");
             answersPanel.transform.SetParent(bezel.transform, false);
             RectTransform apRt = answersPanel.AddComponent<RectTransform>();
-            apRt.anchorMin = new Vector2(0.04f, 0.10f); apRt.anchorMax = new Vector2(0.96f, 0.91f);
+            apRt.anchorMin = new Vector2(0.045f, 0.105f); apRt.anchorMax = new Vector2(0.955f, 0.90f);
             apRt.offsetMin = Vector2.zero; apRt.offsetMax = Vector2.zero;
+            Image apBg = answersPanel.AddComponent<Image>();
+            apBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.Navy, 10, 2);
+            apBg.type = Image.Type.Sliced;
 
             for (int i = 0; i < ExamPaperDeal.BlockCount; i++)
             {
-                float yTop = 0.98f - i * 0.12f;
-                Button qb = MakeBtn(answersPanel.transform, $"PhoneQ_{i}", font, new Color(0.14f, 0.24f, 0.30f),
-                    new Vector2(0f, yTop - 0.105f), new Vector2(1f, yTop), $"Q{i + 1}");
+                float yTop = 0.975f - i * 0.12f;
+                Button qb = MakeBtn(answersPanel.transform, $"PhoneQ_{i}", font, AcademyUIArt.Navy,
+                    new Vector2(0.03f, yTop - 0.105f), new Vector2(0.97f, yTop), $"Question {i + 1}");
                 Text qt = qb.GetComponentInChildren<Text>();
-                qt.fontSize = 14;
+                qt.fontSize = 15;
                 qt.alignment = TextAnchor.MiddleLeft;
-                qt.GetComponent<RectTransform>().offsetMin = new Vector2(10f, 0f);
+                qt.GetComponent<RectTransform>().offsetMin = new Vector2(12f, 0f);
                 int cap = i;
                 qb.onClick.AddListener(() => OnClickLookupQuestion(cap));
                 qButtons[i] = qb;
                 qBtnTexts[i] = qt;
             }
 
-            // Pop-up Ad Overlay
+            // Comic Pop-Up Ad Overlay
             adPanel = new GameObject("PopupAdPanel");
             adPanel.transform.SetParent(bezel.transform, false);
             RectTransform adRt = adPanel.AddComponent<RectTransform>();
-            adRt.anchorMin = new Vector2(0.04f, 0.10f); adRt.anchorMax = new Vector2(0.96f, 0.91f);
+            adRt.anchorMin = new Vector2(0.045f, 0.105f); adRt.anchorMax = new Vector2(0.955f, 0.90f);
             adRt.offsetMin = Vector2.zero; adRt.offsetMax = Vector2.zero;
             adBg = adPanel.AddComponent<Image>();
-            adBg.color = new Color(0.85f, 0.25f, 0.20f);
+            adBg.sprite = AcademyUIArt.GetChamferedPanel(new Color(0.86f, 0.28f, 0.24f), AcademyUIArt.PostItYellow, 14, 4);
+            adBg.type = Image.Type.Sliced;
 
-            adHeadline = MakeTxt(adPanel.transform, "AdTitle", th.displayFont, 34, FontStyle.Bold, Color.white,
+            adHeadline = MakeTxt(adPanel.transform, "AdTitle", th.displayFont, 34, FontStyle.Bold, AcademyUIArt.PaperCream,
                 TextAnchor.MiddleCenter, new Vector2(0.08f, 0.50f), new Vector2(0.92f, 0.80f));
-            adSubtext = MakeTxt(adPanel.transform, "AdSub", font, 17, FontStyle.Bold, new Color(1f, 0.96f, 0.72f),
+            adSubtext = MakeTxt(adPanel.transform, "AdSub", font, 18, FontStyle.Bold, AcademyUIArt.PostItYellow,
                 TextAnchor.MiddleCenter, new Vector2(0.08f, 0.28f), new Vector2(0.92f, 0.48f));
-            adCountText = MakeTxt(adPanel.transform, "AdCount", font, 15, FontStyle.Bold, Color.white,
+            adCountText = MakeTxt(adPanel.transform, "AdCount", font, 16, FontStyle.Bold, AcademyUIArt.PaperCream,
                 TextAnchor.MiddleCenter, new Vector2(0.08f, 0.04f), new Vector2(0.92f, 0.14f));
 
-            // Real X (tiny 24x24 button!)
-            Button realX = MakeBtn(adPanel.transform, "RealX", font, new Color(0.12f, 0.12f, 0.14f, 0.92f),
+            Button realX = MakeBtn(adPanel.transform, "RealX", font, AcademyUIArt.AlertRed,
                 Vector2.zero, Vector2.zero, "X");
             realXRect = realX.GetComponent<RectTransform>();
-            realXRect.sizeDelta = new Vector2(26f, 26f);
-            realX.GetComponentInChildren<Text>().fontSize = 14;
+            realXRect.sizeDelta = new Vector2(30f, 30f);
+            realX.GetComponentInChildren<Text>().fontSize = 15;
             realX.onClick.AddListener(OnClickRealCloseAd);
 
-            // Decoy X (slightly paler x that spawns another ad!)
-            Button decoyX = MakeBtn(adPanel.transform, "DecoyX", font, new Color(0.28f, 0.22f, 0.24f, 0.86f),
+            Button decoyX = MakeBtn(adPanel.transform, "DecoyX", font, new Color(0.32f, 0.24f, 0.26f, 0.88f),
                 Vector2.zero, Vector2.zero, "x");
             decoyXRect = decoyX.GetComponent<RectTransform>();
-            decoyXRect.sizeDelta = new Vector2(26f, 26f);
+            decoyXRect.sizeDelta = new Vector2(28f, 28f);
             decoyX.GetComponentInChildren<Text>().fontSize = 13;
             decoyX.onClick.AddListener(OnClickDecoyAd);
 
-            // Incoming Call Overlay (covers screen!)
+            // Incoming Call Overlay
             callPanel = new GameObject("IncomingCallPanel");
             callPanel.transform.SetParent(bezel.transform, false);
             RectTransform cpRt = callPanel.AddComponent<RectTransform>();
-            cpRt.anchorMin = new Vector2(0.04f, 0.10f); cpRt.anchorMax = new Vector2(0.96f, 0.91f);
+            cpRt.anchorMin = new Vector2(0.045f, 0.105f); cpRt.anchorMax = new Vector2(0.955f, 0.90f);
             cpRt.offsetMin = Vector2.zero; cpRt.offsetMax = Vector2.zero;
-            callPanel.AddComponent<Image>().color = new Color(0.08f, 0.14f, 0.18f, 0.98f);
+            Image cpImg = callPanel.AddComponent<Image>();
+            cpImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.AlertRed, 14, 4);
+            cpImg.type = Image.Type.Sliced;
 
-            MakeTxt(callPanel.transform, "CallLbl", font, 20, FontStyle.Bold, th.ochre,
-                TextAnchor.MiddleCenter, new Vector2(0.1f, 0.72f), new Vector2(0.9f, 0.84f)).text = "INCOMING CALL!!";
-            callCallerText = MakeTxt(callPanel.transform, "Caller", th.displayFont, 38, FontStyle.Bold, Color.white,
+            MakeTxt(callPanel.transform, "CallLbl", font, 21, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleCenter, new Vector2(0.1f, 0.72f), new Vector2(0.9f, 0.84f)).text = "INCOMING CALL";
+            callCallerText = MakeTxt(callPanel.transform, "Caller", th.displayFont, 38, FontStyle.Bold, AcademyUIArt.PaperCream,
                 TextAnchor.MiddleCenter, new Vector2(0.08f, 0.54f), new Vector2(0.92f, 0.72f));
-            callTimerText = MakeTxt(callPanel.transform, "CallTimer", font, 17, FontStyle.Bold, new Color(1f, 0.42f, 0.36f),
+            callTimerText = MakeTxt(callPanel.transform, "CallTimer", font, 18, FontStyle.Bold, AcademyUIArt.AlertRed,
                 TextAnchor.MiddleCenter, new Vector2(0.08f, 0.38f), new Vector2(0.92f, 0.52f));
 
-            Button declineBtn = MakeBtn(callPanel.transform, "DeclineBtn", font, th.brickRed,
-                new Vector2(0.18f, 0.14f), new Vector2(0.82f, 0.30f), "DECLINE CALL NOW!");
+            Button declineBtn = MakeBtn(callPanel.transform, "DeclineBtn", font, AcademyUIArt.AlertRed,
+                new Vector2(0.16f, 0.14f), new Vector2(0.84f, 0.30f), "DECLINE CALL");
             declineBtn.GetComponentInChildren<Text>().fontSize = 22;
             declineBtn.onClick.AddListener(OnClickDeclineCall);
             callPanel.SetActive(false);
 
-            statusText = MakeTxt(bezel.transform, "Status", font, 15, FontStyle.Bold, th.ivory,
-                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.015f), new Vector2(0.96f, 0.09f));
-            statusText.text = "Clear ads fast — watch out for incoming calls!";
+            statusText = MakeTxt(bezel.transform, "Status", font, 16, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleCenter, new Vector2(0.06f, 0.02f), new Vector2(0.94f, 0.095f));
+            statusText.text = "Close pop-up ads quickly and silence incoming calls!";
 
             go.SetActive(false);
         }
@@ -403,10 +417,11 @@ namespace ExamPanic.Gameplay
             rt.anchorMin = aMin; rt.anchorMax = aMax;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             Image img = go.AddComponent<Image>();
-            img.color = col;
+            img.sprite = AcademyUIArt.GetRoundedPill(col, AcademyUIArt.BrassGold, 12, 2);
+            img.type = Image.Type.Sliced;
             Button b = go.AddComponent<Button>();
             b.targetGraphic = img;
-            MakeTxt(go.transform, "Txt", font, 15, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = label;
+            MakeTxt(go.transform, "Txt", font, 15, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = label;
             return b;
         }
 

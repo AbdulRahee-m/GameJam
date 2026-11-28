@@ -94,7 +94,7 @@ namespace ExamPanic.Gameplay
             if (!AudioManager.Instance || !AudioManager.Instance.PlayNamedVoice(voiceKey))
                 AudioManager.Instance?.PlayDialogueBlip();
 
-            DialogueUI.Instance?.ShowInnerThought($"{characterName.ToUpperInvariant()} ({roleTitle.ToUpperInvariant()})", captionLine, 3.8f);
+            DialogueUI.Instance?.ShowInnerThought(characterName.ToUpperInvariant(), captionLine, 3.8f);
         }
 
         private void Update()
@@ -195,11 +195,11 @@ namespace ExamPanic.Gameplay
             if (!played)
                 AudioManager.Instance?.PlayDialogueBlip();
 
-            string header = $"{characterName.ToUpperInvariant()}  ·  {roleTitle.ToUpperInvariant()}";
+            string header = characterName.ToUpperInvariant();
             DialogueUI.Instance?.ShowInnerThought(header, line, 4.1f);
 
             if (fromStare && isAngryReaction)
-                ObjectiveHUD.Instance?.ShowToast($"{characterName}: \"{line}\"", 3.2f);
+                ObjectiveHUD.Instance?.ShowToast($"{characterName}: \"{line}\"", 3.0f);
         }
     }
 }

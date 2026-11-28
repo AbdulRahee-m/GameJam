@@ -47,10 +47,10 @@ namespace ExamPanic.Gameplay
             Cursor.visible = true;
 
             int day = PermanentRecord.ExamDayNumber;
-            if (recordDayText != null) recordDayText.text = $"EXAM DAY #{day}";
+            if (recordDayText != null) recordDayText.text = $"EXAM DAY {day}";
             if (recordStatsText != null)
-                recordStatsText.text = $"Best {PermanentRecord.BestGrade} ({PermanentRecord.BestScore}/100)  |  Streak {PermanentRecord.WinStreak}  |  Cats Fed {PermanentRecord.CatsFedTotal}";
-            if (ctaLabel != null) ctaLabel.text = $"▶   START EXAM DAY #{day}";
+                recordStatsText.text = $"Best Grade: {PermanentRecord.BestGrade}   |   Streak: {PermanentRecord.WinStreak}   |   Pets Fed: {PermanentRecord.CatsFedTotal}";
+            if (ctaLabel != null) ctaLabel.text = $"▶   START EXAM DAY {day}";
 
             canvas.gameObject.SetActive(true);
         }

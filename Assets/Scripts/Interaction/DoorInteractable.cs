@@ -117,17 +117,17 @@ namespace ExamPanic.Interaction
         {
             string lower = (roomName ?? "").ToLowerInvariant();
             if (lower.Contains("101"))
-                DialogueUI.Instance?.ShowInnerThought("MR. ARTHUR PENDELTON (INSIDE)", "\"Room 101 is closed for grading! Read a book instead of knocking!\"", 3.4f);
+                DialogueUI.Instance?.ShowInnerThought("MS. EVELYN MERCER", "Room 101 is closed for grading. Go read a book instead of knocking!", 3.4f);
             else if (lower.Contains("computer"))
-                DialogueUI.Instance?.ShowInnerThought("MR. DAVID OKAFOR (INSIDE)", "\"Servers are rebooting! No Wi-Fi shortcuts before finals, kid!\"", 3.4f);
+                DialogueUI.Instance?.ShowInnerThought("MR. DAVID OKAFOR", "Servers are rebooting. No Wi-Fi shortcuts before finals!", 3.4f);
             else if (lower.Contains("nurse"))
-                DialogueUI.Instance?.ShowInnerThought("NURSE CLARA MORALES (INSIDE)", "\"Exam panic is NOT a medical emergency! Drink water and get to the hall!\"", 3.5f);
+                DialogueUI.Instance?.ShowInnerThought("NURSE CLARA MORALES", "Exam nerves aren't a medical emergency. Drink some water and get to the hall!", 3.5f);
             else if (lower.Contains("janitor"))
-                DialogueUI.Instance?.ShowInnerThought("JANITOR CLOSET", "*Clatter of mops behind the locked door.* Smells like lemon bleach and broken dreams.", 3.0f);
+                DialogueUI.Instance?.ShowInnerThought("YOU", "Locked tight. Smells like lemon bleach and broken dreams.", 3.0f);
             else if (lower.Contains("entrance") || lower.Contains("exit"))
-                DialogueUI.Instance?.ShowInnerThought("MAIN ENTRANCE", "Bolted shut until exams finish! There's no escaping Westwood Academy today!", 3.2f);
+                DialogueUI.Instance?.ShowInnerThought("YOU", "Bolted shut until exams are over. No escaping Westwood today.", 3.2f);
             else
-                DialogueUI.Instance?.ShowInnerThought(roomName.ToUpperInvariant(), "Locked tight! Nobody's answering.", 2.6f);
+                DialogueUI.Instance?.ShowInnerThought("YOU", "Locked tight. Nobody is answering.", 2.6f);
         }
 
         public void SetPrepLocked(bool locked)

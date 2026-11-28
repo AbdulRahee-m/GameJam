@@ -599,110 +599,116 @@ namespace ExamPanic.Gameplay
             bRt.offsetMin = Vector2.zero; bRt.offsetMax = Vector2.zero;
             bg.AddComponent<Image>().color = th.WithAlpha(th.ink, 0.62f);
 
-            // Main Ink Card with thin Ochre top rule
+            // Main Westwood Academy Scrapbook Cream & Brass Workbench Card!
             GameObject card = new GameObject("PuzzleCard");
             card.transform.SetParent(go.transform, false);
             RectTransform cRt = card.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(880f, 600f);
-            card.AddComponent<Image>().color = th.WithAlpha(th.ink, 0.96f);
+            cRt.sizeDelta = new Vector2(920f, 620f);
+            Image cardBg = card.AddComponent<Image>();
+            cardBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 16, 4);
+            cardBg.type = Image.Type.Sliced;
 
-            GameObject topRule = new GameObject("OchreTopRule");
-            topRule.transform.SetParent(card.transform, false);
-            RectTransform trRt = topRule.AddComponent<RectTransform>();
-            trRt.anchorMin = new Vector2(0f, 1f); trRt.anchorMax = new Vector2(1f, 1f);
-            trRt.pivot = new Vector2(0.5f, 1f); trRt.sizeDelta = new Vector2(0f, 4f);
-            Image trImg = topRule.AddComponent<Image>(); trImg.color = th.ochre; trImg.raycastTarget = false;
+            // Top Navy Header Bar
+            GameObject topBar = new GameObject("TopNavyBar");
+            topBar.transform.SetParent(card.transform, false);
+            RectTransform trRt = topBar.AddComponent<RectTransform>();
+            trRt.anchorMin = new Vector2(0.006f, 0.875f); trRt.anchorMax = new Vector2(0.994f, 0.992f);
+            trRt.offsetMin = Vector2.zero; trRt.offsetMax = Vector2.zero;
+            Image trImg = topBar.AddComponent<Image>(); trImg.color = AcademyUIArt.Navy; trImg.raycastTarget = false;
 
             // Live Real Prep Clock Header
-            clockText = MakeTxt(card.transform, "Clock", th.displayFont, 24, FontStyle.Bold, th.ivory,
-                TextAnchor.MiddleLeft, new Vector2(0.04f, 0.90f), new Vector2(0.42f, 0.98f));
-            chimeBadgeText = MakeTxt(card.transform, "Chime", th.uiFont, 16, FontStyle.Bold, th.lightTeal,
-                TextAnchor.MiddleRight, new Vector2(0.44f, 0.90f), new Vector2(0.84f, 0.98f));
+            clockText = MakeTxt(topBar.transform, "Clock", th.displayFont, 24, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleLeft, new Vector2(0.03f, 0.08f), new Vector2(0.38f, 0.92f));
+            chimeBadgeText = MakeTxt(topBar.transform, "Chime", th.uiFont, 17, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleRight, new Vector2(0.38f, 0.08f), new Vector2(0.84f, 0.92f));
 
-            Button closeBtn = MakeBtn(card.transform, "CloseBtn", th.uiFont, th.teal,
-                new Vector2(0.86f, 0.91f), new Vector2(0.96f, 0.97f), "Leave", out _);
+            Button closeBtn = MakeBtn(topBar.transform, "CloseBtn", th.uiFont, AcademyUIArt.AlertRed,
+                new Vector2(0.86f, 0.16f), new Vector2(0.975f, 0.84f), "CLOSE", out _);
             closeBtn.onClick.AddListener(Close);
 
-            titleText = MakeTxt(card.transform, "Title", th.displayFont, 34, FontStyle.Bold, th.ivory,
-                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.81f), new Vector2(0.96f, 0.89f));
-            subtitleText = MakeTxt(card.transform, "Sub", th.uiFont, 18, FontStyle.Normal, th.sage,
-                TextAnchor.MiddleCenter, new Vector2(0.05f, 0.74f), new Vector2(0.95f, 0.81f));
+            titleText = MakeTxt(card.transform, "Title", th.displayFont, 34, FontStyle.Bold, AcademyUIArt.Navy,
+                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.79f), new Vector2(0.96f, 0.865f));
+            subtitleText = MakeTxt(card.transform, "Sub", th.uiFont, 19, FontStyle.Bold, new Color(0.28f, 0.34f, 0.42f),
+                TextAnchor.MiddleCenter, new Vector2(0.05f, 0.725f), new Vector2(0.95f, 0.79f));
 
             // --- BUILD BOTTLE SUBPANEL ---
             bottleRoot = new GameObject("BottleSubpanel");
             bottleRoot.transform.SetParent(card.transform, false);
             RectTransform brRt = bottleRoot.AddComponent<RectTransform>();
-            brRt.anchorMin = new Vector2(0.05f, 0.05f); brRt.anchorMax = new Vector2(0.95f, 0.72f);
+            brRt.anchorMin = new Vector2(0.05f, 0.05f); brRt.anchorMax = new Vector2(0.95f, 0.71f);
             brRt.offsetMin = Vector2.zero; brRt.offsetMax = Vector2.zero;
 
-            bottlePatternTag = MakeTxt(bottleRoot.transform, "PatternTag", font, 16, FontStyle.Bold, new Color(0.45f, 0.88f, 1f),
+            bottlePatternTag = MakeTxt(bottleRoot.transform, "PatternTag", font, 17, FontStyle.Bold, new Color(0.14f, 0.38f, 0.56f),
                 TextAnchor.MiddleCenter, new Vector2(0f, 0.88f), new Vector2(1f, 1f));
 
-            bottleNotchText = MakeTxt(bottleRoot.transform, "Notches", font, 26, FontStyle.Bold, new Color(0.98f, 0.88f, 0.46f),
+            bottleNotchText = MakeTxt(bottleRoot.transform, "Notches", th.displayFont, 28, FontStyle.Bold, AcademyUIArt.Navy,
                 TextAnchor.MiddleCenter, new Vector2(0f, 0.72f), new Vector2(1f, 0.86f));
 
-            // Vertical Bottle Neck & Foam Pressure Gauge
+            // Chamfered Navy & Brass Foam Pressure Tube
             GameObject neckBg = new GameObject("BottleNeck");
             neckBg.transform.SetParent(bottleRoot.transform, false);
             RectTransform nRt = neckBg.AddComponent<RectTransform>();
-            nRt.anchorMin = new Vector2(0.18f, 0.44f); nRt.anchorMax = new Vector2(0.82f, 0.66f);
+            nRt.anchorMin = new Vector2(0.12f, 0.44f); nRt.anchorMax = new Vector2(0.88f, 0.66f);
             nRt.offsetMin = Vector2.zero; nRt.offsetMax = Vector2.zero;
-            neckBg.AddComponent<Image>().color = new Color(0.14f, 0.18f, 0.25f, 1f);
+            Image nbImg = neckBg.AddComponent<Image>();
+            nbImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 10, 3);
+            nbImg.type = Image.Type.Sliced;
 
             GameObject fGO = new GameObject("FoamFill");
             fGO.transform.SetParent(neckBg.transform, false);
             RectTransform fRt = fGO.AddComponent<RectTransform>();
-            fRt.anchorMin = Vector2.zero; fRt.anchorMax = Vector2.one;
+            fRt.anchorMin = new Vector2(0.01f, 0.08f); fRt.anchorMax = new Vector2(0.99f, 0.92f);
             fRt.offsetMin = Vector2.zero; fRt.offsetMax = Vector2.zero;
             foamFillImg = fGO.AddComponent<Image>();
             foamFillImg.sprite = GetWhiteSprite();
             foamFillImg.type = Image.Type.Filled;
             foamFillImg.fillMethod = Image.FillMethod.Horizontal;
 
-            // Embossed Danger Line at 72%
+            // Embossed Brass/Red Danger Line at 72%
             GameObject lineGO = new GameObject("EmbossedLine");
             lineGO.transform.SetParent(neckBg.transform, false);
             RectTransform lRt = lineGO.AddComponent<RectTransform>();
-            lRt.anchorMin = new Vector2(0.72f, 0f); lRt.anchorMax = new Vector2(0.73f, 1f);
+            lRt.anchorMin = new Vector2(0.72f, 0f); lRt.anchorMax = new Vector2(0.735f, 1f);
             lRt.offsetMin = Vector2.zero; lRt.offsetMax = Vector2.zero;
-            lineGO.AddComponent<Image>().color = new Color(1f, 0.30f, 0.25f, 1f);
+            lineGO.AddComponent<Image>().color = AcademyUIArt.AlertRed;
 
-            MakeTxt(neckBg.transform, "GaugeLbl", font, 15, FontStyle.Bold, Color.white,
-                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "FOAM PRESSURE   |   RED LINE = VENT BEFORE TURNING!";
+            MakeTxt(neckBg.transform, "GaugeLbl", font, 16, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "FIZZ PRESSURE  —  VENT BEFORE FOAM HITS THE RED LINE";
 
-            bottleStatusText = MakeTxt(bottleRoot.transform, "BottleStatus", font, 18, FontStyle.Bold, new Color(0.95f, 0.96f, 0.98f),
+            bottleStatusText = MakeTxt(bottleRoot.transform, "BottleStatus", font, 19, FontStyle.Bold, AcademyUIArt.InkDark,
                 TextAnchor.MiddleCenter, new Vector2(0.02f, 0.24f), new Vector2(0.98f, 0.42f));
-            bottleStatusText.text = "Tap [Q] (or click BRACE) to grip the bottle, then [E] to twist open 3 notches!";
+            bottleStatusText.text = "Brace the bottle first, twist through 3 notches, and vent whenever the cap hisses.";
 
-            btnBrace = MakeBtn(bottleRoot.transform, "BtnBrace", font, new Color(0.24f, 0.44f, 0.74f),
-                new Vector2(0.04f, 0.02f), new Vector2(0.34f, 0.20f), "[Q] BRACE BOTTLE", out btnBraceBg);
+            btnBrace = MakeBtn(bottleRoot.transform, "BtnBrace", font, AcademyUIArt.Navy,
+                new Vector2(0.04f, 0.02f), new Vector2(0.34f, 0.20f), "BRACE (Q)", out btnBraceBg);
             btnBrace.onClick.AddListener(OnClickBrace);
 
-            btnTurn = MakeBtn(bottleRoot.transform, "BtnTurn", font, new Color(0.18f, 0.56f, 0.84f),
-                new Vector2(0.36f, 0.02f), new Vector2(0.66f, 0.20f), "[E] TURN CAP", out btnTurnBg);
+            btnTurn = MakeBtn(bottleRoot.transform, "BtnTurn", font, new Color(0.16f, 0.44f, 0.64f),
+                new Vector2(0.36f, 0.02f), new Vector2(0.66f, 0.20f), "TWIST CAP (E)", out btnTurnBg);
             btnTurn.onClick.AddListener(OnClickTurn);
 
-            btnVent = MakeBtn(bottleRoot.transform, "BtnVent", font, new Color(0.22f, 0.26f, 0.32f),
-                new Vector2(0.68f, 0.02f), new Vector2(0.96f, 0.20f), "[SPACE] VENT HISS", out btnVentBg);
+            btnVent = MakeBtn(bottleRoot.transform, "BtnVent", font, new Color(0.84f, 0.66f, 0.22f),
+                new Vector2(0.68f, 0.02f), new Vector2(0.96f, 0.20f), "VENT HISS (SPACE)", out btnVentBg);
             btnVent.onClick.AddListener(OnClickVent);
 
             // --- BUILD LIBRARY SUBPANEL ---
             libraryRoot = new GameObject("LibrarySubpanel");
             libraryRoot.transform.SetParent(card.transform, false);
             RectTransform lrRt = libraryRoot.AddComponent<RectTransform>();
-            lrRt.anchorMin = new Vector2(0.05f, 0.05f); lrRt.anchorMax = new Vector2(0.95f, 0.72f);
+            lrRt.anchorMin = new Vector2(0.05f, 0.05f); lrRt.anchorMax = new Vector2(0.95f, 0.71f);
             lrRt.offsetMin = Vector2.zero; lrRt.offsetMax = Vector2.zero;
 
-            // Two Handwritten Librarian Clues
+            // Two Pinned Cream Librarian Clue Cards
             GameObject c1 = new GameObject("Clue1");
             c1.transform.SetParent(libraryRoot.transform, false);
             RectTransform c1Rt = c1.AddComponent<RectTransform>();
             c1Rt.anchorMin = new Vector2(0.02f, 0.82f); c1Rt.anchorMax = new Vector2(0.49f, 0.98f);
             c1Rt.offsetMin = Vector2.zero; c1Rt.offsetMax = Vector2.zero;
             clue1Bg = c1.AddComponent<Image>();
-            clue1Bg.color = new Color(0.14f, 0.17f, 0.24f, 0.95f);
-            clue1Text = MakeTxt(c1.transform, "T", font, 16, FontStyle.Bold, new Color(0.98f, 0.92f, 0.68f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            clue1Bg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 8, 2);
+            clue1Bg.type = Image.Type.Sliced;
+            clue1Text = MakeTxt(c1.transform, "T", font, 17, FontStyle.Bold, AcademyUIArt.PostItYellow, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
 
             GameObject c2 = new GameObject("Clue2");
             c2.transform.SetParent(libraryRoot.transform, false);
@@ -710,10 +716,11 @@ namespace ExamPanic.Gameplay
             c2Rt.anchorMin = new Vector2(0.51f, 0.82f); c2Rt.anchorMax = new Vector2(0.98f, 0.98f);
             c2Rt.offsetMin = Vector2.zero; c2Rt.offsetMax = Vector2.zero;
             clue2Bg = c2.AddComponent<Image>();
-            clue2Bg.color = new Color(0.14f, 0.17f, 0.24f, 0.95f);
-            clue2Text = MakeTxt(c2.transform, "T", font, 16, FontStyle.Bold, new Color(0.98f, 0.92f, 0.68f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            clue2Bg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 8, 2);
+            clue2Bg.type = Image.Type.Sliced;
+            clue2Text = MakeTxt(c2.transform, "T", font, 17, FontStyle.Bold, AcademyUIArt.PostItYellow, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
 
-            // 3 Swappable Book Sleeves + Bottom Bookmark Ink Fragments!
+            // 3 Swappable Antique Book Sleeves + Torn Cream Bookmark Ink Fragments!
             for (int i = 0; i < 3; i++)
             {
                 int slot = i;
@@ -724,30 +731,31 @@ namespace ExamPanic.Gameplay
                 bkRt.anchorMin = new Vector2(x0, 0.34f); bkRt.anchorMax = new Vector2(x0 + 0.27f, 0.78f);
                 bkRt.offsetMin = Vector2.zero; bkRt.offsetMax = Vector2.zero;
                 bookBgs[i] = bk.AddComponent<Image>();
+                bookBgs[i].sprite = AcademyUIArt.GetChamferedPanel(Color.white, AcademyUIArt.BrassGold, 8, 3);
+                bookBgs[i].type = Image.Type.Sliced;
                 bookButtons[i] = bk.AddComponent<Button>();
                 bookButtons[i].targetGraphic = bookBgs[i];
                 bookButtons[i].onClick.AddListener(() => OnClickBookSlot(slot));
 
-                bookTexts[i] = MakeTxt(bk.transform, "Title", font, 24, FontStyle.Bold, Color.white,
-                    TextAnchor.MiddleCenter, new Vector2(0.05f, 0.26f), new Vector2(0.95f, 0.94f));
+                bookTexts[i] = MakeTxt(bk.transform, "Title", th.displayFont, 26, FontStyle.Bold, AcademyUIArt.PaperCream,
+                    TextAnchor.MiddleCenter, new Vector2(0.05f, 0.28f), new Vector2(0.95f, 0.94f));
 
-                // Torn cream bookmark strip at bottom of sleeve!
                 GameObject frag = new GameObject("BookmarkEdge");
                 frag.transform.SetParent(bk.transform, false);
                 RectTransform frRt = frag.AddComponent<RectTransform>();
-                frRt.anchorMin = new Vector2(0f, 0f); frRt.anchorMax = new Vector2(1f, 0.24f);
+                frRt.anchorMin = new Vector2(0.04f, 0.04f); frRt.anchorMax = new Vector2(0.96f, 0.26f);
                 frRt.offsetMin = Vector2.zero; frRt.offsetMax = Vector2.zero;
-                frag.AddComponent<Image>().color = new Color(0.97f, 0.93f, 0.78f, 1f);
-                bookmarkFrags[i] = MakeTxt(frag.transform, "Frag", font, 16, FontStyle.Bold, new Color(0.14f, 0.16f, 0.32f),
+                frag.AddComponent<Image>().color = new Color(0.98f, 0.95f, 0.84f, 1f);
+                bookmarkFrags[i] = MakeTxt(frag.transform, "Frag", font, 17, FontStyle.Bold, AcademyUIArt.Navy,
                     TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
             }
 
-            libraryStatusText = MakeTxt(libraryRoot.transform, "LibStatus", font, 17, FontStyle.Bold, Color.white,
+            libraryStatusText = MakeTxt(libraryRoot.transform, "LibStatus", font, 18, FontStyle.Bold, AcademyUIArt.InkDark,
                 TextAnchor.MiddleCenter, new Vector2(0.02f, 0.18f), new Vector2(0.98f, 0.32f));
-            libraryStatusText.text = "Select any TWO books (click or press 1-3) to swap them, then press CHECK!";
+            libraryStatusText.text = "Click two books to swap their places, then check the alignment.";
 
-            btnCheckBooks = MakeBtn(libraryRoot.transform, "CheckBooksBtn", font, new Color(0.16f, 0.64f, 0.38f),
-                new Vector2(0.28f, 0.02f), new Vector2(0.72f, 0.16f), "[ENTER] CHECK ORDER", out _);
+            btnCheckBooks = MakeBtn(libraryRoot.transform, "CheckBooksBtn", font, new Color(0.18f, 0.56f, 0.36f),
+                new Vector2(0.28f, 0.02f), new Vector2(0.72f, 0.16f), "CHECK ALIGNMENT", out _);
             btnCheckBooks.onClick.AddListener(OnClickCheckBooks);
 
             // Optional 4-second Bonus 2nd Trace Panel
@@ -757,8 +765,8 @@ namespace ExamPanic.Gameplay
             btRt.anchorMin = new Vector2(0.14f, 0.01f); btRt.anchorMax = new Vector2(0.86f, 0.17f);
             btRt.offsetMin = Vector2.zero; btRt.offsetMax = Vector2.zero;
 
-            btnStartBonusTrace = MakeBtn(bonusTracePanel.transform, "BonusTraceBtn", font, new Color(0.18f, 0.56f, 0.88f),
-                new Vector2(0f, 0.25f), new Vector2(1f, 1f), "SPEND 4s TO TRACE BONUS 2ND BLOCK!", out _);
+            btnStartBonusTrace = MakeBtn(bonusTracePanel.transform, "BonusTraceBtn", font, AcademyUIArt.Navy,
+                new Vector2(0f, 0.25f), new Vector2(1f, 1f), "TRACE BONUS SECOND CLUE (4s)", out _);
             btnStartBonusTrace.onClick.AddListener(OnClickStartBonusTrace);
             bonusTraceLabel = btnStartBonusTrace.GetComponentInChildren<Text>();
 
@@ -767,7 +775,7 @@ namespace ExamPanic.Gameplay
             RectTransform btbRt = btBg.AddComponent<RectTransform>();
             btbRt.anchorMin = new Vector2(0f, 0f); btbRt.anchorMax = new Vector2(1f, 0.20f);
             btbRt.offsetMin = Vector2.zero; btbRt.offsetMax = Vector2.zero;
-            btBg.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.16f);
+            btBg.AddComponent<Image>().color = new Color(0.10f, 0.17f, 0.28f, 0.25f);
 
             GameObject btF = new GameObject("BTFill");
             btF.transform.SetParent(btBg.transform, false);
@@ -776,7 +784,7 @@ namespace ExamPanic.Gameplay
             btfRt.offsetMin = Vector2.zero; btfRt.offsetMax = Vector2.zero;
             bonusTraceFill = btF.AddComponent<Image>();
             bonusTraceFill.sprite = GetWhiteSprite();
-            bonusTraceFill.color = new Color(0.98f, 0.82f, 0.26f);
+            bonusTraceFill.color = AcademyUIArt.BrassGold;
             bonusTraceFill.type = Image.Type.Filled;
             bonusTraceFill.fillMethod = Image.FillMethod.Horizontal;
             bonusTraceFill.fillAmount = 0f;
@@ -804,10 +812,11 @@ namespace ExamPanic.Gameplay
             rt.anchorMin = aMin; rt.anchorMax = aMax;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             bg = go.AddComponent<Image>();
-            bg.color = col;
+            bg.sprite = AcademyUIArt.GetRoundedPill(col, AcademyUIArt.BrassGold, 16, 2);
+            bg.type = Image.Type.Sliced;
             Button b = go.AddComponent<Button>();
             b.targetGraphic = bg;
-            MakeTxt(go.transform, "Txt", font, 18, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = label;
+            MakeTxt(go.transform, "Txt", font, 19, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = label;
             return b;
         }
 

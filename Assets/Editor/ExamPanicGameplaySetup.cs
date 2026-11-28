@@ -17,7 +17,7 @@ namespace ExamPanic.EditorTools
             {
                 if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
                 if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ithappy/Animals_FREE/Prefabs/Kitty_001.prefab") == null) return;
-                if (GameObject.Find("WorldPolishV4_Applied") != null) return;
+                if (GameObject.Find("WorldPolishV5_Applied") != null) return;
 
                 WireGameplayIntoActiveScene();
             };
@@ -114,10 +114,10 @@ namespace ExamPanic.EditorTools
             AttachCrookedCornerSlip("MirrorFrame_2", "Mirror2_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
             AttachCrookedCornerSlip("MirrorFrame_3", "Mirror3_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
 
-            // Stamp version marker so InitializeOnLoad knows World Polish v4 is baked into the scene cleanly
-            if (GameObject.Find("WorldPolishV4_Applied") == null)
+            // Stamp version marker so InitializeOnLoad knows World Polish v5 is baked into the scene cleanly
+            if (GameObject.Find("WorldPolishV5_Applied") == null)
             {
-                GameObject marker = new GameObject("WorldPolishV4_Applied");
+                GameObject marker = new GameObject("WorldPolishV5_Applied");
                 marker.transform.SetParent(mgr.transform, false);
             }
 
@@ -403,9 +403,9 @@ namespace ExamPanic.EditorTools
 
             var specs = new[]
             {
-                ("Mochi",   false, kittyPrefab, kittyCtrl, new Vector3( 5.10f, 0f,  4.95f), -135f, 0.42f, 0.85f), // Cat 1: Student Lounge carpet
-                ("Shadow",  false, kittyPrefab, kittyCtrl, new Vector3(-7.45f, 0f,  7.60f),   35f, 0.42f, 0.70f), // Cat 2: Library cozy corner
-                ("Barnaby", true,  dogPrefab,   dogCtrl,   new Vector3( 5.85f, 0f, 24.35f), -140f, 0.62f, 0.72f)  // Dog 1: Principal Margaret Hale's cozy office rug!
+                ("Mochi",   false, kittyPrefab, kittyCtrl, new Vector3( 5.10f, 0f,  4.95f), -135f, 0.42f, 0.72f), // Cat 1: Student Lounge carpet
+                ("Shadow",  false, kittyPrefab, kittyCtrl, new Vector3(-7.45f, 0f,  7.60f),   35f, 0.42f, 0.65f), // Cat 2: Library cozy corner
+                ("Barnaby", true,  dogPrefab,   dogCtrl,   new Vector3( 6.25f, 0f, 24.15f), -140f, 0.60f, 0.42f)  // Dog 1: Clear center of Principal Hale's rug!
             };
 
             int made = 0;
@@ -638,79 +638,79 @@ namespace ExamPanic.EditorTools
         {
             int count = 0;
 
-            // WASHROOM — Chloe shouts "Ew! Pervert!! Get lost!" when stared at or spoken to!
-            count += WireNPCVoice("NPC_Washroom_Sink", "Chloe", "Washroom",
-                "chloe_washroom_1", "Ew! Pervert!! Get lost!",
-                "chloe_washroom_2", "Seriously?! Are you deaf?! OUT, RIGHT NOW!!",
+            // WASHROOM — Chloe (Pick(6) Sendagaya_Shino, FEMALE) — NO "Ew!"
+            count += WireNPCVoice("NPC_Washroom_Sink", "Chloe", "Classmate",
+                "chloe_washroom_1", "Hey! Get lost! What is wrong with you?!",
+                "chloe_washroom_2", "Are you seriously still standing there?! Get out right now!",
                 enableStare: true, angry: true, allowDuringPass: true, stareDist: 3.9f, stareSecs: 0.90f);
 
-            // PRINCIPAL'S OFFICE — Principal Margaret Hale
+            // PRINCIPAL'S OFFICE — Principal Margaret Hale (Pick(7) Victoria_Rubin, FEMALE)
             count += WireNPCVoice("NPC_Principal_Desk", "Principal Margaret Hale", "Head of Academy",
-                "principal_warn", "Excuse me! Students do NOT linger behind my desk — get to your examination!",
-                "principal_talk", "Shouldn't you be revising for Mr. Sterling's exam? Don't touch my laptop!",
+                "principal_warn", "Excuse me! Students do not linger behind my desk. Get to the hall.",
+                "principal_talk", "Shouldn't you be preparing for Mr. Sterling's exam? Hands off my laptop!",
                 enableStare: true, angry: true, allowDuringPass: false, stareDist: 3.1f, stareSecs: 1.55f);
 
-            // TEACHER'S ROOM — Real Named Westwood Faculty!
-            count += WireNPCVoice("NPC_Teachers_Typing1", "Ms. Priya Nair", "Room 102 · Math",
-                "ms_nair", "Hey! Staff only — did you just try to peek at my grading rubric?!",
+            // TEACHER'S ROOM — 100% Visually Gender-Matched Westwood Faculty!
+            count += WireNPCVoice("NPC_Teachers_Typing1", "Ms. Priya Nair", "Room 102",
+                "ms_nair", "Hey, staff only! Were you just trying to peek at my grading sheet?",
                 "", "", enableStare: true, angry: true, allowDuringPass: false, stareDist: 2.8f, stareSecs: 1.50f);
 
-            count += WireNPCVoice("NPC_Teachers_Typing2", "Dr. Kenji Takahashi", "Science Lab",
-                "dr_takahashi", "Five minutes until finals and you're sightseeing in the faculty room?!",
+            count += WireNPCVoice("NPC_Teachers_Typing2", "Dr. Elena Sato", "Science Lab",
+                "dr_takahashi", "Five minutes before finals and you're wandering into the faculty room?",
                 "", "", enableStare: false, angry: true, allowDuringPass: false, stareDist: 3.0f, stareSecs: 1.8f);
 
-            count += WireNPCVoice("NPC_Teachers_Coffee", "Mr. Arthur Pendelton", "Room 101 · English",
-                "mr_pendelton", "Hands off my espresso, kid. I have ninety essays to mark before noon.",
+            count += WireNPCVoice("NPC_Teachers_Coffee", "Ms. Evelyn Mercer", "Room 101",
+                "mr_pendelton", "Hands off my espresso. I have ninety essays to grade before noon.",
                 "", "", enableStare: false, angry: true, allowDuringPass: false, stareDist: 3.0f, stareSecs: 1.8f);
 
-            // MAIN LOBBY — Tessa & Devon
+            // MAIN LOBBY — Tessa (Pick(0) Female) & Nadia (Pick(3) Female!)
             count += WireNPCVoice("NPC_Lobby_Chat1", "Tessa", "Classmate",
-                "tessa_lobby", "Wait, you didn't study AT ALL?! Dude, check Room 102's desk before the bell!",
+                "tessa_lobby", "Wait, you didn't study at all?! Check Ms. Nair's desk in Room 102 before the bell!",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.2f, stareSecs: 2.0f);
 
-            count += WireNPCVoice("NPC_Lobby_Chat2", "Devon", "Classmate",
-                "devon_lobby", "I heard Mr. Sterling is super strict today. Do NOT get caught looking sideways!",
+            count += WireNPCVoice("NPC_Lobby_Chat2", "Nadia", "Classmate",
+                "devon_lobby", "I heard Mr. Sterling is in a terrible mood today. Don't get caught looking sideways.",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.2f, stareSecs: 2.0f);
 
-            // CORRIDOR — Yuki & Marcus
+            // CORRIDOR — Yuki (Pick(1) Female) & Marcus (Pick(4) Male)
             count += WireNPCVoice("NPC_Corridor_OpenLocker", "Yuki", "Classmate",
-                "yuki_locker", "Ugh, my locker's jammed again! Wait—did someone drop a phone in here earlier?",
+                "yuki_locker", "Ugh, my locker's stuck again! Wait—did someone drop a phone in here earlier?",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
             count += WireNPCVoice("NPC_Corridor_Noticeboard", "Marcus", "Classmate",
-                "marcus_board", "Did you read the daily notice yet? They actually closed a room today!",
+                "marcus_board", "Did you see the noticeboard? They actually locked off one of the rooms today.",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            // STUDENT LOUNGE — Zoe & Sleepy Noah
-            count += WireNPCVoice("NPC_Lounge_Phone", "Zoe", "Classmate",
-                "zoe_phone", "Hold on, I'm on the phone! Yeah, totally—someone left free ice cream on the snack table!",
+            // STUDENT LOUNGE — Leo (Pick(2) Male!) & Mina (Pick(6) Female!)
+            count += WireNPCVoice("NPC_Lounge_Phone", "Leo", "Classmate",
+                "zoe_phone", "Hold on, I'm on a call... yeah, someone left free ice cream over on the snack table!",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            count += WireNPCVoice("NPC_Lounge_Sofa", "Noah", "Sleepy Classmate",
-                "noah_sofa", "Five minutes till the exam? Nah... ten more seconds of nap first...",
+            count += WireNPCVoice("NPC_Lounge_Sofa", "Mina", "Sleepy Classmate",
+                "noah_sofa", "Five minutes till finals? Just... give me ten more seconds on this sofa...",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            // LIBRARY — Hana & Liam
-            count += WireNPCVoice("NPC_Library_Studier", "Hana", "Library Studier",
-                "hana_library", "Shhh!! Mrs. Vance will murder us if we talk—grab the right theory textbook quietly!",
+            // LIBRARY — Hana (Pick(5) Female) & Sophie (Pick(7) Female!)
+            count += WireNPCVoice("NPC_Library_Studier", "Hana", "Classmate",
+                "hana_library", "Shhh! Mrs. Vance will kick us out if we talk. Grab the right textbook quietly!",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            count += WireNPCVoice("NPC_Library_Browser", "Liam", "Library Browser",
-                "liam_library", "All five theory books look identical from the back—hope you checked which paper it is!",
+            count += WireNPCVoice("NPC_Library_Browser", "Sophie", "Classmate",
+                "liam_library", "All five textbooks look the same from the spine. Make sure you know today's topic first!",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            // SCIENCE LAB — Dev
-            count += WireNPCVoice("NPC_ScienceLab_Student", "Dev", "Lab Partner",
-                "dev_sciencelab", "Whoa, careful! That invisible UV ink only glows when you hold the penlight!",
+            // SCIENCE LAB — Rina (Pick(8) Vita, Female!)
+            count += WireNPCVoice("NPC_ScienceLab_Student", "Rina", "Lab Partner",
+                "dev_sciencelab", "Careful with that beaker! The invisible ink only glows under the penlight.",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            // ROOM 102 — Eva & Kai (after Kai's bottle quest completes, [E] still lets you talk to him!)
-            count += WireNPCVoice("NPC_Class102_Cram2", "Eva", "Cramming Classmate",
-                "eva_class102", "Don't talk to me right now, I'm trying to memorize twelve chapters in four minutes!!",
+            // ROOM 102 — Eva (Pick(9) Female) & Kai (Pick(4) Male)
+            count += WireNPCVoice("NPC_Class102_Cram2", "Eva", "Classmate",
+                "eva_class102", "Don't talk to me right now, I'm trying to memorize twelve chapters in four minutes!",
                 "", "", enableStare: false, angry: true, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
             count += WireNPCVoice("NPC_Class102_Cram1", "Kai", "Best Friend",
-                "", "Thanks again for opening my bottle! Look for my bonus slip behind Washroom Mirror 3!",
+                "", "Thanks again for opening my bottle! Look for my bonus slip behind Washroom Mirror 3.",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
             return count;
@@ -812,8 +812,8 @@ namespace ExamPanic.EditorTools
                 "Needle spikes to 999 Volts! Wait—that's just measuring my current exam anxiety.", "");
             n += WireWorldProp("Sci_MedBox",             WorldPropActionKind.InspectQuip,           "Inspect Lab First-Aid Kit",       "FIRST-AID KIT",
                 "Bandages, eye wash, and zero cures for forgetting to study for 12 years.", "");
-            n += WireWorldProp("Sci_Blackboard",         WorldPropActionKind.ReadBoardOrNote,       "Read Science Lab Chalkboard",     "DR. TAKAHASHI'S BOARD",
-                "\"OPTICAL REAGENT LAB: Luminol + H2O2 -> Blue UV Glow. Mix carefully on Bench 3!\"", "");
+            n += WireWorldProp("Sci_Blackboard",         WorldPropActionKind.ReadBoardOrNote,       "Read Science Lab Chalkboard",     "DR. SATO'S BOARD",
+                "Optical Reagent Lab: Luminol, Peroxide, and Catalyst create an invisible blue UV glow on Bench 3.", "");
 
             // --- CLASSROOM 102 ---
             n += WireWorldProp("Class102_AlarmClock",    WorldPropActionKind.AlarmClockRing,        "Ring Teacher's Alarm Clock",      "ALARM CLOCK", "", "");
@@ -827,7 +827,7 @@ namespace ExamPanic.EditorTools
 
             // --- TEACHER'S ROOM ---
             n += WireWorldProp("Teachers_Kettle",        WorldPropActionKind.InspectQuip,           "Check Faculty Espresso Kettle",   "FACULTY COFFEE",
-                "Triple-strength dark roast. Mr. Pendelton runs entirely on this liquid rocket fuel.", "");
+                "Triple-strength dark roast. Ms. Mercer runs entirely on this liquid rocket fuel.", "");
             n += WireWorldProp("Teachers_Croissant",     WorldPropActionKind.InspectQuip,           "Eye the Faculty Croissant",       "STAFF PASTRY",
                 "Freshly buttered staff-only pastry... better not steal it or Ms. Nair will flunk me on sight!", "");
             n += WireWorldProp("Teachers_Laptop_2",      WorldPropActionKind.InspectQuip,           "Glance at Faculty Laptop",        "STAFF LAPTOP",

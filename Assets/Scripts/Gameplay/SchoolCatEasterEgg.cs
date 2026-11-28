@@ -28,6 +28,10 @@ namespace ExamPanic.Gameplay
         private float currentVert;
         private float currentState;
 
+        private bool snappedToGround;
+        private float lockedGroundY;
+        private int groundSnapFrames;
+
         private static readonly int HashVert  = Animator.StringToHash("Vert");
         private static readonly int HashState = Animator.StringToHash("State");
 
@@ -49,6 +53,102 @@ namespace ExamPanic.Gameplay
         {
             GameObject p = GameObject.FindWithTag("Player");
             if (p != null) playerTr = p.transform;
+            lockedGroundY = SampleFloorHeight(transform.position);
+            transform.position = new Vector3(transform.position.x, lockedGroundY, transform.position.z);
+            homePos = transform.position;
+            walkTarget = homePos;
+        }
+
+        private void LateUpdate()
+        {
+            // Wait 2 frames so ithappy Idle animation evaluates real skeletal pose, then bake exact skinned paw height!
+            if (!snappedToGround)
+            {
+                groundSnapFrames++;
+                if (groundSnapFrames >= 2)
+                {
+                    SnapAnimatedPawsFlushToFloor();
+                    snappedToGround = true;
+                }
+            }
+        }
+
+        private float SampleFloorHeight(Vector3 around)
+        {
+            Ray ray = new Ray(new Vector3(around.x, 1.2f, around.z), Vector3.down);
+            RaycastHit[] hits = Physics.RaycastAll(ray, 2.5f, ~0, QueryTriggerInteraction.Ignore);
+            float bestY = 0f;
+            bool found = false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Transform ht = hits[i].collider.transform;
+                if (ht == transform || ht.IsChildOf(transform)) continue;
+                string n = ht.name.ToLowerInvariant();
+                if (n.Contains("floor") || n.Contains("rug") || n.Contains("carpet"))
+                {
+                    if (!found || hits[i].point.y > bestY)
+                    {
+                        bestY = hits[i].point.y;
+                        found = true;
+                    }
+                }
+            }
+            return found ? bestY : 0.015f;
+        }
+
+        private void SnapAnimatedPawsFlushToFloor()
+        {
+            if (transform.childCount == 0) return;
+            Transform modelChild = null;
+            for (int i = 0; i < transform.childCount; i++)
+            {
+                Transform c = transform.GetChild(i);
+                if (c.name != "PetInteractTrigger") { modelChild = c; break; }
+            }
+            if (modelChild == null) return;
+
+            float groundY = SampleFloorHeight(transform.position);
+            lockedGroundY = groundY;
+            transform.position = new Vector3(transform.position.x, groundY, transform.position.z);
+            homePos.y = groundY;
+            walkTarget.y = groundY;
+
+            // Measure TRUE animated paw world Y via BakeMesh on SkinnedMeshRenderer!
+            float minWorldY = float.MaxValue;
+            SkinnedMeshRenderer[] smrs = modelChild.GetComponentsInChildren<SkinnedMeshRenderer>(false);
+            if (smrs.Length > 0)
+            {
+                Mesh baked = new Mesh();
+                for (int i = 0; i < smrs.Length; i++)
+                {
+                    smrs[i].BakeMesh(baked);
+                    Vector3[] verts = baked.vertices;
+                    Transform t = smrs[i].transform;
+                    for (int v = 0; v < verts.Length; v++)
+                    {
+                        // BakeMesh writes vertices in local space with scale already baked into vertices; convert cleanly to world!
+                        Vector3 wp = t.TransformPoint(new Vector3(
+                            verts[v].x / Mathf.Max(0.0001f, t.lossyScale.x),
+                            verts[v].y / Mathf.Max(0.0001f, t.lossyScale.y),
+                            verts[v].z / Mathf.Max(0.0001f, t.lossyScale.z)
+                        ));
+                        if (wp.y < minWorldY) minWorldY = wp.y;
+                    }
+                }
+                Destroy(baked);
+            }
+            else
+            {
+                Renderer[] rs = modelChild.GetComponentsInChildren<Renderer>(false);
+                for (int i = 0; i < rs.Length; i++)
+                    if (rs[i].bounds.min.y < minWorldY) minWorldY = rs[i].bounds.min.y;
+            }
+
+            if (minWorldY < float.MaxValue * 0.5f)
+            {
+                float deltaY = groundY - minWorldY;
+                modelChild.position += new Vector3(0f, deltaY, 0f);
+            }
         }
 
         private void EnsureColliders()

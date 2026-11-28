@@ -636,8 +636,8 @@ namespace ExamPanic.Gameplay
                         float rate = sittingNextToMaya ? 3.0f : 2.0f;
                         AddUnwrittenMemory(ActiveBlockIndex, dt * rate);
                         NeighborFeedbackText = sittingNextToMaya
-                            ? $"Copying MAYA ({CurrentBlock.question.shapeWordTab} -> Box {CurrentBlock.question.neighborBox}: {CurrentBlock.question.correctValue})!"
-                            : $"Copying SAM ({CurrentBlock.question.shapeWordTab} -> {CurrentBlock.question.correctValue})!";
+                            ? $"Copying Maya — {CurrentBlock.question.correctValue}"
+                            : $"Copying Sam — {CurrentBlock.question.correctValue}";
                     }
                     break;
                 }
@@ -673,7 +673,7 @@ namespace ExamPanic.Gameplay
                         ActiveBlockIndex = matchBlock;
                         AddUnwrittenMemory(matchBlock, dt * 5.0f);
                         libraryMemBlocks.Add(matchBlock);
-                        NeighborFeedbackText = $"Reading Library Crib -> Q{matchBlock + 1}: {ActiveDeal.Blocks[matchBlock].question.clueText}!";
+                        NeighborFeedbackText = $"Library Note (Question {matchBlock + 1}): {ActiveDeal.Blocks[matchBlock].question.clueText}";
                     }
                     else
                     {
@@ -694,7 +694,7 @@ namespace ExamPanic.Gameplay
                 case ExamAction.UVPenlight:
                 {
                     AddUnwrittenMemory(ActiveBlockIndex, dt * 3.5f);
-                    NeighborFeedbackText = $"Silent UV Glow -> {CurrentBlock.question.clueText}";
+                    NeighborFeedbackText = $"UV Penlight: {CurrentBlock.question.clueText}";
                     break;
                 }
 
@@ -706,7 +706,7 @@ namespace ExamPanic.Gameplay
                         ActiveBlockIndex = bIdx;
                         AddUnwrittenMemory(bIdx, dt * 4.2f);
                         bottleMemBlocks.Add(bIdx);
-                        NeighborFeedbackText = $"Squinting at Kai's Bottle Label -> Q{bIdx + 1}: {ActiveDeal.Blocks[bIdx].question.clueText}";
+                        NeighborFeedbackText = $"Kai's Bottle Strip (Question {bIdx + 1}): {ActiveDeal.Blocks[bIdx].question.clueText}";
                     }
                     else
                     {
@@ -724,7 +724,7 @@ namespace ExamPanic.Gameplay
                         KaiState = KaiFavorState.FavorReady;
                         if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.HelpedKaiAtDesk = true;
                         AudioManager.Instance?.PlayPickupSuccess();
-                        DialogueUI.Instance?.ShowInnerThought("KAI", "Lifesaver!! Tap [F] whenever you need me to drop my pencil case and pull the teacher away!", 4.2f);
+                        DialogueUI.Instance?.ShowInnerThought("KAI", "Lifesaver! Tap F whenever you need me to drop my pencil case and pull Mr. Sterling away.", 3.8f);
                     }
                     break;
                 }
@@ -983,7 +983,7 @@ namespace ExamPanic.Gameplay
             TriggerCameraShake(0.22f, 0.06f);
             // Pulls teacher to far corner (X = -3.8, Z = 37.4) for 6.8 seconds!
             InvigilatorAI.Instance?.TriggerDistraction(new Vector3(-3.8f, 0f, 37.4f), "KAI! Pick up every single pen on that floor right now!");
-            DialogueUI.Instance?.ShowInnerThought("KAI", "*Salutes & SMASHES pencil case onto the floor!* Go!! Cheat while she's over here!", 3.6f);
+            DialogueUI.Instance?.ShowInnerThought("KAI", "Go! Look while Mr. Sterling is over here!", 3.4f);
         }
 
         // ==================== 30-SECOND WASHROOM PASS ====================
@@ -1003,7 +1003,7 @@ namespace ExamPanic.Gameplay
             if (InvigilatorAI.Instance != null &&
                 (InvigilatorAI.Instance.State == InvigilatorState.WarningSlam || InvigilatorAI.Instance.State == InvigilatorState.WarningMarch))
             {
-                DialogueUI.Instance?.ShowInnerThought("YOU", "Wait until she finishes yelling before raising my hand!", 2.4f);
+                DialogueUI.Instance?.ShowInnerThought("YOU", "Better wait until Mr. Sterling calms down before raising my hand.", 2.6f);
                 return;
             }
 
@@ -1829,7 +1829,7 @@ namespace ExamPanic.Gameplay
                 {
                     inv.ConfiscateUnderDeskBook();
                     SuspicionPercent = Mathf.Clamp(SuspicionPercent + 25f, 0f, 100f);
-                    DialogueUI.Instance?.ShowInnerThought("SPOT CHECK!", "She searched YOUR desk and CONFISCATED your under-desk textbook!! (+25% Suspicion!)", 4.6f);
+                    DialogueUI.Instance?.ShowInnerThought("MR. STERLING", "What is this textbook doing under your desk?! Hand it over immediately!", 4.0f);
                 }
                 else if (spotSeat == inv.BribedAnswerSeat)
                 {

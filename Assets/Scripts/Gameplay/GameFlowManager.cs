@@ -301,18 +301,38 @@ namespace ExamPanic.Gameplay
         private void BeginOpeningDialogue()
         {
             SetPhase(GamePhase.OpeningDialogue);
+            int day = PermanentRecord.ExamDayNumber;
+            string noticeName = TodayConfig != null ? TodayConfig.GetNoticeHeadline() : "Standard Rules";
+            string closedStr = TodayConfig != null ? TodayConfig.GetClosureSummaryLine() : "All rooms are open today.";
 
-            string noticeStr = TodayConfig != null ? TodayConfig.GetNoticeSummaryLine() : "Standard rules apply.";
-            string closedStr = TodayConfig != null ? TodayConfig.GetClosureSummaryLine() : "All rooms open.";
-
-            DialogueLine[] openingLines =
+            DialogueLine[] openingLines;
+            if (day == 1)
             {
-                new DialogueLine("CLASSMATE", $"WAIT—YOU JUST WOKE UP?! Exam Day #{PermanentRecord.ExamDayNumber} starts in 5 MINUTES!"),
-                new DialogueLine("YOU", "OH NO! I didn't study a SINGLE page!! If I fail this, I'm DONE!"),
-                new DialogueLine("DAILY NOTICE", $"{noticeStr}\n({closedStr})"),
-                new DialogueLine("YOU", "Think fast! Check the Class 102 Teacher's Desk for today's paper slip, raid the Teachers' Lounge for hints, check the Principal's Laptop to bribe classmates or rig seats, or stash a textbook & phone in the washroom!"),
-                new DialogueLine("YOU", "Time is running out! Leave Prep early with [R] to keep a Bell Bonus (up to +10 marks) — and say hi to the school cats if you spot one!")
-            };
+                openingLines = new[]
+                {
+                    new DialogueLine("TESSA", "Hey, wake up! The first final exam starts in five minutes!"),
+                    new DialogueLine("YOU", "Five minutes?! I slept through the whole semester!"),
+                    new DialogueLine("YOU", "Wait... Ms. Nair leaves today's paper slip on her desk in Room 102. If I move fast, I might actually survive this.")
+                };
+            }
+            else if (day == 2)
+            {
+                openingLines = new[]
+                {
+                    new DialogueLine("TESSA", $"Day two already, and Principal Hale tightened the rules: {noticeName}."),
+                    new DialogueLine("TESSA", closedStr),
+                    new DialogueLine("YOU", "Got it. Time to get creative before Mr. Sterling locks those exam doors.")
+                };
+            }
+            else
+            {
+                openingLines = new[]
+                {
+                    new DialogueLine("TESSA", $"Final day of exams! Today's notice is {noticeName}."),
+                    new DialogueLine("TESSA", closedStr),
+                    new DialogueLine("YOU", "Pass this last paper and I graduate from Westwood. Let's make these five minutes count!")
+                };
+            }
 
             DialogueUI.Instance.PlaySequence(openingLines, true, () =>
             {
@@ -388,11 +408,13 @@ namespace ExamPanic.Gameplay
             AudioManager.Instance?.PlayVoiceTeacherStart();
             ExamPhaseController.Instance?.BeginExam(CheatInventory.Instance.AssignedSeatCode, CurrentDeal);
 
-            string bagWarn = !string.IsNullOrEmpty(seized) ? $"[BAG SWEEP!] Your carried {seized} was CONFISCATED at the door! " : "";
+            string bagWarn = !string.IsNullOrEmpty(seized)
+                ? $"Bag sweep at the door! Mr. Sterling confiscated your {seized}. "
+                : "";
             DialogueUI.Instance?.ShowInnerThought(
-                "INVIGILATOR",
-                $"{bagWarn}({CurrentDeal.TheoryDisplayName}) 160s! [P] Paper · [SPACE] Ink · [B] Book · [G] Bribe · [T] Tap · [M] Mirror · [K] Desk Heist · [H] Raise Hand!",
-                5.2f
+                "MR. STERLING",
+                $"{bagWarn}Eyes forward on your own paper. Talking or wandering eyes will not be tolerated. Begin.",
+                4.2f
             );
         }
 

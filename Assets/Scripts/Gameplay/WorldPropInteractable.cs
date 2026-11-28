@@ -198,8 +198,8 @@ namespace ExamPanic.Gameplay
                     flameVfxOrb.SetActive(toggleState);
                     if (toggleState) SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.3f);
                     DialogueUI.Instance?.ShowInnerThought("BUNSEN BURNER",
-                        toggleState ? "*FWOOSH!* Crisp blue lab flame lit! Better turn it off before Dr. Takahashi notices!"
-                                    : "*Click.* Gas valve shut safely. Safety goggles approved!", 3.0f);
+                        toggleState ? "Crisp blue lab flame lit! Better turn it off before Dr. Sato notices."
+                                    : "Gas valve shut safely. Safety goggles approved!", 3.0f);
                     break;
                 }
 

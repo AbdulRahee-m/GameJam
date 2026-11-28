@@ -59,42 +59,62 @@ namespace ExamPanic.Gameplay
             else if (s.CaughtWithMirrorNote){ grade = "F"; headline = "CAUGHT WITH THE MIRROR NOTE"; }
             else if (s.CaughtRedHanded)     { grade = "F"; headline = "CAUGHT RED-HANDED"; }
             else if (!s.Passed || s.FinalScorePercent < 60f) { grade = "F"; headline = "FAILED — NEEDED 60 MARKS"; }
-            else if (s.FinalScorePercent >= 99.9f && s.TeacherWarnings == 0) { grade = "S"; headline = "EXAM RECORD · CLEAN PERFECT"; }
-            else if (s.FinalScorePercent >= 90f)  { grade = "A"; headline = s.FinalScorePercent >= 99.9f ? "EXAM RECORD · PERFECT (1 WARNING)" : "EXAM RECORD · HONOR ROLL"; }
-            else if (s.FinalScorePercent >= 75f)  { grade = "B"; headline = "EXAM RECORD · PASSED"; }
-            else                                  { grade = "C"; headline = "EXAM RECORD · BARELY PASSED"; }
+            else if (s.ExamDayNumber == 3)
+            {
+                grade = s.FinalScorePercent >= 99.9f && s.TeacherWarnings == 0 ? "S" : (s.FinalScorePercent >= 90f ? "A" : (s.FinalScorePercent >= 75f ? "B" : "C"));
+                headline = "WESTWOOD ACADEMY GRADUATE — DIPLOMA EARNED!";
+            }
+            else if (s.FinalScorePercent >= 99.9f && s.TeacherWarnings == 0) { grade = "S"; headline = "EXAM RECORD — CLEAN PERFECT"; }
+            else if (s.FinalScorePercent >= 90f)  { grade = "A"; headline = s.FinalScorePercent >= 99.9f ? "EXAM RECORD — PERFECT" : "EXAM RECORD — HONOR ROLL"; }
+            else if (s.FinalScorePercent >= 75f)  { grade = "B"; headline = "EXAM RECORD — PASSED"; }
+            else                                  { grade = "C"; headline = "EXAM RECORD — BARELY PASSED"; }
 
             headlineText.text = headline;
             gradeStampText.text = grade;
-            incidentText.text = string.IsNullOrEmpty(s.TrueIncidentLine) ? "" : s.TrueIncidentLine;
+            if (s.Passed && s.ExamDayNumber == 3)
+            {
+                string honorTitle = grade == "S" || grade == "A"
+                    ? "Valedictorian of Questionable Ethics — You conquered all 3 Finals Days!"
+                    : "Master of Five-Minute Prep — You survived all 3 Finals Days and graduated!";
+                incidentText.text = honorTitle;
+            }
+            else
+            {
+                incidentText.text = string.IsNullOrEmpty(s.TrueIncidentLine) ? "" : s.TrueIncidentLine;
+            }
 
             int tm = Mathf.FloorToInt(s.ExamTimeLeft / 60f);
             int ts = Mathf.FloorToInt(s.ExamTimeLeft % 60f);
 
             statsLeftText.text =
-                "Exam Day & Notice\n" +
-                "Paper\n" +
-                "Answers correct\n" +
-                "Written + Bell Bonus\n" +
-                "Time remaining\n" +
-                "Warnings / Close calls\n" +
-                "Easter Egg (Cats fed)";
+                "Exam Day\n" +
+                "Subject Paper\n" +
+                "Answers Correct\n" +
+                "Final Score\n" +
+                "Time Remaining\n" +
+                "Warnings & Close Calls\n" +
+                "Campus Pets Befriended";
 
-            string bonusStr = s.BellBonusMarks > 0.05f ? $" (+{s.BellBonusMarks:0.0} bell)" : "";
-            string catStr = s.CatsFedCount >= 3 ? $"{s.CatsFedCount}/3 · FRIEND OF FELINES!" : $"{s.CatsFedCount} / 3";
+            string bonusStr = s.BellBonusMarks > 0.05f ? $" (includes +{s.BellBonusMarks:0.0} early bell bonus)" : "";
+            string catStr = s.CatsFedCount >= 3 ? "All 3 Pets Befriended!" : $"{s.CatsFedCount} of 3";
             statsRightText.text =
-                $"Day #{Mathf.Max(1, s.ExamDayNumber)} · {(string.IsNullOrEmpty(s.DailyNoticeHeadline) ? s.ScenarioName : s.DailyNoticeHeadline)}\n" +
-                $"{(string.IsNullOrEmpty(s.TheoryName) ? s.ScenarioName : s.TheoryName)}  (#{s.RunSeed})\n" +
+                $"Day {Mathf.Max(1, s.ExamDayNumber)} — {(string.IsNullOrEmpty(s.DailyNoticeHeadline) ? s.ScenarioName : s.DailyNoticeHeadline)}\n" +
+                $"{(string.IsNullOrEmpty(s.TheoryName) ? s.ScenarioName : s.TheoryName)}\n" +
                 $"{s.QuestionsCorrect} of {s.QuestionsWritten} written ({s.QuestionsBlank} blank)\n" +
                 $"{Mathf.RoundToInt(s.FinalScorePercent)} / 100{bonusStr}\n" +
                 $"{tm:00}:{ts:00}\n" +
-                $"{s.TeacherWarnings} warn · {s.CloseCalls} close\n" +
+                $"{s.TeacherWarnings} warnings, {s.CloseCalls} close calls\n" +
                 catStr;
 
             canRetryPaper = !s.MissedLateBell;
             rowObjs[0].SetActive(canRetryPaper);
             if (rowLabels[1] != null)
-                rowLabels[1].text = $"Next exam day (Day #{Mathf.Max(1, s.ExamDayNumber) + 1})";
+            {
+                int nextDay = Mathf.Max(1, s.ExamDayNumber) + 1;
+                rowLabels[1].text = nextDay == 3 ? "Continue to Final Day (Day 3)"
+                                  : nextDay > 3  ? $"Continue Endless Finals (Day {nextDay})"
+                                  : $"Continue to Exam Day {nextDay}";
+            }
             selectedIndex = canRetryPaper ? 0 : 1;
             RefreshRowSelection();
             canvas.gameObject.SetActive(true);
