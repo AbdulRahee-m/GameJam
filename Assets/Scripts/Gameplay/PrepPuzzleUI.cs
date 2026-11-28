@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using ExamPanic.UI;
 
 namespace ExamPanic.Gameplay
 {
@@ -584,35 +585,43 @@ namespace ExamPanic.Gameplay
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
 
-            // Backdrop
+            // Backdrop (subtle ink scrim — keeps top-right clock readable!)
+            ExamPanicUITheme th = ExamPanicUITheme.Current;
             GameObject bg = new GameObject("Dim");
             bg.transform.SetParent(go.transform, false);
             RectTransform bRt = bg.AddComponent<RectTransform>();
             bRt.anchorMin = Vector2.zero; bRt.anchorMax = Vector2.one;
             bRt.offsetMin = Vector2.zero; bRt.offsetMax = Vector2.zero;
-            bg.AddComponent<Image>().color = new Color(0.02f, 0.03f, 0.06f, 0.78f);
+            bg.AddComponent<Image>().color = th.WithAlpha(th.ink, 0.62f);
 
-            // Main Card
+            // Main Ink Card with thin Ochre top rule
             GameObject card = new GameObject("PuzzleCard");
             card.transform.SetParent(go.transform, false);
             RectTransform cRt = card.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(920f, 640f);
-            card.AddComponent<Image>().color = new Color(0.075f, 0.10f, 0.155f, 0.98f);
+            cRt.sizeDelta = new Vector2(880f, 600f);
+            card.AddComponent<Image>().color = th.WithAlpha(th.ink, 0.96f);
+
+            GameObject topRule = new GameObject("OchreTopRule");
+            topRule.transform.SetParent(card.transform, false);
+            RectTransform trRt = topRule.AddComponent<RectTransform>();
+            trRt.anchorMin = new Vector2(0f, 1f); trRt.anchorMax = new Vector2(1f, 1f);
+            trRt.pivot = new Vector2(0.5f, 1f); trRt.sizeDelta = new Vector2(0f, 4f);
+            Image trImg = topRule.AddComponent<Image>(); trImg.color = th.ochre; trImg.raycastTarget = false;
 
             // Live Real Prep Clock Header
-            clockText = MakeTxt(card.transform, "Clock", font, 20, FontStyle.Bold, new Color(0.98f, 0.86f, 0.45f),
+            clockText = MakeTxt(card.transform, "Clock", th.displayFont, 24, FontStyle.Bold, th.ivory,
                 TextAnchor.MiddleLeft, new Vector2(0.04f, 0.90f), new Vector2(0.42f, 0.98f));
-            chimeBadgeText = MakeTxt(card.transform, "Chime", font, 16, FontStyle.Bold, new Color(0.45f, 0.94f, 0.68f),
+            chimeBadgeText = MakeTxt(card.transform, "Chime", th.uiFont, 16, FontStyle.Bold, th.lightTeal,
                 TextAnchor.MiddleRight, new Vector2(0.44f, 0.90f), new Vector2(0.84f, 0.98f));
 
-            Button closeBtn = MakeBtn(card.transform, "CloseBtn", font, new Color(0.32f, 0.36f, 0.44f),
-                new Vector2(0.86f, 0.91f), new Vector2(0.97f, 0.97f), "ESC", out _);
+            Button closeBtn = MakeBtn(card.transform, "CloseBtn", th.uiFont, th.teal,
+                new Vector2(0.86f, 0.91f), new Vector2(0.96f, 0.97f), "Leave", out _);
             closeBtn.onClick.AddListener(Close);
 
-            titleText = MakeTxt(card.transform, "Title", font, 28, FontStyle.Bold, Color.white,
+            titleText = MakeTxt(card.transform, "Title", th.displayFont, 34, FontStyle.Bold, th.ivory,
                 TextAnchor.MiddleCenter, new Vector2(0.04f, 0.81f), new Vector2(0.96f, 0.89f));
-            subtitleText = MakeTxt(card.transform, "Sub", font, 17, FontStyle.Normal, new Color(0.84f, 0.88f, 0.95f),
+            subtitleText = MakeTxt(card.transform, "Sub", th.uiFont, 18, FontStyle.Normal, th.sage,
                 TextAnchor.MiddleCenter, new Vector2(0.05f, 0.74f), new Vector2(0.95f, 0.81f));
 
             // --- BUILD BOTTLE SUBPANEL ---

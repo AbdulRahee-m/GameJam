@@ -1,12 +1,16 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using ExamPanic.UI;
 
 namespace ExamPanic.Gameplay
 {
     /// <summary>
-    /// Crisp Launch Menu Overlay:
-    /// Primary Button: "SIT THE EXAM" (instant 2-min Exam at B2 beside Maya & Kai — first decision in seconds!)
-    /// Secondary Button: "SCHOOL RUN · START IN THE CORRIDOR" (90s Prep with Kai's Bottle & Library Cart + 35s Rush + 2-min Exam!)
+    /// Editorial Left-Edge Start Menu:
+    /// Narrow matte Ink (#162F39) horizontal fade scrim on the left 34% of the live 3D corridor,
+    /// Archivo Narrow Bold two-line title, one short tagline, and two plain rows ("Sit the exam", "School run")
+    /// with ivory pointer + short ochre underline, full keyboard (Up/Down/Enter/Space) and mouse support.
     /// </summary>
     public class StartMenuUI : MonoBehaviour
     {
@@ -15,7 +19,13 @@ namespace ExamPanic.Gameplay
         public bool IsOpen { get; private set; }
 
         private Canvas canvas;
-        private Text scenarioBadge;
+        private int selectedIndex;
+        private bool activatedThisOpen;
+        private float openGuardTimer;
+
+        private readonly Text[] rowPointers = new Text[2];
+        private readonly Text[] rowLabels = new Text[2];
+        private readonly Image[] rowUnderlines = new Image[2];
 
         private void Awake()
         {
@@ -26,20 +36,18 @@ namespace ExamPanic.Gameplay
             }
             Instance = this;
             SeatingChartUI.EnsureEventSystem();
-            BuildMenuUI();
+            BuildStartMenuUI();
         }
 
-        public void Show(ExamScenarioKind nextScenario)
+        public void Show(ExamScenarioKind ignoredScenario)
         {
             IsOpen = true;
+            activatedThisOpen = false;
+            openGuardTimer = 0.16f;
+            selectedIndex = 0; // Restore clean focus to "Sit the exam"
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            if (scenarioBadge != null)
-            {
-                scenarioBadge.text = nextScenario == ExamScenarioKind.MixedPapers
-                    ? "TODAY'S PAPER: MIXED PAPERS  •  Switch sides when booklets mismatch!"
-                    : "TODAY'S PAPER: SILENT HALL  •  Watch out for paper-rustle listening sections!";
-            }
+            RefreshRowSelection();
             canvas.gameObject.SetActive(true);
         }
 
@@ -49,10 +57,77 @@ namespace ExamPanic.Gameplay
             if (canvas != null) canvas.gameObject.SetActive(false);
         }
 
-        private void BuildMenuUI()
+        private void Update()
         {
-            Font font = Resources.Load<Font>("Fonts/UI_InterSemiBold");
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (!IsOpen || activatedThisOpen) return;
+            if (openGuardTimer > 0f) { openGuardTimer -= Time.unscaledDeltaTime; return; }
+
+            Keyboard kb = Keyboard.current;
+            if (kb == null) return;
+
+            if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame)
+                SetSelected(1);
+            else if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame)
+                SetSelected(0);
+            else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
+                ActivateSelected();
+        }
+
+        private void SetSelected(int idx)
+        {
+            idx = Mathf.Clamp(idx, 0, 1);
+            if (selectedIndex == idx) return;
+            selectedIndex = idx;
+            AudioManager.Instance?.PlayDialogueBlip();
+            RefreshRowSelection();
+        }
+
+        private void ActivateRow(int idx)
+        {
+            if (!IsOpen || activatedThisOpen || openGuardTimer > 0f) return;
+            selectedIndex = Mathf.Clamp(idx, 0, 1);
+            ActivateSelected();
+        }
+
+        private void ActivateSelected()
+        {
+            if (activatedThisOpen) return;
+            activatedThisOpen = true;
+            AudioManager.Instance?.PlayDialogueBlip();
+
+            if (selectedIndex == 0)
+                GameFlowManager.Instance?.StartInstantExamRun();
+            else
+                GameFlowManager.Instance?.StartSchoolRun();
+        }
+
+        private void RefreshRowSelection()
+        {
+            ExamPanicUITheme th = ExamPanicUITheme.Current;
+            for (int i = 0; i < 2; i++)
+            {
+                bool active = (i == selectedIndex);
+                if (rowPointers[i] != null)
+                {
+                    rowPointers[i].text = active ? "▸" : "";
+                    rowPointers[i].color = th.ivory;
+                }
+                if (rowLabels[i] != null)
+                {
+                    rowLabels[i].color = active ? th.ivory : th.sage;
+                    rowLabels[i].fontStyle = active ? FontStyle.Bold : FontStyle.Normal;
+                }
+                if (rowUnderlines[i] != null)
+                {
+                    rowUnderlines[i].enabled = active;
+                    rowUnderlines[i].color = th.ochre;
+                }
+            }
+        }
+
+        private void BuildStartMenuUI()
+        {
+            ExamPanicUITheme th = ExamPanicUITheme.Current;
 
             GameObject go = new GameObject("StartMenu_Canvas");
             go.transform.SetParent(transform, false);
@@ -66,88 +141,161 @@ namespace ExamPanic.Gameplay
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
 
-            // Subtle translucent dark vignette so the 3D school corridor glows behind the menu!
-            GameObject bg = new GameObject("Backdrop");
-            bg.transform.SetParent(go.transform, false);
-            RectTransform bRt = bg.AddComponent<RectTransform>();
-            bRt.anchorMin = Vector2.zero; bRt.anchorMax = Vector2.one;
-            bRt.offsetMin = Vector2.zero; bRt.offsetMax = Vector2.zero;
-            bg.AddComponent<Image>().color = new Color(0.03f, 0.045f, 0.08f, 0.72f);
+            // Left-edge matte Ink horizontal gradient scrim (left 37%, fading smoothly into the sunlit corridor!)
+            GameObject scrim = new GameObject("LeftInkScrim");
+            scrim.transform.SetParent(go.transform, false);
+            RectTransform scRt = scrim.AddComponent<RectTransform>();
+            scRt.anchorMin = new Vector2(0f, 0f);
+            scRt.anchorMax = new Vector2(0.40f, 1f);
+            scRt.offsetMin = Vector2.zero;
+            scRt.offsetMax = Vector2.zero;
+            RawImage scImg = scrim.AddComponent<RawImage>();
+            scImg.texture = CreateLeftFadeTexture(th.ink);
+            scImg.raycastTarget = false;
 
-            // Center hero card
-            GameObject card = new GameObject("HeroCard");
-            card.transform.SetParent(go.transform, false);
-            RectTransform cRt = card.AddComponent<RectTransform>();
-            cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(860f, 540f);
-            card.AddComponent<Image>().color = new Color(0.07f, 0.095f, 0.145f, 0.96f);
+            // Left-anchored content column (~5% inset from left = 96px at 1920x1080)
+            GameObject col = new GameObject("MenuColumn");
+            col.transform.SetParent(go.transform, false);
+            RectTransform cRt = col.AddComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0.05f, 0.22f);
+            cRt.anchorMax = new Vector2(0.35f, 0.80f);
+            cRt.offsetMin = Vector2.zero;
+            cRt.offsetMax = Vector2.zero;
 
-            // Top gold trim
-            GameObject trim = new GameObject("GoldTop");
-            trim.transform.SetParent(card.transform, false);
-            RectTransform trRt = trim.AddComponent<RectTransform>();
-            trRt.anchorMin = new Vector2(0f, 1f); trRt.anchorMax = new Vector2(1f, 1f);
-            trRt.pivot = new Vector2(0.5f, 1f);
-            trRt.sizeDelta = new Vector2(0f, 6f);
-            trim.AddComponent<Image>().color = new Color(0.98f, 0.80f, 0.28f, 1f);
+            // Two-line Archivo Narrow Bold title
+            GameObject tGO = new GameObject("Title");
+            tGO.transform.SetParent(col.transform, false);
+            RectTransform tRt = tGO.AddComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0f, 0.62f);
+            tRt.anchorMax = new Vector2(1f, 1f);
+            tRt.offsetMin = Vector2.zero;
+            tRt.offsetMax = Vector2.zero;
+            Text title = tGO.AddComponent<Text>();
+            title.font = th.displayFont;
+            title.text = "EXAM\nPANIC";
+            title.fontSize = 104;
+            title.lineSpacing = 0.86f;
+            title.fontStyle = FontStyle.Bold;
+            title.color = th.ivory;
+            title.alignment = TextAnchor.LowerLeft;
+            title.raycastTarget = false;
 
-            MakeTxt(card.transform, "Title", font, 56, FontStyle.Bold, new Color(0.99f, 0.88f, 0.46f),
-                new Vector2(0.05f, 0.76f), new Vector2(0.95f, 0.94f)).text = "EXAM PANIC";
+            // One short tagline below title
+            GameObject subGO = new GameObject("Tagline");
+            subGO.transform.SetParent(col.transform, false);
+            RectTransform subRt = subGO.AddComponent<RectTransform>();
+            subRt.anchorMin = new Vector2(0f, 0.49f);
+            subRt.anchorMax = new Vector2(1f, 0.60f);
+            subRt.offsetMin = Vector2.zero;
+            subRt.offsetMax = Vector2.zero;
+            Text sub = subGO.AddComponent<Text>();
+            sub.font = th.uiFont;
+            sub.text = "Two minutes to pass. One hall pass to gamble.";
+            sub.fontSize = 22;
+            sub.color = th.sage;
+            sub.alignment = TextAnchor.UpperLeft;
+            sub.raycastTarget = false;
 
-            MakeTxt(card.transform, "Tagline", font, 20, FontStyle.Normal, new Color(0.88f, 0.92f, 0.97f),
-                new Vector2(0.08f, 0.62f), new Vector2(0.92f, 0.76f)).text =
-                "Two minutes to pass. Maya knows the answers. Kai needs one from you.\nThere's a folded answer key behind Mirror 2 — and the teacher gives you 30 seconds.";
+            // Two plain interactive rows (68px hit targets!)
+            BuildMenuRow(col.transform, 0, "Sit the exam", new Vector2(0f, 0.29f), new Vector2(0.86f, 0.41f), th);
+            BuildMenuRow(col.transform, 1, "School run",   new Vector2(0f, 0.14f), new Vector2(0.86f, 0.26f), th);
 
-            scenarioBadge = MakeTxt(card.transform, "ScenarioBadge", font, 16, FontStyle.Bold, new Color(0.45f, 0.88f, 1f),
-                new Vector2(0.06f, 0.52f), new Vector2(0.94f, 0.61f));
+            // Subtle minimal keyboard hint at bottom of left column
+            GameObject hintGO = new GameObject("NavHint");
+            hintGO.transform.SetParent(col.transform, false);
+            RectTransform hRt = hintGO.AddComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0f, 0f);
+            hRt.anchorMax = new Vector2(1f, 0.08f);
+            hRt.offsetMin = Vector2.zero;
+            hRt.offsetMax = Vector2.zero;
+            Text hint = hintGO.AddComponent<Text>();
+            hint.font = th.uiFont;
+            hint.text = "Up / Down · Enter or click";
+            hint.fontSize = 16;
+            hint.color = th.WithAlpha(th.sage, 0.72f);
+            hint.alignment = TextAnchor.LowerLeft;
+            hint.raycastTarget = false;
 
-            // PRIMARY BUTTON: SIT THE EXAM
-            Button btnExam = MakeBtn(card.transform, "SitExamBtn", font, new Color(0.16f, 0.64f, 0.40f),
-                new Vector2(0.12f, 0.30f), new Vector2(0.88f, 0.47f),
-                "SIT THE EXAM  (Instant Start · Seat B2 · 2:00)");
-            btnExam.onClick.AddListener(() => GameFlowManager.Instance?.StartInstantExamRun());
-
-            // SECONDARY BUTTON: SCHOOL RUN (CORRIDOR PREP)
-            Button btnSchool = MakeBtn(card.transform, "SchoolRunBtn", font, new Color(0.18f, 0.44f, 0.78f),
-                new Vector2(0.12f, 0.13f), new Vector2(0.88f, 0.27f),
-                "SCHOOL RUN · START IN THE CORRIDOR  (90s Prep Favors + Exam)");
-            btnSchool.onClick.AddListener(() => GameFlowManager.Instance?.StartSchoolRun());
-
-            MakeTxt(card.transform, "ControlsFooter", font, 15, FontStyle.Normal, new Color(0.68f, 0.76f, 0.86f),
-                new Vector2(0.05f, 0.02f), new Vector2(0.95f, 0.11f)).text =
-                "Exam Controls: [A/D] Lean Peek  •  [SPACE] Write  •  [S] Cover  •  [H] Raise Hand (30s Pass)  •  [F] Kai  •  [Enter] Hand In";
-
+            RefreshRowSelection();
             go.SetActive(false);
         }
 
-        private static Button MakeBtn(Transform parent, string name, Font font, Color col,
-            Vector2 aMin, Vector2 aMax, string label)
+        private void BuildMenuRow(Transform parent, int index, string label, Vector2 aMin, Vector2 aMax, ExamPanicUITheme th)
         {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            RectTransform rt = go.AddComponent<RectTransform>();
+            GameObject row = new GameObject($"Row_{index}");
+            row.transform.SetParent(parent, false);
+            RectTransform rt = row.AddComponent<RectTransform>();
             rt.anchorMin = aMin; rt.anchorMax = aMax;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
-            Image img = go.AddComponent<Image>();
-            img.color = col;
-            Button b = go.AddComponent<Button>();
-            b.targetGraphic = img;
-            MakeTxt(go.transform, "Txt", font, 22, FontStyle.Bold, Color.white, Vector2.zero, Vector2.one).text = label;
-            return b;
+
+            // Transparent hit target (full 64-72px row clickable!)
+            Image hit = row.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0.001f);
+            Button btn = row.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            int captured = index;
+            btn.onClick.AddListener(() => ActivateRow(captured));
+
+            EventTrigger et = row.AddComponent<EventTrigger>();
+            var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            enter.callback.AddListener(_ => SetSelected(captured));
+            et.triggers.Add(enter);
+
+            // Selection pointer (▸)
+            GameObject pGO = new GameObject("Pointer");
+            pGO.transform.SetParent(row.transform, false);
+            RectTransform pRt = pGO.AddComponent<RectTransform>();
+            pRt.anchorMin = new Vector2(0f, 0.14f); pRt.anchorMax = new Vector2(0.08f, 0.92f);
+            pRt.offsetMin = Vector2.zero; pRt.offsetMax = Vector2.zero;
+            Text pTxt = pGO.AddComponent<Text>();
+            pTxt.font = th.uiFont;
+            pTxt.fontSize = 30;
+            pTxt.color = th.ivory;
+            pTxt.alignment = TextAnchor.MiddleLeft;
+            pTxt.raycastTarget = false;
+            rowPointers[index] = pTxt;
+
+            // Row label (sentence case!)
+            GameObject lGO = new GameObject("Label");
+            lGO.transform.SetParent(row.transform, false);
+            RectTransform lRt = lGO.AddComponent<RectTransform>();
+            lRt.anchorMin = new Vector2(0.09f, 0.14f); lRt.anchorMax = new Vector2(1f, 0.92f);
+            lRt.offsetMin = Vector2.zero; lRt.offsetMax = Vector2.zero;
+            Text lTxt = lGO.AddComponent<Text>();
+            lTxt.font = th.uiFont;
+            lTxt.text = label;
+            lTxt.fontSize = 34;
+            lTxt.color = th.ivory;
+            lTxt.alignment = TextAnchor.MiddleLeft;
+            lTxt.raycastTarget = false;
+            rowLabels[index] = lTxt;
+
+            // Short ochre underline beneath active label
+            GameObject uGO = new GameObject("OchreUnderline");
+            uGO.transform.SetParent(row.transform, false);
+            RectTransform uRt = uGO.AddComponent<RectTransform>();
+            uRt.anchorMin = new Vector2(0.09f, 0.04f); uRt.anchorMax = new Vector2(0.56f, 0.09f);
+            uRt.offsetMin = Vector2.zero; uRt.offsetMax = Vector2.zero;
+            Image uImg = uGO.AddComponent<Image>();
+            uImg.color = th.ochre;
+            uImg.raycastTarget = false;
+            rowUnderlines[index] = uImg;
         }
 
-        private static Text MakeTxt(Transform parent, string name, Font font, int size, FontStyle style,
-            Color col, Vector2 aMin, Vector2 aMax)
+        private static Texture2D CreateLeftFadeTexture(Color ink)
         {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            RectTransform rt = go.AddComponent<RectTransform>();
-            rt.anchorMin = aMin; rt.anchorMax = aMax;
-            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
-            Text t = go.AddComponent<Text>();
-            t.font = font; t.fontSize = size; t.fontStyle = style;
-            t.color = col; t.alignment = TextAnchor.MiddleCenter;
-            return t;
+            int w = 96;
+            Texture2D tex = new Texture2D(w, 1, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int x = 0; x < w; x++)
+            {
+                float nx = x / (float)(w - 1);
+                // Solid matte ink on left 55%, then soft feather into corridor!
+                float a = nx < 0.52f ? 0.92f : Mathf.Pow(1f - (nx - 0.52f) / 0.48f, 1.55f) * 0.92f;
+                tex.SetPixel(x, 0, new Color(ink.r, ink.g, ink.b, a));
+            }
+            tex.Apply();
+            return tex;
         }
     }
 }

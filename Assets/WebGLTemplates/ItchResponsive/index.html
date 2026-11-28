@@ -10,9 +10,9 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #0d1117;
+      background: #162F39;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #f0f4f8;
+      color: #F5EBD7;
     }
     #unity-container {
       position: fixed;
@@ -22,13 +22,13 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #0d1117;
+      background: #162F39;
     }
     #unity-canvas {
       width: 100%;
       height: 100%;
       display: block;
-      background: #0d1117;
+      background: #162F39;
       cursor: pointer;
     }
     #loading-overlay {
@@ -39,51 +39,49 @@
       align-items: center;
       justify-content: center;
       gap: 16px;
-      background: radial-gradient(circle at center, #182232 0%, #0d1117 75%);
+      background: #162F39;
       z-index: 10;
       transition: opacity 0.35s ease;
     }
     #loading-title {
-      font-size: 28px;
+      font-size: 32px;
       font-weight: 800;
-      letter-spacing: 2px;
+      letter-spacing: 3px;
       text-transform: uppercase;
-      color: #fbeea4;
+      color: #F5EBD7;
     }
     #loading-bar-bg {
-      width: min(360px, 78vw);
-      height: 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
+      width: min(340px, 76vw);
+      height: 6px;
+      background: rgba(52, 107, 107, 0.45);
       overflow: hidden;
     }
     #loading-bar-fill {
       width: 0%;
       height: 100%;
-      background: linear-gradient(90deg, #2ca9ff, #5ce1e6);
-      border-radius: 999px;
+      background: #B7873E;
       transition: width 0.12s linear;
     }
     #loading-status {
       font-size: 13px;
-      color: #9fb1c6;
+      color: #C6D1BA;
     }
+    /* Positioned top-left so it NEVER overlaps the top-right Countdown Clock! */
     #fullscreen-btn {
       position: fixed;
-      right: 14px;
-      top: 14px;
+      left: 14px;
+      top: 12px;
       z-index: 20;
-      padding: 7px 12px;
-      border: 1px solid rgba(255,255,255,0.22);
-      border-radius: 8px;
-      background: rgba(13, 17, 23, 0.72);
-      color: #f0f4f8;
+      padding: 6px 11px;
+      border: 1px solid rgba(245, 235, 215, 0.32);
+      border-radius: 3px;
+      background: rgba(22, 47, 57, 0.82);
+      color: #F5EBD7;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      backdrop-filter: blur(4px);
     }
-    #fullscreen-btn:hover { background: rgba(44, 169, 255, 0.35); }
+    #fullscreen-btn:hover { border-color: #B7873E; color: #F5EBD7; background: rgba(52, 107, 107, 0.85); }
   </style>
 </head>
 <body>
@@ -132,7 +130,7 @@
       fsBtn.addEventListener("click", () => unityInstance.SetFullscreen(1));
     }).catch((err) => {
       statusTxt.textContent = "Failed to load WebGL: " + err;
-      statusTxt.style.color = "#ff7b72";
+      statusTxt.style.color = "#E08072";
     });
   </script>
 </body>

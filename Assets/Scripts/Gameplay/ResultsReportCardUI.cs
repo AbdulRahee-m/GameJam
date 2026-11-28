@@ -1,13 +1,16 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using ExamPanic.UI;
 
 namespace ExamPanic.Gameplay
 {
     /// <summary>
-    /// Final School Report Card screen:
-    /// - Single-source-of-truth Grade Stamp (S: 100 & 0 warnings, A: 90+ or 100 w/ warn, B: 75+, C: 60+, F: <60/Caught/Absent)
-    /// - One TRUE event-verified incident line from ExamEventLedger (never fabricated!)
-    /// - Includes Close Calls, Warnings, Scenario, Seed, and two prominent choices: "Retry this paper" & "New paper" + School Run!
+    /// Editorial Paper Report Card:
+    /// Modest Ivory (#F5EBD7) printed exam transcript sheet with deep Ink (#162F39) text,
+    /// thin Teal (#346B6B) ruled rows, a Brick Red (#9E3E35) tilted grading-pencil stamp,
+    /// one honest recorded incident line, and the exact same keyboard/mouse row nav as the start menu!
     /// </summary>
     public class ResultsReportCardUI : MonoBehaviour
     {
@@ -15,11 +18,19 @@ namespace ExamPanic.Gameplay
 
         private Canvas canvas;
         private Text headlineText;
-        private Text gradeStampText;
-        private Image gradeStampBg;
         private Text incidentText;
-        private Text statsText;
-        private GameObject retryBtnObj;
+        private Text gradeStampText;
+        private Text statsLeftText;
+        private Text statsRightText;
+
+        private readonly GameObject[] rowObjs = new GameObject[3];
+        private readonly Text[] rowPointers = new Text[3];
+        private readonly Text[] rowLabels = new Text[3];
+        private readonly Image[] rowUnderlines = new Image[3];
+        private bool canRetryPaper = true;
+        private int selectedIndex;
+        private bool isOpen;
+        private float openGuardTimer;
 
         private void Awake()
         {
@@ -30,101 +41,136 @@ namespace ExamPanic.Gameplay
             }
             Instance = this;
             SeatingChartUI.EnsureEventSystem();
-            BuildResultsUI();
+            BuildPaperReportCardUI();
         }
 
         public void ShowResults(ExamRunSummary s)
         {
+            isOpen = true;
+            openGuardTimer = 0.20f;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
             string grade;
             string headline;
-            Color stampCol;
 
-            if (s.MissedLateBell)
-            {
-                grade = "F";
-                headline = "LOCKED OUT OF THE EXAM HALL!";
-                stampCol = new Color(0.86f, 0.18f, 0.18f);
-            }
-            else if (s.AbsentAtBell)
-            {
-                grade = "F";
-                headline = "ABSENT WHEN PAPERS WERE COLLECTED!";
-                stampCol = new Color(0.86f, 0.16f, 0.16f);
-            }
-            else if (s.CaughtWithMirrorNote)
-            {
-                grade = "F";
-                headline = "CAUGHT WITH THE MIRROR NOTE!";
-                stampCol = new Color(0.90f, 0.12f, 0.14f);
-            }
-            else if (s.CaughtRedHanded)
-            {
-                grade = "F";
-                headline = "CAUGHT RED-HANDED!";
-                stampCol = new Color(0.88f, 0.14f, 0.14f);
-            }
-            else if (!s.Passed || s.FinalScorePercent < 60f)
-            {
-                grade = "F";
-                headline = "FAILED — NEEDED 60 MARKS TO PASS";
-                stampCol = new Color(0.84f, 0.22f, 0.18f);
-            }
-            else if (s.FinalScorePercent >= 99.9f && s.TeacherWarnings == 0)
-            {
-                grade = "S";
-                headline = "S · CLEAN MASTERMIND!";
-                stampCol = new Color(0.96f, 0.76f, 0.14f);
-            }
-            else if (s.FinalScorePercent >= 90f)
-            {
-                grade = "A";
-                headline = s.FinalScorePercent >= 99.9f ? "A · PERFECT SCORE (1 WARNING)" : "A · HONOR ROLL!";
-                stampCol = new Color(0.18f, 0.76f, 0.42f);
-            }
-            else if (s.FinalScorePercent >= 75f)
-            {
-                grade = "B";
-                headline = "B · SMOOTH OPERATOR!";
-                stampCol = new Color(0.22f, 0.64f, 0.92f);
-            }
-            else
-            {
-                grade = "C";
-                headline = "C · BARELY SURVIVED!";
-                stampCol = new Color(0.92f, 0.62f, 0.20f);
-            }
+            if (s.MissedLateBell)           { grade = "F"; headline = "LOCKED OUT AT THE LATE BELL"; }
+            else if (s.AbsentAtBell)        { grade = "F"; headline = "ABSENT WHEN PAPERS WERE COLLECTED"; }
+            else if (s.CaughtWithMirrorNote){ grade = "F"; headline = "CAUGHT WITH THE MIRROR NOTE"; }
+            else if (s.CaughtRedHanded)     { grade = "F"; headline = "CAUGHT RED-HANDED"; }
+            else if (!s.Passed || s.FinalScorePercent < 60f) { grade = "F"; headline = "FAILED — NEEDED 60 MARKS"; }
+            else if (s.FinalScorePercent >= 99.9f && s.TeacherWarnings == 0) { grade = "S"; headline = "EXAM RECORD · CLEAN PERFECT"; }
+            else if (s.FinalScorePercent >= 90f)  { grade = "A"; headline = s.FinalScorePercent >= 99.9f ? "EXAM RECORD · PERFECT (1 WARNING)" : "EXAM RECORD · HONOR ROLL"; }
+            else if (s.FinalScorePercent >= 75f)  { grade = "B"; headline = "EXAM RECORD · PASSED"; }
+            else                                  { grade = "C"; headline = "EXAM RECORD · BARELY PASSED"; }
 
             headlineText.text = headline;
             gradeStampText.text = grade;
-            gradeStampBg.color = stampCol;
-            incidentText.text = string.IsNullOrEmpty(s.TrueIncidentLine) ? "Exam concluded." : $"\"{s.TrueIncidentLine}\"";
+            incidentText.text = string.IsNullOrEmpty(s.TrueIncidentLine) ? "" : s.TrueIncidentLine;
 
             int tm = Mathf.FloorToInt(s.ExamTimeLeft / 60f);
             int ts = Mathf.FloorToInt(s.ExamTimeLeft % 60f);
-            statsText.text =
-                $"Paper Scenario:        {s.ScenarioName}  (Seed #{s.RunSeed})\n" +
-                $"Final Written Score:  {Mathf.RoundToInt(s.FinalScorePercent)} / 100\n" +
-                $"Teacher Warnings:     {s.TeacherWarnings}\n" +
-                $"Close Calls:            {s.CloseCalls}\n" +
-                $"Times Peeked / Read: {s.TimesPeeked}\n" +
-                $"Exam Time Left:        {tm:00}:{ts:00}";
 
-            retryBtnObj.SetActive(!s.MissedLateBell);
+            statsLeftText.text =
+                "Paper\n" +
+                "Written score\n" +
+                "Time remaining\n" +
+                "Teacher warnings\n" +
+                "Close calls";
+
+            statsRightText.text =
+                $"{s.ScenarioName}  (#{s.RunSeed})\n" +
+                $"{Mathf.RoundToInt(s.FinalScorePercent)} / 100\n" +
+                $"{tm:00}:{ts:00}\n" +
+                $"{s.TeacherWarnings}\n" +
+                $"{s.CloseCalls}";
+
+            canRetryPaper = !s.MissedLateBell;
+            rowObjs[0].SetActive(canRetryPaper);
+            selectedIndex = canRetryPaper ? 0 : 1;
+            RefreshRowSelection();
             canvas.gameObject.SetActive(true);
         }
 
         public void Hide()
         {
+            isOpen = false;
             if (canvas != null) canvas.gameObject.SetActive(false);
         }
 
-        private void BuildResultsUI()
+        private void Update()
         {
-            Font font = Resources.Load<Font>("Fonts/UI_InterSemiBold");
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (!isOpen) return;
+            if (openGuardTimer > 0f) { openGuardTimer -= Time.unscaledDeltaTime; return; }
+
+            Keyboard kb = Keyboard.current;
+            if (kb == null) return;
+
+            int minIdx = canRetryPaper ? 0 : 1;
+            if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame)
+                SetSelected(Mathf.Min(2, selectedIndex + 1));
+            else if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame)
+                SetSelected(Mathf.Max(minIdx, selectedIndex - 1));
+            else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
+                ActivateSelected();
+        }
+
+        private void SetSelected(int idx)
+        {
+            if (idx == 0 && !canRetryPaper) idx = 1;
+            idx = Mathf.Clamp(idx, 0, 2);
+            if (selectedIndex == idx) return;
+            selectedIndex = idx;
+            AudioManager.Instance?.PlayDialogueBlip();
+            RefreshRowSelection();
+        }
+
+        private void ActivateRow(int idx)
+        {
+            if (!isOpen || openGuardTimer > 0f) return;
+            SetSelected(idx);
+            ActivateSelected();
+        }
+
+        private void ActivateSelected()
+        {
+            isOpen = false;
+            AudioManager.Instance?.PlayDialogueBlip();
+            if (selectedIndex == 0 && canRetryPaper)
+                GameFlowManager.Instance?.RetryThisPaper();
+            else if (selectedIndex == 1)
+                GameFlowManager.Instance?.StartNewPaper();
+            else
+                GameFlowManager.Instance?.OpenStartMenu();
+        }
+
+        private void RefreshRowSelection()
+        {
+            ExamPanicUITheme th = ExamPanicUITheme.Current;
+            for (int i = 0; i < 3; i++)
+            {
+                bool active = (i == selectedIndex);
+                if (rowPointers[i] != null)
+                {
+                    rowPointers[i].text = active ? "▸" : "";
+                    rowPointers[i].color = th.ink;
+                }
+                if (rowLabels[i] != null)
+                {
+                    rowLabels[i].color = active ? th.ink : th.teal;
+                    rowLabels[i].fontStyle = active ? FontStyle.Bold : FontStyle.Normal;
+                }
+                if (rowUnderlines[i] != null)
+                {
+                    rowUnderlines[i].enabled = active;
+                    rowUnderlines[i].color = th.ochre;
+                }
+            }
+        }
+
+        private void BuildPaperReportCardUI()
+        {
+            ExamPanicUITheme th = ExamPanicUITheme.Current;
 
             GameObject go = new GameObject("ResultsCard_Canvas");
             go.transform.SetParent(transform, false);
@@ -138,71 +184,132 @@ namespace ExamPanic.Gameplay
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
 
+            // Subtle dark Ink backdrop
             GameObject bg = new GameObject("Backdrop");
             bg.transform.SetParent(go.transform, false);
             RectTransform bRt = bg.AddComponent<RectTransform>();
             bRt.anchorMin = Vector2.zero; bRt.anchorMax = Vector2.one;
             bRt.offsetMin = Vector2.zero; bRt.offsetMax = Vector2.zero;
-            bg.AddComponent<Image>().color = new Color(0.03f, 0.04f, 0.07f, 0.86f);
+            Image bgImg = bg.AddComponent<Image>();
+            bgImg.color = th.WithAlpha(th.ink, 0.78f);
+            bgImg.raycastTarget = false;
 
-            GameObject card = new GameObject("ReportCard");
-            card.transform.SetParent(go.transform, false);
-            RectTransform cRt = card.AddComponent<RectTransform>();
+            // Modest printed Ivory (#F5EBD7) Report Card paper sheet!
+            GameObject sheet = new GameObject("IvoryReportSheet");
+            sheet.transform.SetParent(go.transform, false);
+            RectTransform cRt = sheet.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(880f, 600f);
-            card.AddComponent<Image>().color = new Color(0.08f, 0.11f, 0.16f, 0.98f);
+            cRt.sizeDelta = new Vector2(780f, 640f);
+            Image sheetImg = sheet.AddComponent<Image>();
+            sheetImg.color = th.ivory;
+            sheetImg.raycastTarget = false;
 
-            headlineText = MakeTxt(card.transform, "Headline", font, 30, FontStyle.Bold, new Color(0.99f, 0.88f, 0.48f),
-                TextAnchor.MiddleCenter, new Vector2(0.05f, 0.83f), new Vector2(0.95f, 0.95f));
+            // Crisp top Teal rule
+            MakeRule(sheet.transform, th.teal, new Vector2(0.06f, 0.855f), new Vector2(0.94f, 0.862f));
 
-            GameObject stamp = new GameObject("GradeStamp");
-            stamp.transform.SetParent(card.transform, false);
+            headlineText = MakeTxt(sheet.transform, "Headline", th.displayFont, 38, FontStyle.Bold, th.ink,
+                TextAnchor.MiddleLeft, new Vector2(0.06f, 0.87f), new Vector2(0.76f, 0.96f));
+
+            // Brick Red (#9E3E35) Tilted Grading-Pencil Stamp (clears ruled table cleanly!)
+            GameObject stamp = new GameObject("BrickRedStamp");
+            stamp.transform.SetParent(sheet.transform, false);
             RectTransform sRt = stamp.AddComponent<RectTransform>();
-            sRt.anchorMin = new Vector2(0.75f, 0.45f); sRt.anchorMax = new Vector2(0.94f, 0.77f);
+            sRt.anchorMin = new Vector2(0.79f, 0.72f); sRt.anchorMax = new Vector2(0.95f, 0.94f);
             sRt.offsetMin = Vector2.zero; sRt.offsetMax = Vector2.zero;
             sRt.localRotation = Quaternion.Euler(0f, 0f, -10f);
-            gradeStampBg = stamp.AddComponent<Image>();
-            gradeStampText = MakeTxt(stamp.transform, "Grade", font, 88, FontStyle.Bold, Color.white,
+            Image stBorder = stamp.AddComponent<Image>();
+            stBorder.color = th.brickRed;
+            stBorder.raycastTarget = false;
+
+            GameObject stInner = new GameObject("Inner");
+            stInner.transform.SetParent(stamp.transform, false);
+            RectTransform siRt = stInner.AddComponent<RectTransform>();
+            siRt.anchorMin = Vector2.zero; siRt.anchorMax = Vector2.one;
+            siRt.offsetMin = new Vector2(4f, 4f); siRt.offsetMax = new Vector2(-4f, -4f);
+            Image stInImg = stInner.AddComponent<Image>();
+            stInImg.color = th.ivory;
+            stInImg.raycastTarget = false;
+
+            gradeStampText = MakeTxt(stInner.transform, "Grade", th.displayFont, 84, FontStyle.Bold, th.brickRed,
                 TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            gradeStampText.verticalOverflow = VerticalWrapMode.Overflow;
 
-            incidentText = MakeTxt(card.transform, "Incident", font, 20, FontStyle.Bold, new Color(0.54f, 0.92f, 1f),
-                TextAnchor.MiddleLeft, new Vector2(0.06f, 0.66f), new Vector2(0.72f, 0.81f));
+            // Recorded true incident note
+            incidentText = MakeTxt(sheet.transform, "Incident", th.uiFont, 20, FontStyle.Bold, th.brickRed,
+                TextAnchor.MiddleLeft, new Vector2(0.06f, 0.71f), new Vector2(0.75f, 0.84f));
 
-            statsText = MakeTxt(card.transform, "Stats", font, 19, FontStyle.Bold, new Color(0.84f, 0.90f, 0.97f),
-                TextAnchor.UpperLeft, new Vector2(0.06f, 0.24f), new Vector2(0.72f, 0.64f));
-            statsText.lineSpacing = 1.35f;
+            // Ruled transcript lines (Teal rules cleanly below stamp!)
+            for (int r = 0; r < 5; r++)
+            {
+                float y = 0.615f - r * 0.066f;
+                MakeRule(sheet.transform, th.WithAlpha(th.teal, 0.30f), new Vector2(0.06f, y), new Vector2(0.94f, y + 0.004f));
+            }
 
-            // Two prominent choices: RETRY THIS PAPER & NEW PAPER (+ School Run button!)
-            Button retryPaper = MakeBtn(card.transform, "RetryPaperBtn", font, new Color(0.18f, 0.56f, 0.88f),
-                new Vector2(0.06f, 0.11f), new Vector2(0.49f, 0.21f), "RETRY THIS PAPER (SAME SEED)");
-            retryPaper.onClick.AddListener(() => GameFlowManager.Instance?.RetryThisPaper());
-            retryBtnObj = retryPaper.gameObject;
+            statsLeftText = MakeTxt(sheet.transform, "StatsLeft", th.uiFont, 19, FontStyle.Normal, th.teal,
+                TextAnchor.UpperLeft, new Vector2(0.06f, 0.33f), new Vector2(0.50f, 0.675f));
+            statsLeftText.lineSpacing = 1.62f;
 
-            Button newPaper = MakeBtn(card.transform, "NewPaperBtn", font, new Color(0.16f, 0.64f, 0.38f),
-                new Vector2(0.52f, 0.11f), new Vector2(0.94f, 0.21f), "NEW PAPER (NEXT SCENARIO)");
-            newPaper.onClick.AddListener(() => GameFlowManager.Instance?.StartNewPaper());
+            statsRightText = MakeTxt(sheet.transform, "StatsRight", th.uiFont, 19, FontStyle.Bold, th.ink,
+                TextAnchor.UpperRight, new Vector2(0.48f, 0.33f), new Vector2(0.94f, 0.675f));
+            statsRightText.lineSpacing = 1.62f;
 
-            Button schoolRun = MakeBtn(card.transform, "SchoolMenuBtn", font, new Color(0.28f, 0.32f, 0.42f),
-                new Vector2(0.28f, 0.02f), new Vector2(0.72f, 0.09f), "MAIN MENU / SCHOOL RUN");
-            schoolRun.onClick.AddListener(() => GameFlowManager.Instance?.OpenStartMenu());
+            MakeRule(sheet.transform, th.teal, new Vector2(0.06f, 0.33f), new Vector2(0.94f, 0.335f));
+
+            // Same clean selection rows as the Start Menu!
+            BuildActionRow(sheet.transform, 0, "Retry this paper", new Vector2(0.06f, 0.22f), new Vector2(0.66f, 0.31f), th);
+            BuildActionRow(sheet.transform, 1, "New paper",        new Vector2(0.06f, 0.12f), new Vector2(0.66f, 0.21f), th);
+            BuildActionRow(sheet.transform, 2, "Return to menu",   new Vector2(0.06f, 0.03f), new Vector2(0.66f, 0.11f), th);
 
             go.SetActive(false);
         }
 
-        private static Button MakeBtn(Transform parent, string name, Font font, Color col,
-            Vector2 aMin, Vector2 aMax, string label)
+        private void BuildActionRow(Transform parent, int index, string label, Vector2 aMin, Vector2 aMax, ExamPanicUITheme th)
         {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            RectTransform rt = go.AddComponent<RectTransform>();
+            GameObject row = new GameObject($"ReportRow_{index}");
+            row.transform.SetParent(parent, false);
+            RectTransform rt = row.AddComponent<RectTransform>();
             rt.anchorMin = aMin; rt.anchorMax = aMax;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
-            Image img = go.AddComponent<Image>();
+            rowObjs[index] = row;
+
+            Image hit = row.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0.001f);
+            Button btn = row.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            int captured = index;
+            btn.onClick.AddListener(() => ActivateRow(captured));
+
+            EventTrigger et = row.AddComponent<EventTrigger>();
+            var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            enter.callback.AddListener(_ => SetSelected(captured));
+            et.triggers.Add(enter);
+
+            rowPointers[index] = MakeTxt(row.transform, "Ptr", th.uiFont, 26, FontStyle.Bold, th.ink,
+                TextAnchor.MiddleLeft, new Vector2(0f, 0.12f), new Vector2(0.07f, 0.94f));
+            rowLabels[index] = MakeTxt(row.transform, "Lbl", th.uiFont, 26, FontStyle.Bold, th.ink,
+                TextAnchor.MiddleLeft, new Vector2(0.07f, 0.12f), new Vector2(1f, 0.94f));
+            rowLabels[index].text = label;
+
+            GameObject uGO = new GameObject("Underline");
+            uGO.transform.SetParent(row.transform, false);
+            RectTransform uRt = uGO.AddComponent<RectTransform>();
+            uRt.anchorMin = new Vector2(0.07f, 0.04f); uRt.anchorMax = new Vector2(0.46f, 0.10f);
+            uRt.offsetMin = Vector2.zero; uRt.offsetMax = Vector2.zero;
+            rowUnderlines[index] = uGO.AddComponent<Image>();
+            rowUnderlines[index].color = th.ochre;
+            rowUnderlines[index].raycastTarget = false;
+        }
+
+        private static void MakeRule(Transform parent, Color col, Vector2 aMin, Vector2 aMax)
+        {
+            GameObject r = new GameObject("Rule");
+            r.transform.SetParent(parent, false);
+            RectTransform rt = r.AddComponent<RectTransform>();
+            rt.anchorMin = aMin; rt.anchorMax = aMax;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            Image img = r.AddComponent<Image>();
             img.color = col;
-            Button b = go.AddComponent<Button>();
-            b.targetGraphic = img;
-            MakeTxt(go.transform, "Txt", font, 18, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = label;
-            return b;
+            img.raycastTarget = false;
         }
 
         private static Text MakeTxt(Transform parent, string name, Font font, int size, FontStyle style,
@@ -216,6 +323,7 @@ namespace ExamPanic.Gameplay
             Text t = go.AddComponent<Text>();
             t.font = font; t.fontSize = size; t.fontStyle = style;
             t.color = col; t.alignment = align;
+            t.raycastTarget = false;
             return t;
         }
     }

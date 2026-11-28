@@ -2,6 +2,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using ExamPanic.Gameplay;
+using ExamPanic.UI;
 
 namespace ExamPanic.EditorTools
 {
@@ -10,6 +11,9 @@ namespace ExamPanic.EditorTools
         [MenuItem("Exam Panic/Wire Complete Gameplay Systems into Scene")]
         public static void WireGameplayIntoActiveScene()
         {
+            // 0. Ensure Inspector-editable ExamPanicUITheme asset exists in Assets/Resources/
+            EnsureThemeAsset();
+
             // 1. Create or reuse ExamPanic_GameManager root with all modular systems
             GameObject mgr = GameObject.Find("ExamPanic_GameManager");
             if (mgr == null) mgr = new GameObject("ExamPanic_GameManager");
@@ -57,6 +61,26 @@ namespace ExamPanic.EditorTools
             EditorSceneManager.SaveScene(scene);
 
             Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired}/6 Solo-Plan Interactables (Kai Bottle, Library Cart, Mirrors 2 & 3, Chairs B2 & A1) into '{scene.name}'!");
+        }
+
+        private static void EnsureThemeAsset()
+        {
+            const string themePath = "Assets/Resources/ExamPanicUITheme.asset";
+            ExamPanicUITheme asset = AssetDatabase.LoadAssetAtPath<ExamPanicUITheme>(themePath);
+            if (asset == null)
+            {
+                if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+                    AssetDatabase.CreateFolder("Assets", "Resources");
+                asset = ScriptableObject.CreateInstance<ExamPanicUITheme>();
+                asset.LoadDefaultFonts();
+                AssetDatabase.CreateAsset(asset, themePath);
+            }
+            else
+            {
+                asset.LoadDefaultFonts();
+                EditorUtility.SetDirty(asset);
+            }
+            AssetDatabase.SaveAssets();
         }
 
         private static void AttachCrookedCornerSlip(string mirrorName, string slipName, Vector3 localOffset)

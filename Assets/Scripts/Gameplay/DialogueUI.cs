@@ -3,6 +3,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using ExamPanic.UI;
 
 namespace ExamPanic.Gameplay
 {
@@ -227,8 +228,8 @@ namespace ExamPanic.Gameplay
 
         private void BuildGenshinDialogueUI()
         {
-            Font font = Resources.Load<Font>("Fonts/UI_InterSemiBold");
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            ExamPanicUITheme th = ExamPanicUITheme.Current;
+            Font font = th.uiFont;
 
             GameObject go = new GameObject("GenshinDialogue_Canvas");
             go.transform.SetParent(transform, false);
@@ -243,19 +244,19 @@ namespace ExamPanic.Gameplay
 
             group = go.AddComponent<CanvasGroup>();
 
-            // Bottom Genshin-style soft dark gradient band
+            // Bottom editorial Ink gradient band
             GameObject band = new GameObject("GradientBand");
             band.transform.SetParent(go.transform, false);
             RectTransform bRt = band.AddComponent<RectTransform>();
             bRt.anchorMin = new Vector2(0f, 0f);
-            bRt.anchorMax = new Vector2(1f, 0.31f);
+            bRt.anchorMax = new Vector2(1f, 0.28f);
             bRt.offsetMin = Vector2.zero;
             bRt.offsetMax = Vector2.zero;
             RawImage gradImg = band.AddComponent<RawImage>();
-            gradImg.texture = CreateBottomGradientTexture();
+            gradImg.texture = CreateBottomGradientTexture(th.ink);
             gradImg.raycastTarget = false;
 
-            // Golden speaker name (centered like Genshin Impact!)
+            // Ochre speaker name
             GameObject spkGO = new GameObject("SpeakerName");
             spkGO.transform.SetParent(band.transform, false);
             RectTransform sRt = spkGO.AddComponent<RectTransform>();
@@ -263,55 +264,54 @@ namespace ExamPanic.Gameplay
             sRt.anchorMax = new Vector2(0.5f, 0.66f);
             sRt.sizeDelta = new Vector2(720f, 44f);
             speakerText = spkGO.AddComponent<Text>();
-            speakerText.font = font;
-            speakerText.fontSize = 31;
+            speakerText.font = th.displayFont;
+            speakerText.fontSize = 32;
             speakerText.fontStyle = FontStyle.Bold;
-            speakerText.color = new Color(0.98f, 0.84f, 0.44f, 1f);
+            speakerText.color = th.ochre;
             speakerText.alignment = TextAnchor.MiddleCenter;
             speakerText.raycastTarget = false;
             AddShadow(spkGO);
 
-            // Signature Genshin golden horizontal ornament line
+            // Thin ochre horizontal ornament line
             GameObject divGO = new GameObject("GoldenDivider");
             divGO.transform.SetParent(band.transform, false);
             RectTransform dRt = divGO.AddComponent<RectTransform>();
             dRt.anchorMin = new Vector2(0.5f, 0.57f);
             dRt.anchorMax = new Vector2(0.5f, 0.57f);
-            dRt.sizeDelta = new Vector2(540f, 3f);
+            dRt.sizeDelta = new Vector2(480f, 2f);
             Image divImg = divGO.AddComponent<Image>();
-            divImg.color = new Color(0.98f, 0.84f, 0.44f, 0.72f);
+            divImg.color = th.WithAlpha(th.ochre, 0.85f);
             divImg.raycastTarget = false;
 
-            // Subtle diamond center jewel on divider
             GameObject gemGO = new GameObject("CenterDiamond");
             gemGO.transform.SetParent(divGO.transform, false);
             RectTransform gRt = gemGO.AddComponent<RectTransform>();
             gRt.anchorMin = new Vector2(0.5f, 0.5f);
             gRt.anchorMax = new Vector2(0.5f, 0.5f);
-            gRt.sizeDelta = new Vector2(10f, 10f);
+            gRt.sizeDelta = new Vector2(8f, 8f);
             gRt.localRotation = Quaternion.Euler(0f, 0f, 45f);
             Image gemImg = gemGO.AddComponent<Image>();
-            gemImg.color = new Color(1f, 0.91f, 0.58f, 1f);
+            gemImg.color = th.ivory;
             gemImg.raycastTarget = false;
 
-            // Dialogue text body
+            // Dialogue text body (strictly within center safe band so it NEVER overlaps bottom-left meters or bottom-right action!)
             GameObject bodyGO = new GameObject("DialogueBody");
             bodyGO.transform.SetParent(band.transform, false);
             RectTransform bdRt = bodyGO.AddComponent<RectTransform>();
-            bdRt.anchorMin = new Vector2(0.16f, 0.16f);
-            bdRt.anchorMax = new Vector2(0.84f, 0.53f);
+            bdRt.anchorMin = new Vector2(0.34f, 0.14f);
+            bdRt.anchorMax = new Vector2(0.73f, 0.54f);
             bdRt.offsetMin = Vector2.zero;
             bdRt.offsetMax = Vector2.zero;
             bodyText = bodyGO.AddComponent<Text>();
             bodyText.font = font;
-            bodyText.fontSize = 27;
-            bodyText.lineSpacing = 1.18f;
-            bodyText.color = new Color(0.97f, 0.98f, 1f, 1f);
+            bodyText.fontSize = 23;
+            bodyText.lineSpacing = 1.15f;
+            bodyText.color = th.ivory;
             bodyText.alignment = TextAnchor.UpperCenter;
             bodyText.raycastTarget = false;
             AddShadow(bodyGO);
 
-            // Bouncing golden chevron prompt
+            // Bouncing ochre chevron prompt
             GameObject contGO = new GameObject("ContinuePrompt");
             contGO.transform.SetParent(band.transform, false);
             continueRt = contGO.AddComponent<RectTransform>();
@@ -323,7 +323,7 @@ namespace ExamPanic.Gameplay
             continueHintText.font = font;
             continueHintText.fontSize = 18;
             continueHintText.fontStyle = FontStyle.Bold;
-            continueHintText.color = new Color(0.98f, 0.86f, 0.48f, 0.92f);
+            continueHintText.color = th.ochre;
             continueHintText.alignment = TextAnchor.MiddleCenter;
             continueHintText.raycastTarget = false;
 
@@ -337,16 +337,16 @@ namespace ExamPanic.Gameplay
             s.effectDistance = new Vector2(1.5f, -1.5f);
         }
 
-        private static Texture2D CreateBottomGradientTexture()
+        private static Texture2D CreateBottomGradientTexture(Color ink)
         {
             int h = 64;
             Texture2D tex = new Texture2D(1, h, TextureFormat.RGBA32, false);
             tex.wrapMode = TextureWrapMode.Clamp;
             for (int y = 0; y < h; y++)
             {
-                float ny = y / (float)(h - 1); // 0 bottom, 1 top
-                float alpha = Mathf.Pow(1f - ny, 1.35f) * 0.88f;
-                tex.SetPixel(0, y, new Color(0.03f, 0.045f, 0.075f, alpha));
+                float ny = y / (float)(h - 1);
+                float alpha = Mathf.Pow(1f - ny, 1.35f) * 0.90f;
+                tex.SetPixel(0, y, new Color(ink.r, ink.g, ink.b, alpha));
             }
             tex.Apply();
             return tex;

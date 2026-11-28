@@ -3,6 +3,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using ExamPanic.Gameplay;
 using ExamPanic.Interaction;
+using ExamPanic.UI;
 
 namespace ExamPanic.Player
 {
@@ -175,8 +176,9 @@ namespace ExamPanic.Player
             promptBox.SetActive(show);
             if (show)
             {
+                ExamPanicUITheme th = ExamPanicUITheme.Current;
                 promptText.text = msg;
-                promptText.color = isLocked ? new Color(1f, 0.55f, 0.48f) : new Color(0.98f, 0.94f, 0.78f);
+                promptText.color = isLocked ? th.lightRed : th.ivory;
                 if (holdBarBg != null && holdBarFill != null)
                 {
                     holdBarBg.SetActive(progress > 0.01f);
@@ -187,63 +189,75 @@ namespace ExamPanic.Player
 
         private void BuildMinimalDoorPromptUI()
         {
-            Font font = Resources.Load<Font>("Fonts/UI_InterSemiBold");
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            ExamPanicUITheme th = ExamPanicUITheme.Current;
 
             GameObject canvasGO = new GameObject("ExplorationUI_Canvas");
             Canvas c = canvasGO.AddComponent<Canvas>();
             c.renderMode = RenderMode.ScreenSpaceOverlay;
-            c.sortingOrder = 15;
+            c.sortingOrder = 28;
             CanvasScaler cs = canvasGO.AddComponent<CanvasScaler>();
             cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
 
-            // Subtle center crosshair dot
+            // Subtle ivory center crosshair dot
             crosshairDot = new GameObject("CrosshairDot");
             crosshairDot.transform.SetParent(canvasGO.transform, false);
             RectTransform dRt = crosshairDot.AddComponent<RectTransform>();
             dRt.anchorMin = new Vector2(0.5f, 0.5f);
             dRt.anchorMax = new Vector2(0.5f, 0.5f);
-            dRt.sizeDelta = new Vector2(6, 6);
+            dRt.sizeDelta = new Vector2(5, 5);
             Image dImg = crosshairDot.AddComponent<Image>();
-            dImg.color = new Color(1f, 1f, 1f, 0.85f);
+            dImg.color = th.WithAlpha(th.ivory, 0.85f);
             dImg.raycastTarget = false;
 
-            // Prompt Pill (wide enough for clear Prep hints!)
+            // Editorial Ink-backed Interaction Prompt positioned cleanly above bottom-right action line
             promptBox = new GameObject("DoorPromptPill");
             promptBox.transform.SetParent(canvasGO.transform, false);
             RectTransform pRt = promptBox.AddComponent<RectTransform>();
-            pRt.anchorMin = new Vector2(0.5f, 0.16f);
-            pRt.anchorMax = new Vector2(0.5f, 0.16f);
-            pRt.sizeDelta = new Vector2(680, 56);
+            pRt.anchorMin = new Vector2(1f, 0f);
+            pRt.anchorMax = new Vector2(1f, 0f);
+            pRt.pivot = new Vector2(1f, 0f);
+            pRt.anchoredPosition = new Vector2(-40f, 128f);
+            pRt.sizeDelta = new Vector2(560, 58);
             Image pBg = promptBox.AddComponent<Image>();
-            pBg.color = new Color(0.06f, 0.08f, 0.11f, 0.88f);
+            pBg.color = th.WithAlpha(th.ink, 0.90f);
             pBg.raycastTarget = false;
+
+            // Ochre left accent bar
+            GameObject acc = new GameObject("OchreBar");
+            acc.transform.SetParent(promptBox.transform, false);
+            RectTransform aRt = acc.AddComponent<RectTransform>();
+            aRt.anchorMin = new Vector2(0f, 0f); aRt.anchorMax = new Vector2(0f, 1f);
+            aRt.pivot = new Vector2(0f, 0.5f); aRt.sizeDelta = new Vector2(4f, 0f);
+            Image aImg = acc.AddComponent<Image>();
+            aImg.color = th.ochre;
+            aImg.raycastTarget = false;
 
             GameObject txtGO = new GameObject("PromptText");
             txtGO.transform.SetParent(promptBox.transform, false);
             RectTransform tRt = txtGO.AddComponent<RectTransform>();
-            tRt.anchorMin = new Vector2(0.03f, 0.18f);
-            tRt.anchorMax = new Vector2(0.97f, 0.96f);
+            tRt.anchorMin = new Vector2(0.04f, 0.18f);
+            tRt.anchorMax = new Vector2(0.95f, 0.96f);
             tRt.offsetMin = Vector2.zero;
             tRt.offsetMax = Vector2.zero;
             promptText = txtGO.AddComponent<Text>();
-            promptText.font = font;
-            promptText.fontSize = 20;
+            promptText.font = th.uiFont;
+            promptText.fontSize = 24;
             promptText.fontStyle = FontStyle.Bold;
-            promptText.alignment = TextAnchor.MiddleCenter;
+            promptText.alignment = TextAnchor.MiddleRight;
             promptText.raycastTarget = false;
 
-            // Hold-[E] golden fill bar along bottom edge of prompt pill
             holdBarBg = new GameObject("HoldBarBG");
             holdBarBg.transform.SetParent(promptBox.transform, false);
             RectTransform hbRt = holdBarBg.AddComponent<RectTransform>();
-            hbRt.anchorMin = new Vector2(0.04f, 0.04f);
-            hbRt.anchorMax = new Vector2(0.96f, 0.16f);
+            hbRt.anchorMin = new Vector2(0.04f, 0.06f);
+            hbRt.anchorMax = new Vector2(0.95f, 0.16f);
             hbRt.offsetMin = Vector2.zero;
             hbRt.offsetMax = Vector2.zero;
-            holdBarBg.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.18f);
+            Image hbImg = holdBarBg.AddComponent<Image>();
+            hbImg.color = th.WithAlpha(th.teal, 0.45f);
+            hbImg.raycastTarget = false;
 
             GameObject fillGO = new GameObject("Fill");
             fillGO.transform.SetParent(holdBarBg.transform, false);
@@ -251,13 +265,11 @@ namespace ExamPanic.Player
             fRt.anchorMin = Vector2.zero; fRt.anchorMax = Vector2.one;
             fRt.offsetMin = Vector2.zero; fRt.offsetMax = Vector2.zero;
             holdBarFill = fillGO.AddComponent<Image>();
-            Texture2D wt = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            wt.SetPixels(new[] { Color.white, Color.white, Color.white, Color.white });
-            wt.Apply();
-            holdBarFill.sprite = Sprite.Create(wt, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f));
-            holdBarFill.color = new Color(0.98f, 0.82f, 0.28f, 1f);
+            holdBarFill.sprite = ExamPanicUITheme.WhiteSprite;
+            holdBarFill.color = th.ochre;
             holdBarFill.type = Image.Type.Filled;
             holdBarFill.fillMethod = Image.FillMethod.Horizontal;
+            holdBarFill.raycastTarget = false;
             holdBarBg.SetActive(false);
 
             promptBox.SetActive(false);
