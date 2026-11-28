@@ -16,7 +16,13 @@ namespace ExamPanic.Gameplay
         // Exam-time Washroom Pass Excursion interactables!
         WashroomMirror2Slip,
         WashroomMirror3BonusSlip,
-        ReturnToAssignedChair
+        ReturnToAssignedChair,
+        // Theory-of-the-day loop: read the slip, grab the matching book/note, hide it, retrieve it
+        ReadExamSlip,        // Class 102 teacher's desk - reveals which theory today's paper uses
+        TakeTheoryTextbook,  // Library shelf - blind grab unless you read the slip first
+        TakeTheoryNote,      // Class 102 notepads - blind grab unless you read the slip first
+        StashSpotTextbook,   // Washroom bin - stash in Prep, retrieve during the exam pass
+        StashSpotNote        // Washroom plant - stash in Prep, retrieve during the exam pass
     }
 
     /// <summary>
@@ -120,6 +126,26 @@ namespace ExamPanic.Gameplay
                         GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.ReturningToSeat);
             }
 
+            // --- STASH SPOTS: stash during Prep, retrieve during the exam washroom pass ---
+            if (kind == PrepInteractionKind.StashSpotTextbook || kind == PrepInteractionKind.StashSpotNote)
+            {
+                CheatInventory sInv = CheatInventory.Instance;
+                if (sInv == null) return false;
+                bool isBook = kind == PrepInteractionKind.StashSpotTextbook;
+
+                if (phase == GamePhase.PrepPhase)
+                    return isBook ? sInv.HasCarriedBook : sInv.HasCarriedNote;
+
+                if (phase == GamePhase.ExamPhase &&
+                    GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom)
+                {
+                    return isBook
+                        ? sInv.HasStashedBook && !sInv.RetrievedStashedBook
+                        : sInv.HasStashedNote && !sInv.RetrievedStashedNote;
+                }
+                return false;
+            }
+
             // --- PREP PHASE FAVORS (Disabled during Rush & Exam!) ---
             if (phase != GamePhase.PrepPhase) return false;
 
@@ -135,7 +161,37 @@ namespace ExamPanic.Gameplay
                 return !GameFlowManager.Instance.EarlyChimePassed && CheatInventory.Instance.LibraryBlockIndex2 < 0;
             }
 
+            CheatInventory inv = CheatInventory.Instance;
+            if (inv == null) return false;
+
+            if (kind == PrepInteractionKind.ReadExamSlip)
+                return !inv.KnowsTodaysTheory;
+
+            // One book and one note per run - carrying or already stashing one closes the source.
+            if (kind == PrepInteractionKind.TakeTheoryTextbook)
+                return !inv.HasCarriedBook && !inv.HasStashedBook;
+
+            if (kind == PrepInteractionKind.TakeTheoryNote)
+                return !inv.HasCarriedNote && !inv.HasStashedNote;
+
             return false;
+        }
+
+        /// <summary>
+        /// Which theory's book/note the player actually picks up. Reading the teacher's desk slip
+        /// first means you grab the right one; grabbing blind is a seeded gamble across all five
+        /// theories, which is exactly the mistake the slip exists to prevent.
+        /// </summary>
+        private string PickGrabbedTheoryId(int salt)
+        {
+            ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
+            if (deal == null) return "";
+
+            if (CheatInventory.Instance != null && CheatInventory.Instance.KnowsTodaysTheory)
+                return deal.TheoryId;
+
+            System.Random rng = new System.Random(deal.Seed + salt);
+            return ExamTheoryBank.All[rng.Next(0, ExamTheoryBank.All.Count)].id;
         }
 
         public string GetPrompt()
@@ -152,6 +208,31 @@ namespace ExamPanic.Gameplay
                 return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror3Prompt() : "Hold [E] Read Kai's Bonus Slip Behind Mirror 3";
             if (kind == PrepInteractionKind.ReturnToAssignedChair)
                 return "[E] Sit Back Down at Your Exam Desk (End Washroom Pass)";
+
+            CheatInventory inv = CheatInventory.Instance;
+
+            if (kind == PrepInteractionKind.ReadExamSlip)
+                return "Hold [E] Read the Exam Slip on the Teacher's Desk (Today's Paper)";
+
+            if (kind == PrepInteractionKind.TakeTheoryTextbook)
+                return inv != null && inv.KnowsTodaysTheory
+                    ? "[E] Take the Textbook for Today's Paper"
+                    : "[E] Grab a Textbook (you have NO idea which paper it is!)";
+
+            if (kind == PrepInteractionKind.TakeTheoryNote)
+                return inv != null && inv.KnowsTodaysTheory
+                    ? "[E] Take the Notes for Today's Paper"
+                    : "[E] Grab Some Notes (you have NO idea which paper it is!)";
+
+            if (kind == PrepInteractionKind.StashSpotTextbook)
+                return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
+                    ? "[E] Hide the Textbook Behind the Bin"
+                    : "[E] Pull the Hidden Textbook Out from Behind the Bin";
+
+            if (kind == PrepInteractionKind.StashSpotNote)
+                return GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase
+                    ? "[E] Tuck the Notes Under the Plant Pot"
+                    : "[E] Pull the Hidden Notes Out from Under the Plant Pot";
 
             return $"[E] {promptLabel}";
         }
@@ -173,9 +254,133 @@ namespace ExamPanic.Gameplay
                 case PrepInteractionKind.ReturnToAssignedChair:
                     ExamPhaseController.Instance?.ReseatFromWashroomPass();
                     break;
+
+                case PrepInteractionKind.ReadExamSlip:
+                    DoReadExamSlip();
+                    break;
+
+                case PrepInteractionKind.TakeTheoryTextbook:
+                    DoTakeBook();
+                    break;
+
+                case PrepInteractionKind.TakeTheoryNote:
+                    DoTakeNote();
+                    break;
+
+                case PrepInteractionKind.StashSpotTextbook:
+                    DoStashSpot(true);
+                    break;
+
+                case PrepInteractionKind.StashSpotNote:
+                    DoStashSpot(false);
+                    break;
             }
 
             RefreshBeaconState();
+        }
+
+        private void DoReadExamSlip()
+        {
+            ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
+            if (deal == null || deal.Theory == null) return;
+
+            CheatInventory.Instance?.LearnTodaysTheory();
+            if (GameFlowManager.Instance != null)
+            {
+                GameFlowManager.Instance.Ledger.ReadExamSlip = true;
+                GameFlowManager.Instance.Ledger.TheoryId = deal.TheoryId;
+                GameFlowManager.Instance.Ledger.TheoryDisplayName = deal.TheoryDisplayName;
+            }
+
+            AudioManager.Instance?.PlayPickupSuccess();
+            DialogueUI.Instance?.ShowInnerThought(
+                "EXAM SLIP",
+                $"{deal.Theory.slipLine}\n\nSo THAT is today's paper. Now find \"{deal.Theory.bookTitle}\" and hide it before the bell!",
+                6.0f
+            );
+        }
+
+        private void DoTakeBook()
+        {
+            string id = PickGrabbedTheoryId(977);
+            if (string.IsNullOrEmpty(id)) return;
+
+            CheatInventory.Instance?.CarryBook(id);
+            ExamTheory grabbed = ExamTheoryBank.ById(id);
+            bool blind = CheatInventory.Instance == null || !CheatInventory.Instance.KnowsTodaysTheory;
+
+            AudioManager.Instance?.PlayPickupSuccess();
+            DialogueUI.Instance?.ShowInnerThought(
+                "YOU",
+                blind
+                    ? $"Grabbed \"{grabbed.bookTitle}\" off the shelf. No idea if that is even the right subject. Hide it in the washroom and pray."
+                    : $"\"{grabbed.bookTitle}\" - exactly the one. Now get it into the washroom before the bell!",
+                4.4f
+            );
+        }
+
+        private void DoTakeNote()
+        {
+            string id = PickGrabbedTheoryId(1301);
+            if (string.IsNullOrEmpty(id)) return;
+
+            CheatInventory.Instance?.CarryNote(id);
+            ExamTheory grabbed = ExamTheoryBank.ById(id);
+            bool blind = CheatInventory.Instance == null || !CheatInventory.Instance.KnowsTodaysTheory;
+
+            AudioManager.Instance?.PlayPickupSuccess();
+            DialogueUI.Instance?.ShowInnerThought(
+                "YOU",
+                blind
+                    ? $"Pocketed the \"{grabbed.noteTitle}\". Could be the right paper. Could be worthless."
+                    : $"The \"{grabbed.noteTitle}\" - that matches today's paper. Stash it!",
+                4.2f
+            );
+        }
+
+        private void DoStashSpot(bool isBook)
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            GameFlowManager flow = GameFlowManager.Instance;
+            if (inv == null || flow == null) return;
+
+            // --- PREP: hide what you are carrying ---
+            if (flow.CurrentPhase == GamePhase.PrepPhase)
+            {
+                string carried = isBook ? inv.CarriedBookTheoryId : inv.CarriedNoteTheoryId;
+                bool stashed = isBook ? inv.StashCarriedBook() : inv.StashCarriedNote();
+                if (!stashed) return;
+
+                string todays = flow.CurrentDeal != null ? flow.CurrentDeal.TheoryId : "";
+                bool correct = carried == todays;
+
+                if (isBook)
+                {
+                    if (correct) flow.Ledger.StashedCorrectBook = true;
+                    else flow.Ledger.StashedWrongBook = true;
+                }
+                else if (correct)
+                {
+                    flow.Ledger.StashedCorrectNote = true;
+                }
+
+                AudioManager.Instance?.PlayPickupSuccess();
+                DialogueUI.Instance?.ShowInnerThought(
+                    "YOU",
+                    isBook
+                        ? "Textbook hidden. If I can talk my way to a washroom pass mid-exam, it is mine."
+                        : "Notes tucked away. Thirty seconds of washroom pass should be enough to read them.",
+                    4.0f
+                );
+                return;
+            }
+
+            // --- EXAM (washroom pass): retrieve what you hid ---
+            if (flow.CurrentPhase == GamePhase.ExamPhase && ExamPhaseController.Instance != null)
+            {
+                if (isBook) ExamPhaseController.Instance.RetrieveStashedBook();
+                else ExamPhaseController.Instance.RetrieveStashedNote();
+            }
         }
 
         public void RefreshBeaconState()

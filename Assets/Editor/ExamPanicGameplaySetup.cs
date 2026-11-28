@@ -28,13 +28,14 @@ namespace ExamPanic.EditorTools
             EnsureComp<PrepPuzzleUI>(mgr);
             EnsureComp<StartMenuUI>(mgr);
             EnsureComp<ResultsReportCardUI>(mgr);
+            EnsureComp<ExamPaperUI>(mgr);
             EnsureComp<ExamPhaseController>(mgr);
             GameFlowManager flow = EnsureComp<GameFlowManager>(mgr);
             // Explicitly stamp solo-plan durations onto serialized scene component!
-            flow.prepDurationSeconds = 90f;
-            flow.earlyChimeElapsedSeconds = 25f;
+            flow.prepDurationSeconds = 300f;
+            flow.earlyChimeElapsedSeconds = 90f;
             flow.bellRushDurationSeconds = 35f;
-            flow.examDurationSeconds = 120f;
+            flow.examDurationSeconds = 160f;
 
             // 2. Wire InvigilatorAI onto NPC_ExamHall_Invigilator
             GameObject invObj = GameObject.Find("NPC_ExamHall_Invigilator");
@@ -52,6 +53,14 @@ namespace ExamPanic.EditorTools
             wired += WireProp("ExamChair_B2",       PrepInteractionKind.ReturnToAssignedChair,    "Sit Back Down at Seat B2", 0.0f);
             wired += WireProp("ExamChair_A1",       PrepInteractionKind.ReturnToAssignedChair,    "Sit Back Down at Seat A1", 0.0f);
 
+            // Theory-of-the-Day loop: read the slip -> grab the matching book/notes -> hide them in
+            // the washroom -> pull them back out during the 30-second exam washroom pass.
+            wired += WireProp("Class102_TeacherDesk", PrepInteractionKind.ReadExamSlip,       "Read the Exam Slip (Today's Paper)", 3.0f);
+            wired += WireProp("Lib_Textbooks",        PrepInteractionKind.TakeTheoryTextbook, "Take a Textbook from the Library Shelf", 0.0f);
+            wired += WireProp("Class102_Notepads_1",  PrepInteractionKind.TakeTheoryNote,     "Take Revision Notes from Class 102", 0.0f);
+            wired += WireProp("Wash_MainBin",         PrepInteractionKind.StashSpotTextbook,  "Hide the Textbook Behind the Washroom Bin", 0.0f);
+            wired += WireProp("Wash_Plant",           PrepInteractionKind.StashSpotNote,      "Tuck the Notes Under the Washroom Plant", 0.0f);
+
             // Add visible crooked folded paper corner peeking out behind Mirror 2 & Mirror 3!
             AttachCrookedCornerSlip("MirrorFrame_2", "Mirror2_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
             AttachCrookedCornerSlip("MirrorFrame_3", "Mirror3_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
@@ -61,7 +70,7 @@ namespace ExamPanic.EditorTools
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
 
-            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired}/6 Solo-Plan Interactables (Kai Bottle, Library Cart, Mirrors 2 & 3, Chairs B2 & A1) into '{scene.name}'!");
+            Debug.Log($"[ExamPanicGameplaySetup] SUCCESS! Wired ExamPanic_GameManager, InvigilatorAI, {wired}/11 Interactables (Kai Bottle, Library Cart, Mirrors 2 & 3, Chairs B2 & A1, Exam Slip, Textbook, Notes, 2 Washroom Stash Spots) into '{scene.name}'!");
         }
 
         private static void EnsureThemeAsset()

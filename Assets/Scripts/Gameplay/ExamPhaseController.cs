@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -42,10 +42,10 @@ namespace ExamPanic.Gameplay
 
         public ExamPaperDeal ActiveDeal { get; private set; }
         public int ActiveBlockIndex { get; private set; }
-        public ExamBlockState CurrentBlock => (ActiveDeal != null && ActiveBlockIndex >= 0 && ActiveBlockIndex < 5) ? ActiveDeal.Blocks[ActiveBlockIndex] : null;
+        public ExamBlockState CurrentBlock => (ActiveDeal != null && ActiveBlockIndex >= 0 && ActiveBlockIndex < ExamPaperDeal.BlockCount) ? ActiveDeal.Blocks[ActiveBlockIndex] : null;
 
         public float ExamScorePercent => ActiveDeal != null ? ActiveDeal.TotalWrittenMarks : 0f;
-        public float MemoryBuffer => CurrentBlock != null ? Mathf.Clamp01(CurrentBlock.unwrittenMemory / 20f) : 0f;
+        public float MemoryBuffer => CurrentBlock != null ? Mathf.Clamp01(CurrentBlock.unwrittenMemory / ExamPaperDeal.MarksPerBlock) : 0f;
         public float SuspicionPercent { get; private set; }
         public ExamAction CurrentAction { get; private set; } = ExamAction.Idle;
         public KaiFavorState KaiState { get; private set; } = KaiFavorState.NotYetOffered;
@@ -84,6 +84,9 @@ namespace ExamPanic.Gameplay
         public bool IsRequestingPass => GameFlowManager.Instance != null &&
                                         GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase &&
                                         GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.RequestingPass;
+
+        /// <summary>Uninterrupted seconds of [SPACE] needed to commit one ticked answer to the sheet.</summary>
+        public const float WriteSecondsPerAnswer = 1.35f;
 
         private bool examRunning;
         private bool caughtSequenceRunning;
@@ -179,14 +182,14 @@ namespace ExamPanic.Gameplay
 
             SwapSeatNpcIfNeeded(sittingNextToMaya);
 
-            // Apply Principal's 25-mark head start cleanly across Block 0 (20) + Block 1 (5) if earned!
+            // Apply the Principal 25-mark head start as two whole blocks (2 x 12.5) if earned!
             CheatInventory inv = CheatInventory.Instance;
             if (inv != null && inv.Has(CheatTool.PrincipalExamPeek) && ActiveDeal != null)
             {
-                ActiveDeal.Blocks[0].writtenMarks = 20f;
-                ActiveDeal.Blocks[1].writtenMarks = 5f;
-                ActiveDeal.Blocks[1].unwrittenMemory = 5f;
-                ActiveBlockIndex = 1;
+                ActiveDeal.Blocks[0].writtenMarks = ExamPaperDeal.MarksPerBlock;
+                ActiveDeal.Blocks[1].writtenMarks = ExamPaperDeal.MarksPerBlock;
+                ActiveDeal.Blocks[1].unwrittenMemory = 0f;
+                ActiveBlockIndex = 2;
                 if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.UsedPrincipalBonus = true;
             }
 
@@ -330,22 +333,39 @@ namespace ExamPanic.Gameplay
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
 
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
+            // Head down over the question paper: the clock and the invigilator keep going, but you
+            // cannot peek, write or watch the room until you close it. That blindness IS the cost.
+            bool paperOpen = ExamPaperUI.Instance != null && ExamPaperUI.Instance.IsOpen;
+
+            if (!paperOpen && mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
                 focusGuardTimer = 0.25f; // Browser focus click can NEVER also hand in or trigger a choice!
             }
 
-            HandleSeatedLook(mouse);
-            HandleSeatedExamInput(kb, mouse, dt);
+            if (paperOpen)
+            {
+                if (CurrentAction != ExamAction.Idle)
+                {
+                    AbandonPartialWrite();
+                    CurrentAction = ExamAction.Idle;
+                    lastFrameAction = ExamAction.Idle;
+                }
+            }
+            else
+            {
+                HandleSeatedLook(mouse);
+                HandleSeatedExamInput(kb, mouse, dt);
+            }
+
             UpdateKaiOfferTrigger();
             SimulateCheatingAndSuspicion(dt);
             AnimateCameraAndDeskProps();
             UpdateLiveExamSheetInk();
         }
 
-        // ==================== SEATED CONTROLS & 5x20 MEMORY-TO-INK SCORING ====================
+        // ==================== SEATED CONTROLS & PICK-THEN-WRITE SCORING ====================
 
         private void HandleSeatedLook(Mouse mouse)
         {
@@ -362,6 +382,13 @@ namespace ExamPanic.Gameplay
         {
             if (kb == null) return;
             CheatInventory inv = CheatInventory.Instance;
+
+            // [P] Pick up the question paper and tick your answers
+            if (kb.pKey.wasPressedThisFrame && focusGuardTimer <= 0f)
+            {
+                OpenExamPaper();
+                return;
+            }
 
             // [TAB] Switch to next incomplete question block
             if (kb.tabKey.wasPressedThisFrame)
@@ -438,6 +465,10 @@ namespace ExamPanic.Gameplay
                     if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.CloseCalls = closeCalls;
                 }
 
+                // Stopping mid-answer scrubs the half-written line - the answer does not partially count.
+                if (lastFrameAction == ExamAction.Writing && next != ExamAction.Writing)
+                    AbandonPartialWrite();
+
                 lastFrameAction = next;
             }
 
@@ -461,11 +492,21 @@ namespace ExamPanic.Gameplay
             {
                 case ExamAction.Writing:
                 {
-                    if (CurrentBlock.unwrittenMemory > 0.001f && CurrentBlock.RemainingCapacity > 0.001f)
+                    // Pick-then-write: you ink the box you ticked in the paper UI [P]. Writing takes
+                    // WriteSecondsPerAnswer of uninterrupted [SPACE] - let go early and the half-formed
+                    // answer is scrubbed, which is what makes the invigilator's turns actually cost you.
+                    if (CurrentBlock.IsInked)
                     {
-                        float transfer = Mathf.Min(dt * 3.0f, CurrentBlock.unwrittenMemory, CurrentBlock.RemainingCapacity);
-                        CurrentBlock.unwrittenMemory -= transfer;
-                        CurrentBlock.writtenMarks += transfer;
+                        NeighborFeedbackText = $"Question {ActiveBlockIndex + 1} is already written. [TAB] for the next one.";
+                        SelectNextIncompleteBlock(false);
+                    }
+                    else if (!CurrentBlock.HasSelection)
+                    {
+                        NeighborFeedbackText = "Nothing ticked for this question! Open the paper with [P] and choose an answer first.";
+                    }
+                    else
+                    {
+                        CurrentBlock.inkProgress += dt / WriteSecondsPerAnswer;
 
                         if (GameFlowManager.Instance != null)
                         {
@@ -477,15 +518,19 @@ namespace ExamPanic.Gameplay
                                 GameFlowManager.Instance.Ledger.UsedLibraryInk = true;
                         }
 
-                        if (CurrentBlock.IsComplete)
+                        if (CurrentBlock.inkProgress >= 1f)
                         {
+                            bool wasRight = CurrentBlock.selectedBox == CurrentBlock.question.playerBox;
+                            CurrentBlock.CommitInk();
                             AudioManager.Instance?.PlayDialogueBlip();
+
+                            // The sheet never tells you whether you were right - only the report card does.
+                            NeighborFeedbackText = wasRight || !CurrentBlock.IsAnswerKnown
+                                ? $"Question {ActiveBlockIndex + 1} written down."
+                                : $"Question {ActiveBlockIndex + 1} written down... that is not what you memorised.";
+
                             SelectNextIncompleteBlock(false);
                         }
-                    }
-                    else
-                    {
-                        NeighborFeedbackText = "No memorized answer for this block! Peek [A/D], use a Tool, or take the Washroom Pass [H]!";
                     }
                     break;
                 }
@@ -572,7 +617,7 @@ namespace ExamPanic.Gameplay
                 case ExamAction.WaterBottle:
                 {
                     int bIdx = inv != null ? inv.BottleBlockIndex : -1;
-                    if (bIdx >= 0 && bIdx < 5 && !ActiveDeal.Blocks[bIdx].IsComplete)
+                    if (bIdx >= 0 && bIdx < ExamPaperDeal.BlockCount && !ActiveDeal.Blocks[bIdx].IsComplete)
                     {
                         ActiveBlockIndex = bIdx;
                         AddUnwrittenMemory(bIdx, dt * 4.2f);
@@ -673,26 +718,86 @@ namespace ExamPanic.Gameplay
                 CompleteExam(passed: true, caught: false, caughtWithMirror: false, absentAtBell: false);
         }
 
+        /// <summary>Opens the question paper so the player can tick answers. Safe to call any time.</summary>
+        public void OpenExamPaper()
+        {
+            if (!IsSeated || ActiveDeal == null) return;
+            AbandonPartialWrite();
+            AudioManager.Instance?.PlayPaperRustle();
+            ExamPaperUI.Instance?.Open();
+        }
+
+        /// <summary>A half-finished line is scrubbed out - partial writing never counts.</summary>
+        private void AbandonPartialWrite()
+        {
+            if (ActiveDeal == null) return;
+            for (int i = 0; i < ExamPaperDeal.BlockCount; i++)
+            {
+                ExamBlockState b = ActiveDeal.Blocks[i];
+                if (b != null && !b.IsInked) b.inkProgress = 0f;
+            }
+        }
+
+        /// <summary>Called by the paper UI when the player ticks a box. Re-ticking is free; inking is not.</summary>
+        public void SetSelectedAnswer(int blockIdx, string box)
+        {
+            if (ActiveDeal == null || blockIdx < 0 || blockIdx >= ExamPaperDeal.BlockCount) return;
+            ExamBlockState blk = ActiveDeal.Blocks[blockIdx];
+            if (blk == null || blk.IsInked) return;
+
+            blk.selectedBox = box;
+            blk.inkProgress = 0f;
+            ActiveBlockIndex = blkIndexClamped(blockIdx);
+            AudioManager.Instance?.PlayDialogueBlip();
+        }
+
+        private int blkIndexClamped(int i) => Mathf.Clamp(i, 0, ExamPaperDeal.BlockCount - 1);
+
+        /// <summary>How many ticked answers are still waiting to be written onto the sheet.</summary>
+        public int PendingWriteCount
+        {
+            get
+            {
+                if (ActiveDeal == null) return 0;
+                int n = 0;
+                for (int i = 0; i < ExamPaperDeal.BlockCount; i++)
+                    if (ActiveDeal.Blocks[i] != null && ActiveDeal.Blocks[i].NeedsWriting) n++;
+                return n;
+            }
+        }
+
+        private int CountBlocks(System.Func<ExamBlockState, bool> predicate)
+        {
+            if (ActiveDeal == null) return 0;
+            int n = 0;
+            for (int i = 0; i < ExamPaperDeal.BlockCount; i++)
+            {
+                ExamBlockState b = ActiveDeal.Blocks[i];
+                if (b != null && predicate(b)) n++;
+            }
+            return n;
+        }
+
         private void AddUnwrittenMemory(int blockIdx, float amount)
         {
-            if (ActiveDeal == null || blockIdx < 0 || blockIdx >= 5) return;
+            if (ActiveDeal == null || blockIdx < 0 || blockIdx >= ExamPaperDeal.BlockCount) return;
             ExamBlockState blk = ActiveDeal.Blocks[blockIdx];
-            blk.unwrittenMemory = Mathf.Min(blk.RemainingCapacity, blk.unwrittenMemory + amount);
+            blk.unwrittenMemory = Mathf.Min(ExamPaperDeal.MarksPerBlock, blk.unwrittenMemory + amount);
         }
 
         private int FindMatchingToolBlock(int b1, int b2)
         {
-            if (b1 >= 0 && b1 < 5 && !ActiveDeal.Blocks[b1].IsComplete) return b1;
-            if (b2 >= 0 && b2 < 5 && !ActiveDeal.Blocks[b2].IsComplete) return b2;
+            if (b1 >= 0 && b1 < ExamPaperDeal.BlockCount && !ActiveDeal.Blocks[b1].IsComplete) return b1;
+            if (b2 >= 0 && b2 < ExamPaperDeal.BlockCount && !ActiveDeal.Blocks[b2].IsComplete) return b2;
             return -1;
         }
 
         private void SelectNextIncompleteBlock(bool wrap)
         {
             if (ActiveDeal == null) return;
-            for (int step = 1; step <= 5; step++)
+            for (int step = 1; step <= ExamPaperDeal.BlockCount; step++)
             {
-                int idx = (ActiveBlockIndex + step) % 5;
+                int idx = (ActiveBlockIndex + step) % ExamPaperDeal.BlockCount;
                 if (!ActiveDeal.Blocks[idx].IsComplete)
                 {
                     ActiveBlockIndex = idx;
@@ -710,9 +815,9 @@ namespace ExamPanic.Gameplay
 
             // Find a block the player has ACTUALLY written marks on!
             int writtenIdx = -1;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < ExamPaperDeal.BlockCount; i++)
             {
-                if (ActiveDeal.Blocks[i].writtenMarks >= 8f) { writtenIdx = i; break; }
+                if (ActiveDeal.Blocks[i].writtenMarks >= ExamPaperDeal.MarksPerBlock * 0.4f) { writtenIdx = i; break; }
             }
             if (writtenIdx < 0) return;
 
@@ -1004,6 +1109,87 @@ namespace ExamPanic.Gameplay
             return "Mirror 3 Bonus Memorized — Sprint back to your Exam Chair!";
         }
 
+        /// <summary>
+        /// Washroom-pass retrieval of the textbook hidden during Prep.
+        /// Only a book matching TODAY'S theory is any use — the wrong one burns pass seconds and
+        /// gives nothing, which is the whole point of reading the teacher's desk slip first.
+        /// Like the mirror slips, this grants MEMORY only; marks are written back at the desk.
+        /// </summary>
+        public void RetrieveStashedBook()
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            if (inv == null || ActiveDeal == null) return;
+            if (!IsAway || !inv.HasStashedBook || inv.RetrievedStashedBook) return;
+
+            inv.MarkBookRetrieved();
+            AudioManager.Instance?.PlayPaperRustle();
+
+            if (inv.StashedBookMatches(ActiveDeal.TheoryId))
+            {
+                AddUnwrittenMemory(ActiveDeal.BookBlockIndex1, ExamPaperDeal.MarksPerBlock);
+                AddUnwrittenMemory(ActiveDeal.BookBlockIndex2, ExamPaperDeal.MarksPerBlock);
+                if (!ActiveDeal.Blocks[ActiveDeal.BookBlockIndex1].IsComplete)
+                    ActiveBlockIndex = ActiveDeal.BookBlockIndex1;
+
+                if (GameFlowManager.Instance != null)
+                    GameFlowManager.Instance.Ledger.UsedStashedBook = true;
+
+                AudioManager.Instance?.PlayPickupSuccess();
+                DialogueUI.Instance?.ShowInnerThought(
+                    "YOU",
+                    $"Questions {ActiveDeal.BookBlockIndex1 + 1} and {ActiveDeal.BookBlockIndex2 + 1}, straight out of the book. Get back to the desk and write it down!",
+                    4.4f
+                );
+            }
+            else
+            {
+                ExamTheory wrong = ExamTheoryBank.ById(inv.StashedBookTheoryId);
+                AudioManager.Instance?.PlayTeacherAlert();
+                DialogueUI.Instance?.ShowInnerThought(
+                    "YOU",
+                    $"\"{wrong.bookTitle}\". The paper out there is {ActiveDeal.TheoryDisplayName}. I hid the wrong book and wasted the pass.",
+                    4.8f
+                );
+            }
+        }
+
+        /// <summary>Washroom-pass retrieval of the notes hidden during Prep. Covers one block.</summary>
+        public void RetrieveStashedNote()
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            if (inv == null || ActiveDeal == null) return;
+            if (!IsAway || !inv.HasStashedNote || inv.RetrievedStashedNote) return;
+
+            inv.MarkNoteRetrieved();
+            AudioManager.Instance?.PlayPaperRustle();
+
+            if (inv.StashedNoteMatches(ActiveDeal.TheoryId))
+            {
+                AddUnwrittenMemory(ActiveDeal.NoteBlockIndex, ExamPaperDeal.MarksPerBlock);
+                if (!ActiveDeal.Blocks[ActiveDeal.NoteBlockIndex].IsComplete)
+                    ActiveBlockIndex = ActiveDeal.NoteBlockIndex;
+
+                if (GameFlowManager.Instance != null)
+                    GameFlowManager.Instance.Ledger.UsedStashedNote = true;
+
+                AudioManager.Instance?.PlayPickupSuccess();
+                DialogueUI.Instance?.ShowInnerThought(
+                    "YOU",
+                    $"Question {ActiveDeal.NoteBlockIndex + 1} is right here in my own handwriting. Back to the chair!",
+                    4.2f
+                );
+            }
+            else
+            {
+                ExamTheory wrong = ExamTheoryBank.ById(inv.StashedNoteTheoryId);
+                DialogueUI.Instance?.ShowInnerThought(
+                    "YOU",
+                    $"These are my {wrong.displayName} notes. Useless today. Absolutely useless.",
+                    4.4f
+                );
+            }
+        }
+
         public void OnTeacherFoundInWashroom(bool noteWasExposed)
         {
             if (!examRunning || caughtSequenceRunning) return;
@@ -1052,13 +1238,13 @@ namespace ExamPanic.Gameplay
                 if (mirror1Memorized)
                 {
                     int b1 = ActiveDeal.MirrorSlip1BlockIndex;
-                    AddUnwrittenMemory(b1, 20f);
+                    AddUnwrittenMemory(b1, ExamPaperDeal.MarksPerBlock);
                     if (!ActiveDeal.Blocks[b1].IsComplete) ActiveBlockIndex = b1;
                 }
                 if (mirror2Memorized)
                 {
                     int b2 = ActiveDeal.MirrorSlip2BlockIndex;
-                    AddUnwrittenMemory(b2, 20f);
+                    AddUnwrittenMemory(b2, ExamPaperDeal.MarksPerBlock);
                 }
             }
 
@@ -1127,6 +1313,10 @@ namespace ExamPanic.Gameplay
                 CloseCalls = closeCalls,
                 PeakSuspicion = peakSuspicion,
                 ScenarioName = ActiveDeal != null ? ActiveDeal.ScenarioDisplayName : "MIXED PAPERS",
+                TheoryName = ActiveDeal != null ? ActiveDeal.TheoryDisplayName : "UNKNOWN PAPER",
+                QuestionsCorrect = CountBlocks(b => b.IsCorrect),
+                QuestionsWritten = CountBlocks(b => b.IsInked),
+                QuestionsBlank = CountBlocks(b => !b.IsInked),
                 TrueIncidentLine = led.BuildTrueIncidentLine(passed, caught),
                 RunSeed = ActiveDeal != null ? ActiveDeal.Seed : 0
             };
@@ -1165,7 +1355,10 @@ namespace ExamPanic.Gameplay
 
             if (pencilTr != null)
             {
-                bool activelyWritingInk = CurrentAction == ExamAction.Writing && CurrentBlock != null && CurrentBlock.unwrittenMemory > 0.01f;
+                // The hand animates whenever an answer is actually being committed, which is now
+                // driven by ink progress rather than by memory draining away.
+                bool activelyWritingInk = CurrentAction == ExamAction.Writing && CurrentBlock != null &&
+                                          CurrentBlock.NeedsWriting && CurrentBlock.inkProgress > 0f;
                 if (activelyWritingInk)
                 {
                     float sx = Mathf.Sin(Time.time * 28f) * 0.055f;
@@ -1314,7 +1507,10 @@ namespace ExamPanic.Gameplay
         private void UpdateLiveExamSheetInk()
         {
             if (examPaperTex == null) return;
-            int targetLines = Mathf.RoundToInt((ExamScorePercent / 100f) * 14f);
+            // Lines on the sheet reflect answers WRITTEN, not answers correct - a page full of
+            // confidently wrong answers still looks full. Only the report card knows the truth.
+            int written = CountBlocks(b => b.IsInked);
+            int targetLines = Mathf.RoundToInt((written / (float)ExamPaperDeal.BlockCount) * 14f);
             if (targetLines == lastDrawnInkLines) return;
             lastDrawnInkLines = targetLines;
 

@@ -325,7 +325,7 @@ namespace ExamPanic.Gameplay
             if (questionNoteBox.activeSelf && ex.CurrentBlock != null)
             {
                 ExamQuestionItem q = ex.CurrentBlock.question;
-                string scenario = ex.ActiveDeal != null ? ex.ActiveDeal.ScenarioDisplayName : "Exam";
+                string scenario = ex.ActiveDeal != null ? ex.ActiveDeal.TheoryDisplayName : "Exam";
                 string silentTag = q.isSilentSection ? " · Silent section" : "";
                 qHeaderText.text = $"{scenario} · Q{ex.ActiveBlockIndex + 1} · {q.shapeWordTab}{silentTag}";
                 qHeaderText.color = q.isSilentSection ? th.lightRed : th.ochre;

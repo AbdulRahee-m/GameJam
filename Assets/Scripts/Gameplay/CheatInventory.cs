@@ -12,7 +12,10 @@ namespace ExamPanic.Gameplay
         ScienceLabUVInk,
         LoungePrankRemote,
         Class102WaterBottle,
-        WashroomCalmNerves
+        WashroomCalmNerves,
+        // Methods carried over from the original 48-hour plan
+        BribedGenius,      // paid off the smartest student; they answer for you mid-exam
+        RecruitedSneezer   // recruited a student to sneeze on cue, distracting the invigilator
     }
 
     public class CheatInventory : MonoBehaviour
@@ -24,11 +27,39 @@ namespace ExamPanic.Gameplay
         public string AssignedSeatCode { get; private set; } = "B2";
         public int DistractionCharges { get; private set; }
 
-        // Exact bound exam blocks (0..4) for truthful prep rewards!
+        // Exact bound exam blocks (0..BlockCount-1) for truthful prep rewards!
         public int BottleBlockIndex { get; private set; } = -1;
         public int LibraryBlockIndex1 { get; private set; } = -1;
         public int LibraryBlockIndex2 { get; private set; } = -1;
         public bool HasMirror3Clue { get; private set; }
+
+        // ===================== THEORY OF THE DAY =====================
+        // Each run is ONE theory. The teacher's desk slip reveals which. Only the textbook and
+        // note belonging to THAT theory are worth carrying, stashing, and retrieving.
+
+        /// <summary>True once the player has read the exam slip on the Class 102 teacher's desk.</summary>
+        public bool KnowsTodaysTheory { get; private set; }
+
+        /// <summary>Theory id of the book currently in hand (empty if none). May be the WRONG theory!</summary>
+        public string CarriedBookTheoryId { get; private set; } = "";
+        public string CarriedNoteTheoryId { get; private set; } = "";
+
+        /// <summary>Theory id of what is hidden in the washroom, retrievable during the exam pass.</summary>
+        public string StashedBookTheoryId { get; private set; } = "";
+        public string StashedNoteTheoryId { get; private set; } = "";
+
+        public bool RetrievedStashedBook { get; private set; }
+        public bool RetrievedStashedNote { get; private set; }
+
+        public bool HasCarriedBook => !string.IsNullOrEmpty(CarriedBookTheoryId);
+        public bool HasCarriedNote => !string.IsNullOrEmpty(CarriedNoteTheoryId);
+        public bool HasStashedBook => !string.IsNullOrEmpty(StashedBookTheoryId);
+        public bool HasStashedNote => !string.IsNullOrEmpty(StashedNoteTheoryId);
+
+        public bool StashedBookMatches(string todaysTheoryId) =>
+            HasStashedBook && StashedBookTheoryId == todaysTheoryId;
+        public bool StashedNoteMatches(string todaysTheoryId) =>
+            HasStashedNote && StashedNoteTheoryId == todaysTheoryId;
 
         public event Action<CheatTool> OnToolUnlocked;
         public event Action OnInventoryChanged;
@@ -52,23 +83,35 @@ namespace ExamPanic.Gameplay
             LibraryBlockIndex1 = -1;
             LibraryBlockIndex2 = -1;
             HasMirror3Clue = false;
+
+            KnowsTodaysTheory = false;
+            CarriedBookTheoryId = "";
+            CarriedNoteTheoryId = "";
+            StashedBookTheoryId = "";
+            StashedNoteTheoryId = "";
+            RetrievedStashedBook = false;
+            RetrievedStashedNote = false;
+
             OnInventoryChanged?.Invoke();
         }
 
         /// <summary>
-        /// Instant "Sit the exam" starting kit: Seat B2 beside Maya & Kai,
-        /// NO cabinet remote (so earning Kai's pencil-case favor matters!),
-        /// and standard Mirror-2 washroom slip available!
+        /// Instant "Sit the exam" starting kit: Seat B2 beside Maya and Kai, NO cabinet remote
+        /// (so earning Kai's pencil-case favor matters), and standard Mirror-2 washroom slip.
+        /// The instant run skips Prep entirely, so the player is handed the theory knowledge and a
+        /// correctly stashed note - otherwise those systems would be dead weight in this mode.
         /// </summary>
         public void SetupInstantExamKit(ExamPaperDeal deal)
         {
             ResetAll("B2");
             unlocked.Add(CheatTool.SeatingChartSwapped);
-            // Give player the library crib bound to Block 1 so Silent Hall noise choices matter too!
             if (deal != null)
             {
                 unlocked.Add(CheatTool.LibraryRippedPage);
                 LibraryBlockIndex1 = deal.LibraryBlockIndex1;
+
+                KnowsTodaysTheory = true;
+                StashedNoteTheoryId = deal.TheoryId;
             }
             OnInventoryChanged?.Invoke();
         }
@@ -76,6 +119,8 @@ namespace ExamPanic.Gameplay
         public void ResetExamConsumablesOnly()
         {
             DistractionCharges = Has(CheatTool.LoungePrankRemote) ? 2 : 0;
+            RetrievedStashedBook = false;
+            RetrievedStashedNote = false;
             OnInventoryChanged?.Invoke();
         }
 
@@ -93,6 +138,60 @@ namespace ExamPanic.Gameplay
             OnToolUnlocked?.Invoke(tool);
             OnInventoryChanged?.Invoke();
             return true;
+        }
+
+        // ===================== THEORY ACTIONS =====================
+
+        /// <summary>Reading the teacher's desk slip reveals which theory today's paper is drawn from.</summary>
+        public void LearnTodaysTheory()
+        {
+            if (KnowsTodaysTheory) return;
+            KnowsTodaysTheory = true;
+            OnInventoryChanged?.Invoke();
+        }
+
+        /// <summary>Pick up a textbook. theoryId may NOT be today's - picking wrong is a real failure state.</summary>
+        public void CarryBook(string theoryId)
+        {
+            CarriedBookTheoryId = theoryId ?? "";
+            OnInventoryChanged?.Invoke();
+        }
+
+        public void CarryNote(string theoryId)
+        {
+            CarriedNoteTheoryId = theoryId ?? "";
+            OnInventoryChanged?.Invoke();
+        }
+
+        /// <summary>Hide the carried book at a washroom spot. Returns false if nothing is carried.</summary>
+        public bool StashCarriedBook()
+        {
+            if (!HasCarriedBook) return false;
+            StashedBookTheoryId = CarriedBookTheoryId;
+            CarriedBookTheoryId = "";
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        public bool StashCarriedNote()
+        {
+            if (!HasCarriedNote) return false;
+            StashedNoteTheoryId = CarriedNoteTheoryId;
+            CarriedNoteTheoryId = "";
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        public void MarkBookRetrieved()
+        {
+            RetrievedStashedBook = true;
+            OnInventoryChanged?.Invoke();
+        }
+
+        public void MarkNoteRetrieved()
+        {
+            RetrievedStashedNote = true;
+            OnInventoryChanged?.Invoke();
         }
 
         public void UnlockBottleReward(int blockIdx, bool dryEarlyMirror3Clue)
@@ -139,6 +238,10 @@ namespace ExamPanic.Gameplay
                 int c = 0;
                 if (Has(CheatTool.Class102WaterBottle)) c++;
                 if (Has(CheatTool.LibraryRippedPage))   c++;
+                if (Has(CheatTool.BribedGenius))        c++;
+                if (Has(CheatTool.RecruitedSneezer))    c++;
+                if (HasStashedBook)                     c++;
+                if (HasStashedNote)                     c++;
                 return c;
             }
         }
