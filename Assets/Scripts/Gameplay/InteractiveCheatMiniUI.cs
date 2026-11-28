@@ -121,8 +121,8 @@ namespace ExamPanic.Gameplay
                     break;
 
                 case MiniPuzzleKind.PetSchoolCat:
-                    SetupRhythm($"SCHOOL CAT · {activeCatName.ToUpper()}",
-                        $"Offer treats & pet {activeCatName} gently in the sweet spot to earn a feline blessing!",
+                    SetupRhythm($"SCHOOL PET · {activeCatName.ToUpper()}",
+                        $"Offer treats & pet {activeCatName} in the green zone to calm your nerves and reduce exam stress!",
                         "PET & FEED TREAT [SPACE]", 2, 1.05f);
                     break;
             }

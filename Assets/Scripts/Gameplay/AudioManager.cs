@@ -82,7 +82,7 @@ namespace ExamPanic.Gameplay
 
         private Transform playerTransform;
         private AudioClip fbBell, fbBlip, fbSuccess, fbRip, fbRustle, fbAlert, fbSlam, fbPrank, fbHeart, fbWin, fbCaught;
-        private AudioClip fbShoe, fbCrash, fbDoorClick, fbPhoneRing, fbSniff, fbSneeze, fbPencilTap, fbCatMeow;
+        private AudioClip fbShoe, fbCrash, fbDoorClick, fbPhoneRing, fbSniff, fbSneeze, fbPencilTap, fbCatMeow, fbDogBark;
 
         public MusicMood CurrentMood => currentMood;
         public bool IsPlayerInCorridorZone { get; private set; } = true;
@@ -296,6 +296,7 @@ namespace ExamPanic.Gameplay
         public void PlaySneezeExplosion()         => PlaySFX(null,               fbSneeze,    0.96f);
         public void PlayPencilTap()               => PlaySFX(null,               fbPencilTap, 0.65f);
         public void PlayCatMeow()                 => PlaySFX(null,               fbCatMeow,   0.62f);
+        public void PlayDogBark()                 => PlaySFX(null,               fbDogBark,   0.68f);
 
         private void PlaySFX(AudioClip custom, AudioClip fallback, float scale)
         {
@@ -418,6 +419,15 @@ namespace ExamPanic.Gameplay
                 float pitch = p < 0.35f ? Mathf.Lerp(560f, 840f, p / 0.35f) : Mathf.Lerp(840f, 470f, (p - 0.35f) / 0.65f);
                 float env = Mathf.Sin(p * Mathf.PI);
                 return (Mathf.Sin(t * 2f * Mathf.PI * pitch) * 0.65f + Mathf.Sin(t * 2f * Mathf.PI * pitch * 2f) * 0.25f) * env * 0.48f;
+            });
+            fbDogBark = CreateTone("FB_DogBark", 0.34f, (t, d) =>
+            {
+                // Playful double "woof-woof!"
+                float env1 = t < 0.13f ? Mathf.Sin((t / 0.13f) * Mathf.PI) : 0f;
+                float env2 = (t >= 0.18f && t < 0.32f) ? Mathf.Sin(((t - 0.18f) / 0.14f) * Mathf.PI) : 0f;
+                float f = Mathf.Lerp(320f, 165f, (t % 0.16f) / 0.16f);
+                float tone = Mathf.Sin(t * 2f * Mathf.PI * f) * 0.65f + (Mathf.PerlinNoise(t * 1400f, 0.7f) * 2f - 1f) * 0.25f;
+                return tone * (env1 + env2 * 0.9f) * 0.62f;
             });
         }
 

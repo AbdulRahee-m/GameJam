@@ -11,15 +11,15 @@ namespace ExamPanic.EditorTools
     {
         static ExamPanicGameplaySetup()
         {
-            // Automatically upgrade scene to rigged cats + Navy/Gold room boards + solid collisions once in open Editor!
+            // Automatically upgrade scene to ithappy Animals FREE (2 Cats + 1 Dog) + Navy/Gold room boards + solid collisions!
             EditorApplication.delayCall += () =>
             {
                 if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
-                if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ImportedAssets/Cats/Cat_Rigged.glb") == null) return;
-                GameObject mochi = GameObject.Find("SchoolCat_Mochi");
-                bool needsCatUpgrade = mochi != null && mochi.transform.Find("CatModelRoot/Mochi_RiggedMesh") == null;
+                if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ithappy/Animals_FREE/Prefabs/Kitty_001.prefab") == null) return;
+                GameObject barnaby = GameObject.Find("SchoolPet_Barnaby");
+                bool needsPetUpgrade = barnaby == null;
                 bool needsBoardUpgrade = GameObject.Find("AcademyBoardTitle") == null;
-                if (!needsCatUpgrade && !needsBoardUpgrade) return;
+                if (!needsPetUpgrade && !needsBoardUpgrade) return;
 
                 SpawnSchoolCats();
                 UpgradeCorridorRoomBoards();
@@ -340,6 +340,12 @@ namespace ExamPanic.EditorTools
             return 1;
         }
 
+        /// <summary>
+        /// Spawns 3 animated pets from "Animals FREE - Animated Low Poly 3D Models" (ithappy):
+        /// - 2 Cats (Mochi in Student Lounge, Shadow in Library) using Kitty_001.prefab + Kitty.controller
+        /// - 1 Dog (Barnaby in Main Lobby) using Dog_001.prefab + Dog.controller
+        /// Feeding each pet reduces Exam Stress / Suspicion (-18% per pet, up to -54%)!
+        /// </summary>
         private static int SpawnSchoolCats()
         {
             const string rootName = "SchoolCats_EasterEgg";
@@ -349,74 +355,42 @@ namespace ExamPanic.EditorTools
             GameObject root = new GameObject(rootName);
             AssetDatabase.Refresh();
 
-            const string riggedCatPath = "Assets/ImportedAssets/Cats/Cat_Rigged.glb";
-            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(riggedCatPath);
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
+            GameObject kittyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ithappy/Animals_FREE/Prefabs/Kitty_001.prefab");
+            GameObject dogPrefab   = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ithappy/Animals_FREE/Prefabs/Dog_001.prefab");
+            RuntimeAnimatorController kittyCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/ithappy/Animals_FREE/Animations/Animation_Controllers/Kitty.controller");
+            RuntimeAnimatorController dogCtrl   = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/ithappy/Animals_FREE/Animations/Animation_Controllers/Dog.controller");
 
-            if (!AssetDatabase.IsValidFolder("Assets/ImportedAssets/Cats/Materials"))
-                AssetDatabase.CreateFolder("Assets/ImportedAssets/Cats", "Materials");
-
-            // Exactly 3 cats placed naturally across 3 cozy spots in the school!
             var specs = new[]
             {
-                ("Mochi",   new Vector3( 4.95f, 0f,  5.05f), -135f, new Color(1.00f, 0.86f, 0.68f)), // Warm Ginger tint (Student Lounge)
-                ("Shadow",  new Vector3(-7.60f, 0f,  7.45f),   35f, new Color(0.62f, 0.64f, 0.68f)), // Charcoal Tuxedo tint (Library corner)
-                ("Biscuit", new Vector3( 8.85f, 0f, 13.60f), -130f, new Color(0.98f, 0.94f, 0.84f))  // Cream Siamese tint (Class 102 sunny corner)
+                ("Mochi",   false, kittyPrefab, kittyCtrl, new Vector3( 5.10f, 0f,  4.95f), -135f, 0.42f, 0.85f), // Cat 1: Student Lounge carpet
+                ("Shadow",  false, kittyPrefab, kittyCtrl, new Vector3(-7.45f, 0f,  7.60f),   35f, 0.42f, 0.70f), // Cat 2: Library cozy corner
+                ("Barnaby", true,  dogPrefab,   dogCtrl,   new Vector3( 2.65f, 0f, -2.50f), -145f, 0.62f, 1.05f)  // Dog 1: Main Lobby sunlit floor
             };
 
             int made = 0;
-            foreach (var (name, pos, yaw, furTint) in specs)
+            foreach (var (name, isDog, prefab, ctrl, pos, yaw, targetHeight, wanderRad) in specs)
             {
-                GameObject cat = new GameObject($"SchoolCat_{name}");
-                cat.transform.SetParent(root.transform, false);
-                cat.transform.position = pos;
-                cat.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                GameObject petObj = new GameObject($"SchoolPet_{name}");
+                petObj.transform.SetParent(root.transform, false);
+                petObj.transform.position = pos;
+                petObj.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
                 if (prefab != null)
                 {
-                    GameObject modelHolder = new GameObject("CatModelRoot");
-                    modelHolder.transform.SetParent(cat.transform, false);
-
                     GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                    inst.name = $"{name}_RiggedMesh";
-                    inst.transform.SetParent(modelHolder.transform, false);
+                    inst.name = $"{name}_AnimatedModel";
+                    inst.transform.SetParent(petObj.transform, false);
                     inst.transform.localPosition = Vector3.zero;
                     inst.transform.localRotation = Quaternion.identity;
 
-                    // Convert to saved URP Lit material with subtle natural fur tint (preserves Cat_albedo texture!)
-                    if (urpLit != null)
-                    {
-                        int matIdx = 0;
-                        foreach (Renderer r in inst.GetComponentsInChildren<Renderer>())
-                        {
-                            Material[] mats = r.sharedMaterials;
-                            bool changed = false;
-                            for (int i = 0; i < mats.Length; i++)
-                            {
-                                Material m = mats[i];
-                                if (m == null) continue;
-                                string matPath = $"Assets/ImportedAssets/Cats/Materials/{name}_Fur_{matIdx++}.mat";
-                                Material clone = AssetDatabase.LoadAssetAtPath<Material>(matPath);
-                                if (clone == null)
-                                {
-                                    clone = new Material(urpLit);
-                                    AssetDatabase.CreateAsset(clone, matPath);
-                                }
-                                else clone.shader = urpLit;
+                    // Assign the native ithappy AnimatorController (Idle / Walk / Run BlendTree!)
+                    Animator anim = inst.GetComponentInChildren<Animator>();
+                    if (anim == null) anim = inst.AddComponent<Animator>();
+                    if (ctrl != null) anim.runtimeAnimatorController = ctrl;
+                    anim.applyRootMotion = false;
+                    anim.enabled = true;
 
-                                Texture tex = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : (m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null);
-                                if (tex != null) clone.SetTexture("_BaseMap", tex);
-                                clone.SetColor("_BaseColor", furTint);
-                                clone.SetFloat("_Smoothness", 0.16f);
-                                EditorUtility.SetDirty(clone);
-                                mats[i] = clone;
-                                changed = true;
-                            }
-                            if (changed) r.sharedMaterials = mats;
-                        }
-                    }
-
-                    // Normalize exact cat height (0.42m standing) and snap paws 100% flush onto floor Y = 0!
+                    // Normalize realistic animal scale & snap paws 100% flush onto floor Y = 0!
                     Renderer[] rends = inst.GetComponentsInChildren<Renderer>();
                     if (rends.Length > 0)
                     {
@@ -424,7 +398,7 @@ namespace ExamPanic.EditorTools
                         for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
                         if (b.size.y > 0.001f)
                         {
-                            float scale = 0.42f / b.size.y;
+                            float scale = targetHeight / b.size.y;
                             inst.transform.localScale *= scale;
                             Bounds after = rends[0].bounds;
                             for (int i = 1; i < rends.Length; i++) after.Encapsulate(rends[i].bounds);
@@ -438,23 +412,25 @@ namespace ExamPanic.EditorTools
                 }
                 else
                 {
-                    Debug.LogWarning($"[ExamPanicGameplaySetup] Rigged cat not found at '{riggedCatPath}'!");
+                    Debug.LogWarning($"[ExamPanicGameplaySetup] Missing ithappy animal prefab for '{name}'!");
                 }
 
-                SchoolCatEasterEgg comp = cat.AddComponent<SchoolCatEasterEgg>();
+                SchoolCatEasterEgg comp = petObj.AddComponent<SchoolCatEasterEgg>();
                 comp.catName = name;
+                comp.isDog = isDog;
+                comp.wanderRadius = wanderRad;
 
-                PrepInteractable pi = cat.AddComponent<PrepInteractable>();
+                PrepInteractable pi = petObj.AddComponent<PrepInteractable>();
                 pi.kind = PrepInteractionKind.PetSchoolCat;
                 pi.catName = name;
-                pi.promptLabel = $"Feed & Pet '{name}' (Reduces Stress!)";
+                pi.promptLabel = $"Pet & Feed '{name}' (Reduces Stress!)";
                 pi.holdDuration = 0f;
-                pi.beaconOffset = new Vector3(0f, 0.48f, 0f);
+                pi.beaconOffset = new Vector3(0f, targetHeight + 0.18f, 0f);
 
                 made++;
             }
 
-            Debug.Log($"[ExamPanicGameplaySetup] Spawned {made} rigged 34-bone School Cats (Mochi, Shadow, Biscuit) grounded flush on floor!");
+            Debug.Log($"[ExamPanicGameplaySetup] Spawned {made} animated ithappy School Pets: 2 Cats (Mochi, Shadow) + 1 Dog (Barnaby)!");
             return made;
         }
 
@@ -571,7 +547,7 @@ namespace ExamPanic.EditorTools
                 "Door", "Rug", "Floor", "Ceiling", "Light", "Fan", "Poster", "Banner", "Sign_", "Plaque",
                 "Beacon", "Trigger", "Slip", "MirrorGlow", "Trim", "Accent", "Headrail", "Clock", "CCTV",
                 "Sconce", "Window", "Curtain", "Wall", "Player", "ExamSheet", "Chalk", "Eraser", "Apple",
-                "Pencil", "Book_", "LibBook_", "SchoolCat_"
+                "Pencil", "Book_", "LibBook_", "SchoolCat_", "SchoolPet_"
             };
 
             int fixedCount = 0;

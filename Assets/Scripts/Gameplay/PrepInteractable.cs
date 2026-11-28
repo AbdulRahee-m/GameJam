@@ -257,7 +257,11 @@ namespace ExamPanic.Gameplay
                 case PrepInteractionKind.BellRushPlantSpot:
                     return "[E] Plant Carried Book/Notes Under Desk (IMMUNE to Bag Sweep!)";
                 case PrepInteractionKind.PetSchoolCat:
-                    return $"[E] Pet & Feed Treat to School Cat '{catName}' (Easter Egg!)";
+                {
+                    SchoolCatEasterEgg pet = GetComponent<SchoolCatEasterEgg>();
+                    string species = (pet != null && pet.isDog) ? "School Dog" : "School Cat";
+                    return $"[E] Pet & Feed {species} '{catName}' (Reduces Stress!)";
+                }
                 case PrepInteractionKind.CraftScienceUVInk:
                     return "[E] Mix Invisible UV Ink Formula (Timing Puzzle -> [2] Penlight)";
                 default:
@@ -467,17 +471,19 @@ namespace ExamPanic.Gameplay
 
         private void DoFinishPetCat()
         {
-            SchoolCatEasterEgg cat = GetComponent<SchoolCatEasterEgg>();
-            cat?.TriggerHappyReaction();
+            SchoolCatEasterEgg pet = GetComponent<SchoolCatEasterEgg>();
+            pet?.TriggerHappyReaction();
+            bool isDog = pet != null && pet.isDog;
             if (CheatInventory.Instance != null && CheatInventory.Instance.FeedCat(catName))
             {
                 int count = CheatInventory.Instance.CatsFedCount;
                 int pct = count * 18;
+                string react = isDog ? "wags excitedly and barks happily!" : "purrs loudly and rubs against your ankles!";
                 string extra = count >= 3
-                    ? $"ALL 3 SCHOOL CATS FED! Stress massively reduced (-{pct}% exam suspicion buildup) · 'Friend of the Felines' unlocked!"
-                    : $"{catName} nods happily and purrs! Stress reduced (-{pct}% exam suspicion buildup · {count}/3 cats fed)!";
-                DialogueUI.Instance?.ShowInnerThought($"CAT · {catName.ToUpper()}", extra, 4.4f);
-                ObjectiveHUD.Instance?.ShowToast($"Stress reduced! (-{pct}% suspicion · {count}/3 cats fed)", 3.5f);
+                    ? $"ALL 3 SCHOOL PETS FED (2 Cats + 1 Dog)! Stress massively reduced (-{pct}% exam suspicion buildup) · 'Best Friend of Animals' unlocked!"
+                    : $"{catName} {react} Stress reduced (-{pct}% exam suspicion buildup · {count}/3 pets fed)!";
+                DialogueUI.Instance?.ShowInnerThought($"{(isDog ? "DOG" : "CAT")} · {catName.ToUpper()}", extra, 4.4f);
+                ObjectiveHUD.Instance?.ShowToast($"Stress reduced! (-{pct}% suspicion · {count}/3 pets fed)", 3.5f);
             }
         }
 
