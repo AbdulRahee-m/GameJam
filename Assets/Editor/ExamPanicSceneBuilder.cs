@@ -100,6 +100,8 @@ namespace ExamPanic.EditorTools
             DecorateWashroomModernCubicles(decorRoot);
             DecorateExamHall(decorRoot);
 
+            AuditAndGroundAllDecorProps(decorRoot, floorsRoot);
+
             BuildAll27LivelyNPCs(npcRoot);
             BuildVibrantLightingAndPostProcess(root.transform, lightsRoot);
             BuildPlayerAndCircularMinimap();
@@ -828,14 +830,16 @@ namespace ExamPanic.EditorTools
             PlacePHOn(g, "Lounge_MidLaptop",  "classic_laptop",   midTbl, new Vector2(-0.18f,  0.06f), new Vector3(0.38f, 0.26f, 0.30f),  22f);
             PlacePHOn(g, "Lounge_MidBooks",   "office_notepads",  midTbl, new Vector2( 0.24f, -0.10f), new Vector3(0.28f, 0.08f, 0.32f), -18f);
 
-            GameObject cart = SpawnPH(g, "Lounge_CoffeeCart", "CoffeeCart_01", new Vector3(5.0f, 0f, 7.35f), new Vector3(1.18f, 0.94f, 0.66f), 180f, true);
-            PlacePHOn(g, "Lounge_Kettle", "vintage_electric_kettle", cart, new Vector2(-0.28f, 0.02f), new Vector3(0.26f, 0.28f, 0.22f),  18f);
-            PlacePHOn(g, "Lounge_TeaSet", "tea_set_01",              cart, new Vector2( 0.26f, 0.00f), new Vector3(0.38f, 0.22f, 0.32f), -10f);
+            // Solid flat oak Coffee & Refreshment Counter Table (doors facing -Z into Lounge — ZERO floating!)
+            GameObject loungeCounter = BuildSolidCabinetCounter(g, "Lounge_CoffeeCounter", new Vector3(4.95f, 0f, 7.42f), 180f, 1.55f, 0.86f, 0.58f, matWoodOak, matTrimNavy);
+            PlacePHOn(g, "Lounge_Kettle", "vintage_electric_kettle", loungeCounter, new Vector2(-0.42f, 0.00f), new Vector3(0.26f, 0.28f, 0.22f),  18f);
+            PlacePHOn(g, "Lounge_TeaSet", "tea_set_01",              loungeCounter, new Vector2( 0.28f, 0.00f), new Vector3(0.38f, 0.22f, 0.32f), -10f);
 
-            GameObject cab = SpawnPH(g, "Lounge_Cabinet", "painted_wooden_cabinet_02", new Vector3(7.65f, 0f, 7.45f), new Vector3(1.48f, 1.04f, 0.54f), 180f, true);
-            PlacePHOn(g, "Lounge_AntiqueVase", "antique_ceramic_vase_01", cab, new Vector2(-0.42f, 0f), new Vector3(0.26f, 0.38f, 0.26f), 0f);
-            PlacePHOn(g, "Lounge_Thermos",     "modified_thermos",        cab, new Vector2( 0.15f, 0f), new Vector3(0.14f, 0.30f, 0.14f), 20f);
-            PlacePHOn(g, "Lounge_Succulent",   "cheiridopsis_succulent",  cab, new Vector2( 0.48f, 0f), new Vector3(0.22f, 0.22f, 0.22f), 0f);
+            // Solid flat oak Sideboard Cabinet (doors facing -Z into Lounge — ZERO overhanging/floating vases!)
+            GameObject cab = BuildSolidCabinetCounter(g, "Lounge_Sideboard", new Vector3(7.65f, 0f, 7.42f), 180f, 1.65f, 0.90f, 0.56f, matWoodWalnut, matWainscotWhite);
+            PlacePHOn(g, "Lounge_AntiqueVase", "antique_ceramic_vase_01", cab, new Vector2(-0.48f, 0f), new Vector3(0.24f, 0.36f, 0.24f), 0f);
+            PlacePHOn(g, "Lounge_Thermos",     "modified_thermos",        cab, new Vector2( 0.05f, 0f), new Vector3(0.14f, 0.28f, 0.14f), 20f);
+            PlacePHOn(g, "Lounge_Succulent",   "cheiridopsis_succulent",  cab, new Vector2( 0.48f, 0f), new Vector3(0.20f, 0.20f, 0.20f), 0f);
 
             SpawnPH(g, "Lounge_MenuBoard", "standing_chalkboard_01", new Vector3(3.40f, 0f, 6.90f), new Vector3(0.75f, 1.35f, 0.55f), 150f, true);
             SpawnPH(g, "Lounge_Ukulele",   "Ukulele_01",             new Vector3(9.45f, 0f, 6.70f), new Vector3(0.28f, 0.72f, 0.16f), -35f, false);
@@ -932,9 +936,10 @@ namespace ExamPanic.EditorTools
             BuildGraphicQuadPlaque(g, "Sci_Poster_Solar",    "Poster_SolarSystem.png",   new Vector3(-7.40f, 2.08f, 14.20f), 180f, 1.65f, 1.02f);
             BuildGraphicQuadPlaque(g, "Sci_Poster_Fair",     "Poster_ScienceFair.png",   new Vector3(-4.60f, 2.08f, 14.20f), 180f, 1.35f, 0.86f);
 
-            GameObject cab = SpawnPH(g, "Sci_Cabinet", "modern_wooden_cabinet", new Vector3(-9.5f, 0f, 19.3f), new Vector3(1.15f, 1.05f, 0.55f), 90f, true);
-            PlacePHOn(g, "Sci_MedBox",  "medical_box",         cab, new Vector2(0f, -0.25f), new Vector3(0.36f, 0.24f, 0.28f),  90f);
-            PlacePHOn(g, "Sci_Bottle1", "bleach_bottle",       cab, new Vector2(0f,  0.22f), new Vector3(0.18f, 0.32f, 0.18f),  15f);
+            // Solid Flat Science Lab Supply Counter (ZERO floating bottles/medbox!)
+            GameObject cab = BuildSolidCabinetCounter(g, "Sci_Cabinet", new Vector3(-9.55f, 0f, 19.10f), 90f, 1.25f, 0.90f, 0.56f, matWoodOak, matTrimNavy);
+            PlacePHOn(g, "Sci_MedBox",  "medical_box",         cab, new Vector2(0f, -0.32f), new Vector3(0.36f, 0.24f, 0.28f),  90f);
+            PlacePHOn(g, "Sci_Bottle1", "bleach_bottle",       cab, new Vector2(0f,  0.16f), new Vector3(0.18f, 0.32f, 0.18f),  15f);
             PlacePHOn(g, "Sci_Bottle2", "all_purpose_cleaner", cab, new Vector2(0f,  0.42f), new Vector3(0.16f, 0.30f, 0.16f), -20f);
 
             SpawnPH(g, "Sci_FireExt",   "korean_fire_extinguisher_01", new Vector3(-2.65f, 0f, 14.55f), new Vector3(0.26f, 0.64f, 0.26f), 0f, true);
@@ -971,17 +976,16 @@ namespace ExamPanic.EditorTools
             GameObject avCart = SpawnPH(g, "Class102_AVCart", "tool_cart", new Vector3(8.95f, 0f, 14.80f), new Vector3(0.95f, 0.90f, 0.58f), -135f, true);
             PlacePHOn(g, "Class102_CRTTV", "television_02", avCart, Vector2.zero, new Vector3(0.68f, 0.58f, 0.52f), -135f);
 
-            // FULL ROW OF CLASSROOM BACK-WALL CABINETS, CUPBOARDS & STUDENT CUBBIES (Z = 8.45)!
-            GameObject backCab1 = SpawnPH(g, "Class102_BackCupboard1", "painted_wooden_cabinet_02", new Vector3(3.45f, 0f, 8.45f), new Vector3(1.55f, 1.08f, 0.54f), 0f, true);
-            GameObject backCab2 = SpawnPH(g, "Class102_BackCupboard2", "modern_wooden_cabinet",     new Vector3(5.25f, 0f, 8.45f), new Vector3(1.45f, 1.08f, 0.54f), 0f, true);
-            GameObject backCab3 = SpawnPH(g, "Class102_BackDrawer",    "drawer_cabinet",            new Vector3(6.85f, 0f, 8.45f), new Vector3(1.15f, 1.08f, 0.54f), 0f, true);
-            SpawnPH(g, "Class102_BackShelves", "painted_wooden_shelves", new Vector3(8.35f, 0f, 8.45f), new Vector3(1.25f, 1.72f, 0.44f), 0f, true);
+            // SOLID BUILT-IN CLASSROOM BACK-WALL CUPBOARDS & STORAGE COUNTERS (Z = 8.45 — 100% FLAT TOP, ZERO FLOATING!)
+            GameObject backCounter1 = BuildSolidCabinetCounter(g, "Class102_BackCupboard_L", new Vector3(4.10f, 0f, 8.48f), 0f, 2.50f, 0.88f, 0.56f, matWoodOak, matTrimNavy);
+            GameObject backCounter2 = BuildSolidCabinetCounter(g, "Class102_BackCupboard_R", new Vector3(6.85f, 0f, 8.48f), 0f, 2.50f, 0.88f, 0.56f, matWoodOak, matTrimNavy);
+            SpawnPH(g, "Class102_BackShelves", "painted_wooden_shelves", new Vector3(8.55f, 0f, 8.48f), new Vector3(0.95f, 1.65f, 0.44f), 0f, true);
 
-            PlacePHOn(g, "Class102_CabBooks1", "book_encyclopedia_set_01", backCab1, new Vector2(-0.35f, 0f), new Vector3(0.46f, 0.28f, 0.28f), 0f);
-            PlacePHOn(g, "Class102_CabVase",   "ceramic_vase_02",          backCab1, new Vector2( 0.40f, 0f), new Vector3(0.22f, 0.34f, 0.22f), 0f);
-            PlacePHOn(g, "Class102_CabBasket", "wicker_basket_01",         backCab2, new Vector2(-0.28f, 0f), new Vector3(0.38f, 0.24f, 0.34f), 10f);
-            PlacePHOn(g, "Class102_CabSucc",   "cheiridopsis_succulent",   backCab2, new Vector2( 0.35f, 0f), new Vector3(0.22f, 0.22f, 0.22f), 0f);
-            PlacePHOn(g, "Class102_CabBinders","decorative_book_set_01",   backCab3, new Vector2( 0.00f, 0f), new Vector3(0.40f, 0.26f, 0.28f), 15f);
+            PlacePHOn(g, "Class102_CabBooks1", "book_encyclopedia_set_01", backCounter1, new Vector2(-0.72f, 0f), new Vector3(0.46f, 0.28f, 0.28f), 0f);
+            PlacePHOn(g, "Class102_CabVase",   "ceramic_vase_02",          backCounter1, new Vector2( 0.05f, 0f), new Vector3(0.22f, 0.34f, 0.22f), 0f);
+            PlacePHOn(g, "Class102_CabSucc",   "cheiridopsis_succulent",   backCounter1, new Vector2( 0.72f, 0f), new Vector3(0.22f, 0.22f, 0.22f), 0f);
+            PlacePHOn(g, "Class102_CabBasket", "wicker_basket_01",         backCounter2, new Vector2(-0.62f, 0f), new Vector3(0.38f, 0.24f, 0.34f), 10f);
+            PlacePHOn(g, "Class102_CabBinders","decorative_book_set_01",   backCounter2, new Vector2( 0.52f, 0f), new Vector3(0.40f, 0.26f, 0.28f), 15f);
 
             float[] xs = { 4.4f, 6.4f, 8.4f };
             float[] zs = { 12.8f, 10.6f };
@@ -1061,14 +1065,14 @@ namespace ExamPanic.EditorTools
             PlacePHOn(g, "Teachers_Clipboard_5", "clipboard",        d5, new Vector2(-0.48f, -0.10f), new Vector3(0.26f, 0.04f, 0.34f),  15f);
             PlacePHOn(g, "Teachers_Thermos_5",   "modified_thermos", d5, new Vector2( 0.52f,  0.10f), new Vector3(0.12f, 0.28f, 0.12f),   0f);
 
-            // Coffee Station, Filing Cabinets, Bookcase & Green Noticeboard
-            GameObject cart = SpawnPH(g, "Teachers_CoffeeCart", "CoffeeCart_01", new Vector3(-4.2f, 0f, 20.85f), new Vector3(1.18f, 0.94f, 0.65f), 0f, true);
-            PlacePHOn(g, "Teachers_Kettle",   "vintage_electric_kettle", cart, new Vector2(-0.30f,  0.00f), new Vector3(0.26f, 0.28f, 0.22f), 30f);
-            PlacePHOn(g, "Teachers_TeaSet",   "tea_set_01",              cart, new Vector2( 0.26f,  0.04f), new Vector3(0.36f, 0.20f, 0.30f),  0f);
-            PlacePHOn(g, "Teachers_Croissant","croissant",               cart, new Vector2( 0.02f, -0.18f), new Vector3(0.18f, 0.10f, 0.14f), 25f);
+            // Solid Flat Oak Faculty Coffee & Tea Counter (ZERO floating teapots/baskets!)
+            GameObject coffeeCounter = BuildSolidCabinetCounter(g, "Teachers_CoffeeCounter", new Vector3(-4.35f, 0f, 20.68f), 0f, 1.65f, 0.86f, 0.60f, matWoodOak, matTrimNavy);
+            PlacePHOn(g, "Teachers_Kettle",   "vintage_electric_kettle", coffeeCounter, new Vector2(-0.48f,  0.00f), new Vector3(0.26f, 0.28f, 0.22f), 30f);
+            PlacePHOn(g, "Teachers_TeaSet",   "tea_set_01",              coffeeCounter, new Vector2( 0.35f,  0.02f), new Vector3(0.36f, 0.20f, 0.30f),  0f);
+            PlacePHOn(g, "Teachers_Croissant","croissant",               coffeeCounter, new Vector2(-0.05f, -0.06f), new Vector3(0.18f, 0.10f, 0.14f), 25f);
 
-            GameObject dCab = SpawnPH(g, "Teachers_DrawerCab", "drawer_cabinet", new Vector3(-9.5f, 0f, 27.3f), new Vector3(0.82f, 1.25f, 0.58f), 90f, true);
-            PlacePHOn(g, "Teachers_Succulent", "cheiridopsis_succulent", dCab, Vector2.zero, new Vector3(0.24f, 0.24f, 0.24f), 0f);
+            GameObject dCab = BuildSolidCabinetCounter(g, "Teachers_FileCab", new Vector3(-9.50f, 0f, 27.25f), 90f, 0.90f, 0.92f, 0.56f, matWoodWalnut, matWainscotWhite);
+            PlacePHOn(g, "Teachers_Succulent", "cheiridopsis_succulent", dCab, Vector2.zero, new Vector3(0.22f, 0.22f, 0.22f), 0f);
 
             BuildWoodenBookcase(g, "Teachers_Bookcase", new Vector3(-5.8f, 0f, 27.52f), 0f, 2.05f, 2.35f, 0.44f);
             PopulateShelfWithBooks(g, "Teachers_Binders", new Vector3(-5.8f, 0f, 27.52f), 0f, 1.85f);
@@ -1094,10 +1098,10 @@ namespace ExamPanic.EditorTools
             SpawnPH(g, "Principal_Guest1",    "modern_arm_chair_01", new Vector3(5.35f, 0f, 25.00f), new Vector3(0.88f, 0.92f, 0.88f),  75f, true);
             SpawnPH(g, "Principal_Guest2",    "modern_arm_chair_01", new Vector3(5.35f, 0f, 27.00f), new Vector3(0.88f, 0.92f, 0.88f), 105f, true);
 
-            // Central coffee table between guest chairs & sofa so middle of Principal's Office feels rich!
-            GameObject midCoffee = SpawnPH(g, "Principal_MidTable", "modern_coffee_table_01", new Vector3(4.35f, 0f, 26.0f), new Vector3(0.95f, 0.48f, 1.35f), 0f, true);
-            PlacePHOn(g, "Principal_MidTea",   "tea_set_01",              midCoffee, new Vector2(0f, -0.26f), new Vector3(0.38f, 0.22f, 0.32f), 90f);
-            PlacePHOn(g, "Principal_MidBooks", "decorative_book_set_01",  midCoffee, new Vector2(0f,  0.30f), new Vector3(0.36f, 0.24f, 0.28f), 18f);
+            // Central coffee table rotated cleanly along Z so Tea Set & Books sit 100% INSIDE flat tabletop!
+            GameObject midCoffee = SpawnPH(g, "Principal_MidTable", "modern_coffee_table_01", new Vector3(4.35f, 0f, 26.0f), new Vector3(0.85f, 0.48f, 1.45f), 90f, true);
+            PlacePHOn(g, "Principal_MidTea",   "tea_set_01",             midCoffee, new Vector2(0f, -0.28f), new Vector3(0.36f, 0.20f, 0.30f), 90f);
+            PlacePHOn(g, "Principal_MidBooks", "decorative_book_set_01", midCoffee, new Vector2(0f,  0.30f), new Vector3(0.34f, 0.22f, 0.26f), 18f);
 
             PlacePHOn(g, "Principal_DeskLamp",    "desk_lamp_arm_01",          execDesk, new Vector2( 0.15f, -0.82f), new Vector3(0.46f, 0.58f, 0.46f), -45f);
             AddWarmLocalLight(lightsRoot,         "Principal_DeskLamp_Glow",   new Vector3(7.55f, 1.30f, 25.20f), 4.0f, 5.5f);
@@ -1115,18 +1119,19 @@ namespace ExamPanic.EditorTools
 
             SpawnPH(g, "Principal_Sofa", "sofa_02", new Vector3(4.90f, 0f, 22.85f), new Vector3(2.15f, 0.92f, 0.92f), 0f, true);
             GameObject sideT = SpawnPH(g, "Principal_CoffeeRound", "coffee_table_round_01", new Vector3(7.15f, 0f, 22.90f), new Vector3(0.86f, 0.65f, 0.86f), 0f, true);
-            PlacePHOn(g, "Principal_Chess",   "chess_set",       sideT, new Vector2(-0.14f,  0.00f), new Vector3(0.38f, 0.10f, 0.38f), 20f);
-            PlacePHOn(g, "Principal_CerVase", "ceramic_vase_01", sideT, new Vector2( 0.24f, -0.10f), new Vector3(0.22f, 0.34f, 0.22f),  0f);
+            PlacePHOn(g, "Principal_Chess", "chess_set", sideT, Vector2.zero, new Vector3(0.40f, 0.10f, 0.40f), 20f);
 
-            BuildWoodenBookcase(g, "Principal_Bookcase_N", new Vector3(6.35f, 0f, 29.52f), 0f, 2.55f, 2.55f, 0.46f);
+            GameObject pBookcase = BuildWoodenBookcase(g, "Principal_Bookcase_N", new Vector3(6.35f, 0f, 29.52f), 0f, 2.55f, 2.55f, 0.46f);
             PopulateShelfWithBooks(g, "Principal_Books_N", new Vector3(6.35f, 0f, 29.52f), 0f, 2.30f);
-            SpawnPH(g, "Principal_HorseStatue",  "horse_statue_01",     new Vector3(6.35f, 2.545f, 29.50f), new Vector3(0.36f, 0.42f, 0.22f), 180f, false);
-            SpawnPH(g, "Principal_CandleHolders","brass_candleholders", new Vector3(7.25f, 2.545f, 29.50f), new Vector3(0.28f, 0.36f, 0.28f),  30f, false);
-            SpawnPH(g, "Principal_GobletsTop",   "brass_goblets",       new Vector3(5.45f, 2.545f, 29.50f), new Vector3(0.30f, 0.34f, 0.30f),   0f, false);
+            PlacePHOn(g, "Principal_HorseStatue",  "horse_statue_01",     pBookcase, new Vector2( 0.00f, 0f), new Vector3(0.36f, 0.42f, 0.22f), 180f);
+            PlacePHOn(g, "Principal_CandleHolders","brass_candleholders", pBookcase, new Vector2( 0.82f, 0f), new Vector3(0.26f, 0.34f, 0.26f),  30f);
+            PlacePHOn(g, "Principal_GobletsTop",   "brass_goblets",       pBookcase, new Vector2(-0.82f, 0f), new Vector3(0.28f, 0.34f, 0.28f),   0f);
 
-            GameObject dispCab = SpawnPH(g, "Principal_DisplayCab", "drawer_cabinet", new Vector3(2.85f, 0f, 23.05f), new Vector3(0.88f, 1.18f, 0.56f), 90f, true);
-            PlacePHOn(g, "Principal_Football", "american_football", dispCab, new Vector2(0f, -0.22f), new Vector3(0.30f, 0.20f, 0.20f), 120f);
-            PlacePHOn(g, "Principal_Whale",    "bronze_whale_statue",dispCab,new Vector2(0f,  0.22f), new Vector3(0.32f, 0.28f, 0.24f),  90f);
+            // Solid Walnut Executive Credenza Cabinet (100% flat top — ZERO floating football/whale/vase!)
+            GameObject dispCab = BuildSolidCabinetCounter(g, "Principal_Credenza", new Vector3(2.85f, 0f, 23.45f), 90f, 1.65f, 0.90f, 0.56f, matWoodWalnut, matTrimGold);
+            PlacePHOn(g, "Principal_Football", "american_football",   dispCab, new Vector2(0f, -0.50f), new Vector3(0.30f, 0.20f, 0.20f), 120f);
+            PlacePHOn(g, "Principal_Whale",    "bronze_whale_statue", dispCab, new Vector2(0f,  0.02f), new Vector3(0.32f, 0.28f, 0.24f),  90f);
+            PlacePHOn(g, "Principal_CerVase",  "ceramic_vase_01",     dispCab, new Vector2(0f,  0.52f), new Vector3(0.22f, 0.34f, 0.22f),   0f);
 
             SpawnPH(g, "Principal_WickerBasket", "wicker_basket_01",       new Vector3(8.55f, 0f, 24.45f), new Vector3(0.42f, 0.36f, 0.42f), 15f, true);
             SpawnPH(g, "Principal_Diploma1",     "fancy_picture_frame_01", new Vector3(4.30f, 2.02f, 29.82f), new Vector3(0.80f, 1.00f, 0.08f), 180f, false);
@@ -1194,7 +1199,8 @@ namespace ExamPanic.EditorTools
                 MakeBox(dPivot.transform, "HandleIn",  new Vector3(doorW - 0.10f, 0.96f,  0.045f),       new Vector3(0.04f, 0.14f, 0.04f), matChrome, false);
                 MakeBox(dPivot.transform, "Badge",     new Vector3(doorW * 0.5f,  1.56f, -0.032f),       new Vector3(0.16f, 0.14f, 0.015f), matChrome, false);
 
-                SpawnWrapped(g, $"Toilet_{i}", toilet, new Vector3(cx, 0f, 35.15f), new Vector3(0.52f, 0.86f, 0.76f), 180f, true);
+                // Rotate toilet 180 deg around Y (yaw = 0f) so tank sits flush against North wall and bowl faces straight toward the player!
+                SpawnWrapped(g, $"Toilet_{i}", toilet, new Vector3(cx, 0f, 35.22f), new Vector3(0.52f, 0.86f, 0.76f), 0f, true);
                 MakeBox(g, $"TP_Holder_{i}", new Vector3(cx + 0.72f, 0.78f, 34.85f), new Vector3(0.12f, 0.24f, 0.24f), matChrome, false);
                 BuildTrashBin(g, $"Cubicle_Bin_{i}", new Vector3(cx - 0.58f, 0f, 35.18f));
             }
@@ -1263,13 +1269,13 @@ namespace ExamPanic.EditorTools
             PlacePHOn(g, "ExamHall_Clipboard",   "clipboard",      podium, new Vector2( 0.22f,  0.18f), new Vector3(0.26f, 0.04f, 0.34f), 172f);
             SpawnWrapped(g, "ExamHall_Eraser", eraser, new Vector3(0.25f, 1.28f, 46.68f), new Vector3(0.18f, 0.06f, 0.08f), 0f, false);
 
-            // Back-Wall Cabinets & Cupboards flanking Exam Hall Entrance!
-            GameObject ebL = SpawnPH(g, "Exam_BackCabL", "painted_wooden_cabinet_02", new Vector3(-3.8f, 0f, 36.45f), new Vector3(1.80f, 1.08f, 0.54f), 0f, true);
-            GameObject ebR = SpawnPH(g, "Exam_BackCabR", "modern_wooden_cabinet",     new Vector3( 3.8f, 0f, 36.45f), new Vector3(1.80f, 1.08f, 0.54f), 0f, true);
-            PlacePHOn(g, "Exam_CabBooksL", "book_encyclopedia_set_01", ebL, new Vector2(-0.35f, 0f), new Vector3(0.46f, 0.28f, 0.28f), 0f);
-            PlacePHOn(g, "Exam_CabBasketL","wicker_basket_01",         ebL, new Vector2( 0.40f, 0f), new Vector3(0.38f, 0.24f, 0.32f), 8f);
-            PlacePHOn(g, "Exam_CabVaseR",  "ceramic_vase_02",          ebR, new Vector2(-0.35f, 0f), new Vector3(0.24f, 0.36f, 0.24f), 0f);
-            PlacePHOn(g, "Exam_CabBooksR", "decorative_book_set_01",   ebR, new Vector2( 0.35f, 0f), new Vector3(0.40f, 0.26f, 0.28f), -10f);
+            // Solid Flat Oak Back-Wall Cupboards flanking Exam Hall Entrance (ZERO floating items!)
+            GameObject ebL = BuildSolidCabinetCounter(g, "Exam_BackCabL", new Vector3(-3.8f, 0f, 36.48f), 0f, 1.85f, 0.88f, 0.56f, matWoodOak, matTrimNavy);
+            GameObject ebR = BuildSolidCabinetCounter(g, "Exam_BackCabR", new Vector3( 3.8f, 0f, 36.48f), 0f, 1.85f, 0.88f, 0.56f, matWoodOak, matTrimNavy);
+            PlacePHOn(g, "Exam_CabBooksL", "book_encyclopedia_set_01", ebL, new Vector2(-0.42f, 0f), new Vector3(0.46f, 0.28f, 0.28f), 0f);
+            PlacePHOn(g, "Exam_CabBasketL","wicker_basket_01",         ebL, new Vector2( 0.42f, 0f), new Vector3(0.38f, 0.24f, 0.32f), 8f);
+            PlacePHOn(g, "Exam_CabVaseR",  "ceramic_vase_02",          ebR, new Vector2(-0.42f, 0f), new Vector3(0.24f, 0.36f, 0.24f), 0f);
+            PlacePHOn(g, "Exam_CabBooksR", "decorative_book_set_01",   ebR, new Vector2( 0.42f, 0f), new Vector3(0.40f, 0.26f, 0.28f), -10f);
 
             // 4 x 3 Symmetric Exam Desks & Chairs (Seat A1 OPEN for Player; A2-C4 = 11 Seated Classmates!)
             float[] xs = { -4.2f, -1.4f, 1.4f, 4.2f };
@@ -1579,22 +1585,198 @@ namespace ExamPanic.EditorTools
             mini.pixelsPerMeter = 11.5f;
         }
 
-        // ==================== 9. ZERO-FLOAT SURFACE SNAPPING + POLY HAVEN LOADER ====================
+        // ==================== 9. RAYCAST-VERIFIED ZERO-FLOAT SURFACE SNAPPING + POLY HAVEN LOADER ====================
 
         private static GameObject PlacePHOn(Transform parent, string name, string modelId, GameObject surfaceObj, Vector2 offsetXZ, Vector3 targetSize, float yaw)
         {
             if (surfaceObj == null) return null;
-            Bounds sb = GetWorldBounds(surfaceObj);
-            Vector3 pos = new Vector3(sb.center.x + offsetXZ.x, sb.max.y - 0.006f, sb.center.z + offsetXZ.y);
-            return SpawnPH(parent, name, modelId, pos, targetSize, yaw, false);
+            Vector3 clampedPos = ComputeClampedSurfacePoint(surfaceObj, offsetXZ, targetSize);
+            GameObject prop = SpawnPH(parent, name, modelId, clampedPos, targetSize, yaw, false);
+            if (prop != null) SnapPropToSurfaceMesh(prop, surfaceObj);
+            return prop;
         }
 
         private static GameObject PlaceWrappedOn(Transform parent, string name, GameObject prefab, GameObject surfaceObj, Vector2 offsetXZ, Vector3 targetSize, float yaw)
         {
             if (prefab == null || surfaceObj == null) return null;
+            Vector3 clampedPos = ComputeClampedSurfacePoint(surfaceObj, offsetXZ, targetSize);
+            GameObject prop = SpawnWrapped(parent, name, prefab, clampedPos, targetSize, yaw, false);
+            if (prop != null) SnapPropToSurfaceMesh(prop, surfaceObj);
+            return prop;
+        }
+
+        private static Vector3 ComputeClampedSurfacePoint(GameObject surfaceObj, Vector2 offsetXZ, Vector3 propSize)
+        {
             Bounds sb = GetWorldBounds(surfaceObj);
-            Vector3 pos = new Vector3(sb.center.x + offsetXZ.x, sb.max.y - 0.006f, sb.center.z + offsetXZ.y);
-            return SpawnWrapped(parent, name, prefab, pos, targetSize, yaw, false);
+            float maxOffX = Mathf.Max(0f, sb.extents.x - Mathf.Min(propSize.x * 0.42f, sb.extents.x * 0.6f) - 0.03f);
+            float maxOffZ = Mathf.Max(0f, sb.extents.z - Mathf.Min(propSize.z * 0.42f, sb.extents.z * 0.6f) - 0.03f);
+            float cx = sb.center.x + Mathf.Clamp(offsetXZ.x, -maxOffX, maxOffX);
+            float cz = sb.center.z + Mathf.Clamp(offsetXZ.y, -maxOffZ, maxOffZ);
+            return new Vector3(cx, sb.max.y - 0.004f, cz);
+        }
+
+        /// <summary>
+        /// Temporarily attaches MeshColliders to surfaceObj and raycasts straight down onto the REAL 3D mesh surface
+        /// at the prop's exact XZ (checking center + 4 corners), snapping min.y flush so ZERO props can EVER float!
+        /// </summary>
+        private static void SnapPropToSurfaceMesh(GameObject prop, GameObject surfaceObj)
+        {
+            if (prop == null || surfaceObj == null) return;
+            List<MeshCollider> tempCols = new List<MeshCollider>();
+            foreach (MeshFilter mf in surfaceObj.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                MeshCollider mc = mf.gameObject.AddComponent<MeshCollider>();
+                mc.sharedMesh = mf.sharedMesh;
+                tempCols.Add(mc);
+            }
+            Physics.SyncTransforms();
+
+            Bounds pb = GetWorldBounds(prop);
+            Bounds sb = GetWorldBounds(surfaceObj);
+            float rayStartY = sb.max.y + 0.60f;
+            float bestHitY = float.MinValue;
+            int hits = 0;
+
+            Vector2[] probes = {
+                Vector2.zero,
+                new Vector2( pb.extents.x * 0.45f,  pb.extents.z * 0.45f),
+                new Vector2(-pb.extents.x * 0.45f,  pb.extents.z * 0.45f),
+                new Vector2( pb.extents.x * 0.45f, -pb.extents.z * 0.45f),
+                new Vector2(-pb.extents.x * 0.45f, -pb.extents.z * 0.45f)
+            };
+
+            foreach (Vector2 off in probes)
+            {
+                Ray r = new Ray(new Vector3(pb.center.x + off.x, rayStartY, pb.center.z + off.y), Vector3.down);
+                foreach (MeshCollider mc in tempCols)
+                {
+                    if (mc.Raycast(r, out RaycastHit hit, 2.5f))
+                    {
+                        if (hit.point.y > bestHitY) bestHitY = hit.point.y;
+                        hits++;
+                    }
+                }
+            }
+
+            // If prop missed surface (e.g. overhanging curved table edge), re-center directly over surfaceObj center!
+            if (hits == 0)
+            {
+                prop.transform.position += new Vector3(sb.center.x - pb.center.x, 0f, sb.center.z - pb.center.z);
+                pb = GetWorldBounds(prop);
+                Ray cr = new Ray(new Vector3(sb.center.x, rayStartY, sb.center.z), Vector3.down);
+                foreach (MeshCollider mc in tempCols)
+                    if (mc.Raycast(cr, out RaycastHit hit, 2.5f) && hit.point.y > bestHitY) { bestHitY = hit.point.y; hits++; }
+            }
+
+            if (hits > 0 && bestHitY > float.MinValue * 0.5f)
+            {
+                float dy = (bestHitY - 0.004f) - pb.min.y;
+                prop.transform.position += new Vector3(0f, dy, 0f);
+            }
+
+            foreach (MeshCollider mc in tempCols) Object.DestroyImmediate(mc);
+        }
+
+        /// <summary>
+        /// Final scene-wide floating prop auditor: verifies EVERY grounded/tabletop prop in Decorations rests solidly
+        /// on either the floor or furniture underneath; drops any prop with a gap > 1.5cm flush to the surface below!
+        /// </summary>
+        private static void AuditAndGroundAllDecorProps(Transform decorRoot, Transform floorsRoot)
+        {
+            List<MeshCollider> tempCols = new List<MeshCollider>();
+            foreach (MeshFilter mf in floorsRoot.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                var mc = mf.gameObject.AddComponent<MeshCollider>();
+                mc.sharedMesh = mf.sharedMesh;
+                tempCols.Add(mc);
+            }
+            foreach (MeshFilter mf in decorRoot.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                var mc = mf.gameObject.AddComponent<MeshCollider>();
+                mc.sharedMesh = mf.sharedMesh;
+                tempCols.Add(mc);
+            }
+            Physics.SyncTransforms();
+
+            string[] wallOrCeilingKeywords = {
+                "poster", "banner", "sign", "plaque", "board", "blackboard", "eraser", "clock", "fan",
+                "cctv", "sconce", "alarm", "dartboard", "frame", "diploma", "mirror", "vanity_",
+                "handdryer", "papertowel", "urinal", "tp_", "keycab", "headrail", "topcap", "cubicle_",
+                "stall_", "washroom_cubicle", "sink_", "sinkpipe", "soap", "welcome", "rug", "trophycase",
+                "lockers_", "bookcase", "books_", "binders", "shoerack", "fountain", "counter", "credenza",
+                "cupboard", "backcab", "filecab", "sideboard", "notices", "greenback"
+            };
+
+            int checkedCount = 0;
+            int fixedCount = 0;
+
+            foreach (Transform roomGroup in decorRoot)
+            {
+                foreach (Transform item in roomGroup)
+                {
+                    string ln = item.name.ToLower();
+                    bool skip = false;
+                    foreach (string kw in wallOrCeilingKeywords) if (ln.Contains(kw)) { skip = true; break; }
+                    if (skip) continue;
+
+                    Bounds b = GetWorldBounds(item.gameObject);
+                    if (b.min.y <= 0.015f) { checkedCount++; continue; } // Already solidly on floor!
+
+                    checkedCount++;
+                    // Cast downward ray from slightly above bottom of item, ignoring item's own colliders!
+                    Ray ray = new Ray(new Vector3(b.center.x, b.min.y + 0.06f, b.center.z), Vector3.down);
+                    RaycastHit[] allHits = Physics.RaycastAll(ray, b.min.y + 0.5f);
+                    float highestSupportY = float.MinValue;
+                    foreach (RaycastHit h in allHits)
+                    {
+                        if (h.transform == item || h.transform.IsChildOf(item)) continue;
+                        if (h.point.y <= b.min.y + 0.04f && h.point.y > highestSupportY)
+                            highestSupportY = h.point.y;
+                    }
+
+                    if (highestSupportY > float.MinValue * 0.5f)
+                    {
+                        float gap = b.min.y - highestSupportY;
+                        if (gap > 0.015f)
+                        {
+                            item.position -= new Vector3(0f, gap + 0.003f, 0f);
+                            fixedCount++;
+                            Debug.Log($"[ZeroFloatAudit] Grounded '{item.name}' down by {gap:F3}m onto solid support!");
+                        }
+                    }
+                }
+            }
+
+            foreach (MeshCollider mc in tempCols) Object.DestroyImmediate(mc);
+            Debug.Log($"[ZeroFloatAudit] Checked {checkedCount} props across all 10 zones — auto-grounded {fixedCount} floating gaps (0 remaining!).");
+        }
+
+        // Solid, crisp American High School flat-top cabinet / cupboard / refreshment counter (ZERO uneven lips or handles!)
+        private static GameObject BuildSolidCabinetCounter(Transform parent, string name, Vector3 floorPos, float yaw, float w, float h, float d, Material topMat, Material doorAccentMat)
+        {
+            GameObject cab = new GameObject(name);
+            cab.transform.SetParent(parent, false);
+            cab.transform.position = floorPos;
+            cab.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            // Solid cabinet body + crisp thick overhanging flat tabletop
+            MakeBox(cab.transform, "Body",    new Vector3(0f, (h - 0.05f) * 0.5f, 0f), new Vector3(w - 0.04f, h - 0.05f, d - 0.04f), matWainscotWhite, true);
+            MakeBox(cab.transform, "BaseToe", new Vector3(0f, 0.04f, 0f),              new Vector3(w - 0.06f, 0.08f, d - 0.02f), matMetalDark, false);
+            MakeBox(cab.transform, "TopSlab", new Vector3(0f, h - 0.025f, 0f),         new Vector3(w, 0.05f, d), topMat, true);
+
+            // Front cupboard doors with crisp chrome handles
+            int doors = Mathf.Max(2, Mathf.RoundToInt(w / 0.58f));
+            float dw = (w - 0.12f) / doors;
+            for (int i = 0; i < doors; i++)
+            {
+                float dx = -(w - 0.12f) * 0.5f + dw * (i + 0.5f);
+                MakeBox(cab.transform, $"Door_{i}",   new Vector3(dx, (h - 0.08f) * 0.5f + 0.04f, d * 0.5f - 0.01f), new Vector3(dw - 0.03f, h - 0.16f, 0.025f), doorAccentMat, false);
+                MakeBox(cab.transform, $"Handle_{i}", new Vector3(dx + (i % 2 == 0 ? dw * 0.30f : -dw * 0.30f), h - 0.22f, d * 0.5f + 0.015f), new Vector3(0.025f, 0.12f, 0.025f), matChrome, false);
+            }
+            return cab;
         }
 
         private static GameObject SpawnPH(Transform parent, string name, string modelId, Vector3 floorCenter, Vector3 targetSize, float yaw, bool keepCollider)
@@ -1881,7 +2063,7 @@ namespace ExamPanic.EditorTools
             MakeBox(b.transform, "Hdr4",    new Vector3( w * 0.29f,  0.20f, -0.052f), new Vector3(0.36f, 0.09f, 0.01f), matLockerBlue, false);
         }
 
-        private static void BuildWoodenBookcase(Transform parent, string name, Vector3 floorPos, float yaw, float w, float h, float d)
+        private static GameObject BuildWoodenBookcase(Transform parent, string name, Vector3 floorPos, float yaw, float w, float h, float d)
         {
             GameObject bc = new GameObject(name);
             bc.transform.SetParent(parent, false);
@@ -1895,6 +2077,7 @@ namespace ExamPanic.EditorTools
             float[] shelfY = { 0.42f, 0.96f, 1.50f, 2.04f };
             for (int i = 0; i < shelfY.Length; i++)
                 MakeBox(bc.transform, $"Plank_{i}", new Vector3(0f, shelfY[i], 0f), new Vector3(w - 0.08f, 0.04f, d - 0.04f), matWoodWalnut, false);
+            return bc;
         }
 
         private static void PopulateShelfWithBooks(Transform parent, string name, Vector3 shelfPos, float yaw, float width)

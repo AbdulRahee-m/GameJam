@@ -136,39 +136,7 @@ namespace ExamPanic.NPC
 
         private void AttachActivityProps()
         {
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
-            if (urpLit == null) return;
-
-            if (activity == NPCActivity.PhoneCall && rHand != null && rHand.Find("NPC_Smartphone") == null)
-            {
-                GameObject phone = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                phone.name = "NPC_Smartphone";
-                Destroy(phone.GetComponent<Collider>());
-                phone.transform.SetParent(rHand, false);
-                // Rests flat along the inner palm & fingers (thin along Y, long along X) — ZERO clipping through hand!
-                phone.transform.localPosition = new Vector3(0.062f, -0.024f, 0.016f);
-                phone.transform.localRotation = Quaternion.Euler(0f, 8f, 6f);
-                phone.transform.localScale = new Vector3(0.118f, 0.011f, 0.060f);
-                var mr = phone.GetComponent<MeshRenderer>();
-                Material m = new Material(urpLit);
-                m.SetColor("_BaseColor", new Color(0.09f, 0.11f, 0.16f));
-                m.SetFloat("_Smoothness", 0.78f);
-                mr.material = m;
-            }
-            else if (activity == NPCActivity.CoffeeBreak && rHand != null && rHand.Find("NPC_CoffeeCup") == null)
-            {
-                GameObject cup = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                cup.name = "NPC_CoffeeCup";
-                Destroy(cup.GetComponent<Collider>());
-                cup.transform.SetParent(rHand, false);
-                cup.transform.localPosition = new Vector3(0.02f, 0.05f, 0.04f);
-                cup.transform.localScale = new Vector3(0.075f, 0.06f, 0.075f);
-                var mr = cup.GetComponent<MeshRenderer>();
-                Material m = new Material(urpLit);
-                m.SetColor("_BaseColor", new Color(0.95f, 0.36f, 0.24f));
-                m.SetFloat("_Smoothness", 0.65f);
-                mr.material = m;
-            }
+            // No primitive props glued into hands — keeps all character hands clean and clip-free!
         }
 
         private void LateUpdate()
@@ -286,17 +254,17 @@ namespace ExamPanic.NPC
 
         private void AnimatePhoneCall(float t, float breath)
         {
-            SetRot(spine, bSpine, breath * 0.45f, Mathf.Sin(t * 0.55f) * 5f, 0f);
-            SetRot(chest, bChest, 0f, Mathf.Sin(t * 0.45f) * 3f, 0f);
-            SetRot(head,  bHead,  Mathf.Sin(t * 2.1f) * 5f, Mathf.Sin(t * 0.8f) * 9f, -5f);
+            // Relaxed standing conversational / looking-out-window animation (no phone stuck in hand!)
+            float sway = Mathf.Sin(t * 0.8f);
+            SetRot(spine, bSpine, breath * 0.45f, sway * 6f, 0f);
+            SetRot(chest, bChest, 0f, sway * 4f, 0f);
+            SetRot(head,  bHead,  Mathf.Sin(t * 1.4f) * 5f, Mathf.Sin(t * 0.65f) * 14f, sway * 3f);
 
-            // Right hand cleanly holds smartphone near right ear (angled slightly outward to prevent hair/cheek clip)
-            SetRot(rUpperArm, bRUArm, -36f + Mathf.Sin(t * 1.5f) * 2f, 26f, -38f);
-            SetRot(rLowerArm, bRLArm, 0f, -104f, 0f);
-
-            // Left arm relaxed gesturing softly in front
-            SetRot(lUpperArm, bLUArm, 6f, 24f + Mathf.Sin(t * 2.2f) * 6f, 62f);
-            SetRot(lLowerArm, bLLArm, 0f, 44f + Mathf.Sin(t * 2.8f) * 10f, 0f);
+            // Both arms relaxed naturally down with subtle casual conversational gesture
+            SetRot(lUpperArm, bLUArm, 4f,  20f + Mathf.Sin(t * 1.8f) * 5f, 66f);
+            SetRot(lLowerArm, bLLArm, 0f,  36f + Mathf.Sin(t * 2.1f) * 8f, 0f);
+            SetRot(rUpperArm, bRUArm, 4f, -20f + Mathf.Cos(t * 1.6f) * 5f, -66f);
+            SetRot(rLowerArm, bRLArm, 0f, -38f - Mathf.Cos(t * 1.9f) * 8f, 0f);
         }
 
         private void AnimateSeatedWriting(float t, float breath, float speed)
@@ -395,13 +363,13 @@ namespace ExamPanic.NPC
 
         private void AnimateCoffeeBreak(float t, float breath)
         {
-            float sip = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t * 0.52f)), 6f);
+            // Relaxed standing faculty break posture (no floating cup glued to hand!)
             SetRot(spine, bSpine, breath * 0.4f, Mathf.Sin(t * 0.45f) * 5f, 0f);
-            SetRot(head,  bHead,  -4f * sip + Mathf.Sin(t * 0.8f) * 3f, Mathf.Sin(t * 0.5f) * 14f, 0f);
-            SetRot(lUpperArm, bLUArm, 4f,  18f, 66f);
-            SetRot(lLowerArm, bLLArm, 0f,  36f, 0f);
-            SetRot(rUpperArm, bRUArm, -10f - 18f * sip, -32f, -56f + 16f * sip);
-            SetRot(rLowerArm, bRLArm, 0f, -64f - 26f * sip, 0f);
+            SetRot(head,  bHead,  Mathf.Sin(t * 0.8f) * 4f, Mathf.Sin(t * 0.55f) * 16f, 0f);
+            SetRot(lUpperArm, bLUArm, 4f,  20f, 66f);
+            SetRot(lLowerArm, bLLArm, 0f,  42f, 0f);
+            SetRot(rUpperArm, bRUArm, 4f, -20f, -66f);
+            SetRot(rLowerArm, bRLArm, 0f, -42f, 0f);
         }
 
         private void AnimateLoungeRelax(float t, float breath)
