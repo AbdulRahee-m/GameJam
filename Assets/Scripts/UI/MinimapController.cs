@@ -80,7 +80,7 @@ namespace ExamPanic.UI
 
         private void BuildCircularRadarUI()
         {
-            Font font = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI Semibold", "Segoe UI", "Arial" }, 18);
+            Font font = Resources.Load<Font>("Fonts/UI_InterSemiBold");
             if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             GameObject canvasGO = new GameObject("Minimap_Canvas");

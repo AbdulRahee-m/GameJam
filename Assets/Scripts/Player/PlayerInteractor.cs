@@ -68,7 +68,7 @@ namespace ExamPanic.Player
 
         private void BuildMinimalDoorPromptUI()
         {
-            Font font = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI Semibold", "Segoe UI", "Arial" }, 22);
+            Font font = Resources.Load<Font>("Fonts/UI_InterSemiBold");
             if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             GameObject canvasGO = new GameObject("ExplorationUI_Canvas");
