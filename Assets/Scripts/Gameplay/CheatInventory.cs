@@ -493,13 +493,14 @@ namespace ExamPanic.Gameplay
             }
         }
 
-        /// <summary>Calm nerves + cat easter egg slightly soften suspicion buildup.</summary>
+        /// <summary>Calm nerves + each fed School Cat meaningfully reduces Exam Stress / Suspicion (-18% per cat, up to -54%)!</summary>
         public float SuspicionMultiplier
         {
             get
             {
                 float m = Has(CheatTool.WashroomCalmNerves) ? 0.72f : 1.0f;
-                if (CatsFedCount >= 1) m *= 0.92f; // Cat calm aura!
+                if (CatsFedCount > 0)
+                    m *= Mathf.Max(0.45f, 1.0f - CatsFedCount * 0.18f);
                 return m;
             }
         }

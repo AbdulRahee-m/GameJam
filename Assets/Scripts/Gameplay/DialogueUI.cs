@@ -21,10 +21,11 @@ namespace ExamPanic.Gameplay
     }
 
     /// <summary>
-    /// Genshin Impact-style cinematic bottom dialogue overlay:
-    /// Soft dark bottom gradient, golden speaker title, diamond-ornament divider,
-    /// crisp typewriter reveal with soft blip ticks, bouncing gold chevron,
-    /// plus a non-blocking inner-thought banner for mid-exploration quips.
+    /// Redesigned Academy Paper-Scrap Dialogue UI matching Reference Image #2:
+    /// - Bottom-center warm Cream Paper scrap card with Brass Paperclip & Dark-Navy Speaker Icon square
+    /// - Overlapping Post-It Yellow Chamfered Speaker Nameplate centered at top edge
+    /// - Crisp Dark-Navy bold dialogue copy + animated bouncing ▼ arrow
+    /// - Compact Top-Left mini Exam Panic badge + status pill during modal story dialogue
     /// </summary>
     public class DialogueUI : MonoBehaviour
     {
@@ -34,8 +35,11 @@ namespace ExamPanic.Gameplay
 
         private Canvas canvas;
         private CanvasGroup group;
+        private GameObject topBannerRoot;
+        private Text topStatusPillText;
         private Text speakerText;
         private Text bodyText;
+        private Text iconGlyphText;
         private Text continueHintText;
         private RectTransform continueRt;
 
@@ -51,18 +55,17 @@ namespace ExamPanic.Gameplay
                 return;
             }
             Instance = this;
-            BuildGenshinDialogueUI();
+            BuildPaperScrapDialogueUI();
         }
 
         private void Update()
         {
             if (!canvas.gameObject.activeSelf) return;
 
-            // Gentle floating bounce on the golden ▼ chevron
             if (continueRt != null && continueRt.gameObject.activeSelf)
             {
-                float bob = Mathf.Sin(Time.unscaledTime * 5.2f) * 4.5f;
-                continueRt.anchoredPosition = new Vector2(0f, 22f + bob);
+                float bob = Mathf.Sin(Time.unscaledTime * 5.2f) * 4.0f;
+                continueRt.anchoredPosition = new Vector2(0f, 12f + bob);
             }
 
             if (IsModalActive)
@@ -87,9 +90,7 @@ namespace ExamPanic.Gameplay
 
         public void ShowInnerThought(string speaker, string text, float duration = 3.6f)
         {
-            // Never interrupt a blocking story sequence
             if (IsModalActive) return;
-
             if (activeRoutine != null) StopCoroutine(activeRoutine);
             isShowingInnerThought = true;
             activeRoutine = StartCoroutine(RunInnerThoughtRoutine(speaker, text, duration));
@@ -104,36 +105,51 @@ namespace ExamPanic.Gameplay
             if (canvas != null) canvas.gameObject.SetActive(false);
         }
 
+        private void RefreshTopStatus(bool show)
+        {
+            if (topBannerRoot != null) topBannerRoot.SetActive(show);
+            if (show && topStatusPillText != null)
+                topStatusPillText.text = $"Exam Day #{PermanentRecord.ExamDayNumber}  |  Best {PermanentRecord.BestGrade} ({PermanentRecord.BestScore}/100)  |  Streak {PermanentRecord.WinStreak}  |  Cats Fed {PermanentRecord.CatsFedTotal}";
+        }
+
+        private void SetSpeakerBadge(string speaker)
+        {
+            speakerText.text = speaker;
+            string up = (speaker ?? "").ToUpperInvariant();
+            if (up.Contains("CAT")) iconGlyphText.text = "🐾";
+            else if (up.Contains("INVIGILATOR") || up.Contains("SPOT") || up.Contains("WARNING")) iconGlyphText.text = "!";
+            else if (up.Contains("NOTICE") || up.Contains("SLIP") || up.Contains("LOUNGE")) iconGlyphText.text = "📄";
+            else iconGlyphText.text = "👥";
+        }
+
         private IEnumerator RunSequenceRoutine(DialogueLine[] lines, Action onComplete)
         {
             canvas.gameObject.SetActive(true);
+            RefreshTopStatus(true);
             group.alpha = 0f;
             continueHintText.gameObject.SetActive(true);
 
-            // Smooth fade-in
             float ft = 0f;
-            while (ft < 0.22f)
+            while (ft < 0.20f)
             {
                 ft += Time.unscaledDeltaTime;
-                group.alpha = Mathf.Clamp01(ft / 0.22f);
+                group.alpha = Mathf.Clamp01(ft / 0.20f);
                 yield return null;
             }
 
             foreach (DialogueLine line in lines)
             {
-                speakerText.text = line.speaker;
+                SetSpeakerBadge(line.speaker);
                 bodyText.text = "";
-                continueHintText.text = "▼   Click or press [SPACE]";
+                continueHintText.text = "▼";
                 advanceRequested = false;
 
-                // Small debounce so prior click doesn't skip line instantly
                 yield return new WaitForSecondsRealtime(0.10f);
                 advanceRequested = false;
 
-                // Typewriter reveal
                 float charTimer = 0f;
                 int visible = 0;
-                const float charsPerSec = 52f;
+                const float charsPerSec = 58f;
                 while (visible < line.text.Length)
                 {
                     if (advanceRequested)
@@ -143,7 +159,6 @@ namespace ExamPanic.Gameplay
                         bodyText.text = line.text;
                         break;
                     }
-
                     charTimer += Time.unscaledDeltaTime * charsPerSec;
                     int next = Mathf.Min(line.text.Length, Mathf.FloorToInt(charTimer));
                     if (next > visible)
@@ -155,19 +170,16 @@ namespace ExamPanic.Gameplay
                     yield return null;
                 }
 
-                // Wait for player click/space to advance to next line
                 advanceRequested = false;
-                while (!advanceRequested)
-                    yield return null;
+                while (!advanceRequested) yield return null;
                 advanceRequested = false;
             }
 
-            // Smooth fade-out
             ft = 0f;
-            while (ft < 0.22f)
+            while (ft < 0.20f)
             {
                 ft += Time.unscaledDeltaTime;
-                group.alpha = 1f - Mathf.Clamp01(ft / 0.22f);
+                group.alpha = 1f - Mathf.Clamp01(ft / 0.20f);
                 yield return null;
             }
 
@@ -180,16 +192,17 @@ namespace ExamPanic.Gameplay
         private IEnumerator RunInnerThoughtRoutine(string speaker, string text, float duration)
         {
             canvas.gameObject.SetActive(true);
+            RefreshTopStatus(false);
             continueHintText.gameObject.SetActive(false);
-            speakerText.text = speaker;
+            SetSpeakerBadge(speaker);
             bodyText.text = "";
             group.alpha = 0f;
 
             float ft = 0f;
-            while (ft < 0.18f)
+            while (ft < 0.16f)
             {
                 ft += Time.unscaledDeltaTime;
-                group.alpha = Mathf.Clamp01(ft / 0.18f);
+                group.alpha = Mathf.Clamp01(ft / 0.16f);
                 yield return null;
             }
 
@@ -197,7 +210,7 @@ namespace ExamPanic.Gameplay
             int visible = 0;
             while (visible < text.Length)
             {
-                charTimer += Time.unscaledDeltaTime * 75f;
+                charTimer += Time.unscaledDeltaTime * 82f;
                 int next = Mathf.Min(text.Length, Mathf.FloorToInt(charTimer));
                 if (next > visible)
                 {
@@ -211,10 +224,10 @@ namespace ExamPanic.Gameplay
             yield return new WaitForSecondsRealtime(duration);
 
             ft = 0f;
-            while (ft < 0.30f)
+            while (ft < 0.26f)
             {
                 ft += Time.unscaledDeltaTime;
-                group.alpha = 1f - Mathf.Clamp01(ft / 0.30f);
+                group.alpha = 1f - Mathf.Clamp01(ft / 0.26f);
                 yield return null;
             }
 
@@ -226,12 +239,11 @@ namespace ExamPanic.Gameplay
             activeRoutine = null;
         }
 
-        private void BuildGenshinDialogueUI()
+        private void BuildPaperScrapDialogueUI()
         {
             ExamPanicUITheme th = ExamPanicUITheme.Current;
-            Font font = th.uiFont;
 
-            GameObject go = new GameObject("GenshinDialogue_Canvas");
+            GameObject go = new GameObject("PaperScrapDialogue_Canvas");
             go.transform.SetParent(transform, false);
             canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -241,115 +253,131 @@ namespace ExamPanic.Gameplay
             cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
-
             group = go.AddComponent<CanvasGroup>();
 
-            // Bottom editorial Ink gradient band
-            GameObject band = new GameObject("GradientBand");
-            band.transform.SetParent(go.transform, false);
-            RectTransform bRt = band.AddComponent<RectTransform>();
-            bRt.anchorMin = new Vector2(0f, 0f);
-            bRt.anchorMax = new Vector2(1f, 0.28f);
-            bRt.offsetMin = Vector2.zero;
-            bRt.offsetMax = Vector2.zero;
-            RawImage gradImg = band.AddComponent<RawImage>();
-            gradImg.texture = CreateBottomGradientTexture(th.ink);
-            gradImg.raycastTarget = false;
+            // Top-left Mini Logo + Status Pill (shown during opening story dialogue, matching Image #2!)
+            topBannerRoot = new GameObject("TopDialogueHeader");
+            topBannerRoot.transform.SetParent(go.transform, false);
+            RectTransform tbRt = topBannerRoot.AddComponent<RectTransform>();
+            tbRt.anchorMin = new Vector2(0f, 1f); tbRt.anchorMax = new Vector2(0f, 1f);
+            tbRt.pivot = new Vector2(0f, 1f);
+            tbRt.anchoredPosition = new Vector2(32f, -24f);
+            tbRt.sizeDelta = new Vector2(980f, 76f);
 
-            // Ochre speaker name
-            GameObject spkGO = new GameObject("SpeakerName");
-            spkGO.transform.SetParent(band.transform, false);
-            RectTransform sRt = spkGO.AddComponent<RectTransform>();
-            sRt.anchorMin = new Vector2(0.5f, 0.66f);
-            sRt.anchorMax = new Vector2(0.5f, 0.66f);
-            sRt.sizeDelta = new Vector2(720f, 44f);
-            speakerText = spkGO.AddComponent<Text>();
-            speakerText.font = th.displayFont;
-            speakerText.fontSize = 32;
-            speakerText.fontStyle = FontStyle.Bold;
-            speakerText.color = th.ochre;
-            speakerText.alignment = TextAnchor.MiddleCenter;
-            speakerText.raycastTarget = false;
-            AddShadow(spkGO);
+            GameObject miniBadge = new GameObject("MiniLogo");
+            miniBadge.transform.SetParent(topBannerRoot.transform, false);
+            RectTransform mbRt = miniBadge.AddComponent<RectTransform>();
+            mbRt.anchorMin = new Vector2(0f, 0.05f); mbRt.anchorMax = new Vector2(0.16f, 0.95f);
+            mbRt.offsetMin = Vector2.zero; mbRt.offsetMax = Vector2.zero;
+            mbRt.localRotation = Quaternion.Euler(0f, 0f, 2f);
+            Image mbImg = miniBadge.AddComponent<Image>();
+            mbImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PostItYellow, AcademyUIArt.BrassGold, 19);
+            mbImg.raycastTarget = false;
+            MakeTxt(miniBadge.transform, "LogoTxt", th.displayFont, 24, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "EXAM\nPANIC";
 
-            // Thin ochre horizontal ornament line
-            GameObject divGO = new GameObject("GoldenDivider");
-            divGO.transform.SetParent(band.transform, false);
-            RectTransform dRt = divGO.AddComponent<RectTransform>();
-            dRt.anchorMin = new Vector2(0.5f, 0.57f);
-            dRt.anchorMax = new Vector2(0.5f, 0.57f);
-            dRt.sizeDelta = new Vector2(480f, 2f);
-            Image divImg = divGO.AddComponent<Image>();
-            divImg.color = th.WithAlpha(th.ochre, 0.85f);
-            divImg.raycastTarget = false;
+            GameObject pill = new GameObject("TopStatusPill");
+            pill.transform.SetParent(topBannerRoot.transform, false);
+            RectTransform plRt = pill.AddComponent<RectTransform>();
+            plRt.anchorMin = new Vector2(0.19f, 0.14f); plRt.anchorMax = new Vector2(0.98f, 0.86f);
+            plRt.offsetMin = Vector2.zero; plRt.offsetMax = Vector2.zero;
+            Image plImg = pill.AddComponent<Image>();
+            plImg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.08f, 0.14f, 0.22f, 0.90f), new Color(0.75f, 0.80f, 0.86f, 0.55f), 22, 2);
+            plImg.type = Image.Type.Sliced;
+            plImg.raycastTarget = false;
+            topStatusPillText = MakeTxt(pill.transform, "PillTxt", th.uiFont, 18, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleCenter, new Vector2(0.03f, 0f), new Vector2(0.97f, 1f));
 
-            GameObject gemGO = new GameObject("CenterDiamond");
-            gemGO.transform.SetParent(divGO.transform, false);
-            RectTransform gRt = gemGO.AddComponent<RectTransform>();
-            gRt.anchorMin = new Vector2(0.5f, 0.5f);
-            gRt.anchorMax = new Vector2(0.5f, 0.5f);
-            gRt.sizeDelta = new Vector2(8f, 8f);
-            gRt.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            Image gemImg = gemGO.AddComponent<Image>();
-            gemImg.color = th.ivory;
-            gemImg.raycastTarget = false;
+            // Bottom-Center Torn Cream Paper Scrap Dialogue Card (strictly clear of bottom-left minimap & bottom-right prompt!)
+            GameObject card = new GameObject("PaperScrapCard");
+            card.transform.SetParent(go.transform, false);
+            RectTransform cRt = card.AddComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0.5f, 0f); cRt.anchorMax = new Vector2(0.5f, 0f);
+            cRt.pivot = new Vector2(0.5f, 0f);
+            cRt.anchoredPosition = new Vector2(0f, 24f);
+            cRt.sizeDelta = new Vector2(820f, 152f);
+            Image cImg = card.AddComponent<Image>();
+            cImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PaperCream, new Color(0.84f, 0.79f, 0.69f), 31);
+            cImg.raycastTarget = false;
+            Shadow csSh = card.AddComponent<Shadow>();
+            csSh.effectColor = new Color(0.04f, 0.07f, 0.12f, 0.55f);
+            csSh.effectDistance = new Vector2(0f, -6f);
 
-            // Dialogue text body (strictly within center safe band so it NEVER overlaps bottom-left meters or bottom-right action!)
-            GameObject bodyGO = new GameObject("DialogueBody");
-            bodyGO.transform.SetParent(band.transform, false);
-            RectTransform bdRt = bodyGO.AddComponent<RectTransform>();
-            bdRt.anchorMin = new Vector2(0.34f, 0.14f);
-            bdRt.anchorMax = new Vector2(0.73f, 0.54f);
-            bdRt.offsetMin = Vector2.zero;
-            bdRt.offsetMax = Vector2.zero;
-            bodyText = bodyGO.AddComponent<Text>();
-            bodyText.font = font;
-            bodyText.fontSize = 23;
+            // Brass Paperclip on Top-Left of Paper Card
+            GameObject clip = new GameObject("Paperclip");
+            clip.transform.SetParent(card.transform, false);
+            RectTransform cpRt = clip.AddComponent<RectTransform>();
+            cpRt.anchorMin = new Vector2(0.01f, 0.56f); cpRt.anchorMax = new Vector2(0.07f, 1.06f);
+            cpRt.offsetMin = Vector2.zero; cpRt.offsetMax = Vector2.zero;
+            cpRt.localRotation = Quaternion.Euler(0f, 0f, -24f);
+            Image cpImg = clip.AddComponent<Image>();
+            cpImg.sprite = AcademyUIArt.GetPaperclipSprite();
+            cpImg.preserveAspect = true;
+            cpImg.raycastTarget = false;
+
+            // Dark-Navy Square Speaker Icon Badge on Left
+            GameObject iconBox = new GameObject("SpeakerIconBadge");
+            iconBox.transform.SetParent(card.transform, false);
+            RectTransform ibRt = iconBox.AddComponent<RectTransform>();
+            ibRt.anchorMin = new Vector2(0.045f, 0.22f); ibRt.anchorMax = new Vector2(0.145f, 0.78f);
+            ibRt.offsetMin = Vector2.zero; ibRt.offsetMax = Vector2.zero;
+            Image ibImg = iconBox.AddComponent<Image>();
+            ibImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 8, 2);
+            ibImg.type = Image.Type.Sliced;
+            ibImg.raycastTarget = false;
+            iconGlyphText = MakeTxt(iconBox.transform, "Glyph", th.displayFont, 34, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            iconGlyphText.text = "👥";
+
+            // Overlapping Yellow Chamfered Speaker Nameplate centered at Top Edge!
+            GameObject tag = new GameObject("YellowSpeakerTag");
+            tag.transform.SetParent(card.transform, false);
+            RectTransform tgRt = tag.AddComponent<RectTransform>();
+            tgRt.anchorMin = new Vector2(0.5f, 1f); tgRt.anchorMax = new Vector2(0.5f, 1f);
+            tgRt.pivot = new Vector2(0.5f, 0.5f);
+            tgRt.anchoredPosition = new Vector2(0f, 6f);
+            tgRt.sizeDelta = new Vector2(340f, 44f);
+            Image tgImg = tag.AddComponent<Image>();
+            tgImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PostItYellow, AcademyUIArt.InkDark, 8, 2);
+            tgImg.type = Image.Type.Sliced;
+            tgImg.raycastTarget = false;
+
+            speakerText = MakeTxt(tag.transform, "SpeakerName", th.displayFont, 26, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleCenter, new Vector2(0.05f, 0f), new Vector2(0.95f, 1f));
+
+            // Crisp Dark-Navy Dialogue Body
+            bodyText = MakeTxt(card.transform, "DialogueBody", th.uiFont, 22, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleCenter, new Vector2(0.16f, 0.18f), new Vector2(0.95f, 0.80f));
             bodyText.lineSpacing = 1.15f;
-            bodyText.color = th.ivory;
-            bodyText.alignment = TextAnchor.UpperCenter;
-            bodyText.raycastTarget = false;
-            AddShadow(bodyGO);
 
-            // Bouncing ochre chevron prompt
-            GameObject contGO = new GameObject("ContinuePrompt");
-            contGO.transform.SetParent(band.transform, false);
+            // Bouncing dark-navy ▼ chevron at bottom center
+            GameObject contGO = new GameObject("ContinueArrow");
+            contGO.transform.SetParent(card.transform, false);
             continueRt = contGO.AddComponent<RectTransform>();
-            continueRt.anchorMin = new Vector2(0.5f, 0f);
-            continueRt.anchorMax = new Vector2(0.5f, 0f);
-            continueRt.anchoredPosition = new Vector2(0f, 22f);
-            continueRt.sizeDelta = new Vector2(400f, 34f);
+            continueRt.anchorMin = new Vector2(0.5f, 0f); continueRt.anchorMax = new Vector2(0.5f, 0f);
+            continueRt.anchoredPosition = new Vector2(0f, 12f);
+            continueRt.sizeDelta = new Vector2(60f, 24f);
             continueHintText = contGO.AddComponent<Text>();
-            continueHintText.font = font;
+            continueHintText.font = th.uiFont;
             continueHintText.fontSize = 18;
             continueHintText.fontStyle = FontStyle.Bold;
-            continueHintText.color = th.ochre;
+            continueHintText.color = AcademyUIArt.InkDark;
             continueHintText.alignment = TextAnchor.MiddleCenter;
             continueHintText.raycastTarget = false;
 
             go.SetActive(false);
         }
 
-        private static void AddShadow(GameObject go)
+        private static Text MakeTxt(Transform parent, string name, Font font, int size, FontStyle style, Color col, TextAnchor align, Vector2 aMin, Vector2 aMax)
         {
-            Shadow s = go.AddComponent<Shadow>();
-            s.effectColor = new Color(0f, 0f, 0f, 0.78f);
-            s.effectDistance = new Vector2(1.5f, -1.5f);
-        }
-
-        private static Texture2D CreateBottomGradientTexture(Color ink)
-        {
-            int h = 64;
-            Texture2D tex = new Texture2D(1, h, TextureFormat.RGBA32, false);
-            tex.wrapMode = TextureWrapMode.Clamp;
-            for (int y = 0; y < h; y++)
-            {
-                float ny = y / (float)(h - 1);
-                float alpha = Mathf.Pow(1f - ny, 1.35f) * 0.90f;
-                tex.SetPixel(0, y, new Color(ink.r, ink.g, ink.b, alpha));
-            }
-            tex.Apply();
-            return tex;
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = aMin; rt.anchorMax = aMax;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            Text t = go.AddComponent<Text>();
+            t.font = font; t.fontSize = size; t.fontStyle = style;
+            t.color = col; t.alignment = align;
+            t.raycastTarget = false;
+            return t;
         }
     }
 }

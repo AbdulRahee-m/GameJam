@@ -11,16 +11,19 @@ namespace ExamPanic.EditorTools
     {
         static ExamPanicGameplaySetup()
         {
-            // Automatically upgrade procedural placeholder cats to the real imported 3D GLB cat prefabs
-            // as soon as Unity imports Assets/ImportedAssets/Cats/*.glb in the open Editor!
+            // Automatically upgrade scene to rigged cats + Navy/Gold room boards + solid collisions once in open Editor!
             EditorApplication.delayCall += () =>
             {
                 if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
+                if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ImportedAssets/Cats/Cat_Rigged.glb") == null) return;
                 GameObject mochi = GameObject.Find("SchoolCat_Mochi");
-                if (mochi == null || mochi.transform.Find("CatModelRoot") != null) return;
-                if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ImportedAssets/Cats/Cat_Mochi_Ginger.glb") == null) return;
+                bool needsCatUpgrade = mochi != null && mochi.transform.Find("CatModelRoot/Mochi_RiggedMesh") == null;
+                bool needsBoardUpgrade = GameObject.Find("AcademyBoardTitle") == null;
+                if (!needsCatUpgrade && !needsBoardUpgrade) return;
 
                 SpawnSchoolCats();
+                UpgradeCorridorRoomBoards();
+                FixAllSolidObjectCollisions();
                 var scene = EditorSceneManager.GetActiveScene();
                 if (scene.IsValid())
                 {
@@ -102,8 +105,14 @@ namespace ExamPanic.EditorTools
             // 5 physical theory textbooks on Library shelf
             wired += SpawnLibraryTheoryBooks();
 
-            // 3 cute animated School Cats Easter Egg (Mochi, Shadow, Biscuit)!
+            // 3 cute animated rigged School Cats across the map (Mochi, Shadow, Biscuit)!
             wired += SpawnSchoolCats();
+
+            // Upgrade all corridor room name plaques to Reference Image #4 (Navy & Brass-Gold Chamfered Plaques)!
+            UpgradeCorridorRoomBoards();
+
+            // Ensure EVERY solid furniture prop, desk, table, locker, sofa, bookshelf, counter & NPC has a solid collider!
+            FixAllSolidObjectCollisions();
 
             // Add visible crooked folded paper corner peeking out behind Mirror 2 & Mirror 3!
             AttachCrookedCornerSlip("MirrorFrame_2", "Mirror2_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
@@ -340,41 +349,43 @@ namespace ExamPanic.EditorTools
             GameObject root = new GameObject(rootName);
             AssetDatabase.Refresh();
 
+            const string riggedCatPath = "Assets/ImportedAssets/Cats/Cat_Rigged.glb";
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(riggedCatPath);
+            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
+
+            if (!AssetDatabase.IsValidFolder("Assets/ImportedAssets/Cats/Materials"))
+                AssetDatabase.CreateFolder("Assets/ImportedAssets/Cats", "Materials");
+
+            // Exactly 3 cats placed naturally across 3 cozy spots in the school!
             var specs = new[]
             {
-                ("Mochi",   "Assets/ImportedAssets/Cats/Cat_Mochi_Ginger.glb",    new Vector3( 4.95f, 0f,  5.05f), -135f, 0.42f),
-                ("Shadow",  "Assets/ImportedAssets/Cats/Cat_Shadow_Tuxedo.glb",   new Vector3(-1.45f, 0f, 11.40f),   45f, 0.28f),
-                ("Biscuit", "Assets/ImportedAssets/Cats/Cat_Biscuit_Siamese.glb", new Vector3( 1.48f, 0f, 12.10f), -110f, 0.36f)
+                ("Mochi",   new Vector3( 4.95f, 0f,  5.05f), -135f, new Color(1.00f, 0.86f, 0.68f)), // Warm Ginger tint (Student Lounge)
+                ("Shadow",  new Vector3(-7.60f, 0f,  7.45f),   35f, new Color(0.62f, 0.64f, 0.68f)), // Charcoal Tuxedo tint (Library corner)
+                ("Biscuit", new Vector3( 8.85f, 0f, 13.60f), -130f, new Color(0.98f, 0.94f, 0.84f))  // Cream Siamese tint (Class 102 sunny corner)
             };
 
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
             int made = 0;
-
-            foreach (var (name, assetPath, pos, yaw, targetHeight) in specs)
+            foreach (var (name, pos, yaw, furTint) in specs)
             {
                 GameObject cat = new GameObject($"SchoolCat_{name}");
                 cat.transform.SetParent(root.transform, false);
                 cat.transform.position = pos;
                 cat.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
                 if (prefab != null)
                 {
                     GameObject modelHolder = new GameObject("CatModelRoot");
                     modelHolder.transform.SetParent(cat.transform, false);
 
                     GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                    inst.name = $"{name}_Mesh";
+                    inst.name = $"{name}_RiggedMesh";
                     inst.transform.SetParent(modelHolder.transform, false);
                     inst.transform.localPosition = Vector3.zero;
                     inst.transform.localRotation = Quaternion.identity;
 
-                    // Convert any non-URP materials and save them to disk so they never turn pink after scene reload!
+                    // Convert to saved URP Lit material with subtle natural fur tint (preserves Cat_albedo texture!)
                     if (urpLit != null)
                     {
-                        if (!AssetDatabase.IsValidFolder("Assets/ImportedAssets/Cats/Materials"))
-                            AssetDatabase.CreateFolder("Assets/ImportedAssets/Cats", "Materials");
-
                         int matIdx = 0;
                         foreach (Renderer r in inst.GetComponentsInChildren<Renderer>())
                         {
@@ -384,25 +395,19 @@ namespace ExamPanic.EditorTools
                             {
                                 Material m = mats[i];
                                 if (m == null) continue;
-                                if (m.shader != null && m.shader.name.Contains("Universal Render Pipeline")) continue;
-
-                                string matPath = $"Assets/ImportedAssets/Cats/Materials/{name}_Mat_{matIdx++}.mat";
+                                string matPath = $"Assets/ImportedAssets/Cats/Materials/{name}_Fur_{matIdx++}.mat";
                                 Material clone = AssetDatabase.LoadAssetAtPath<Material>(matPath);
                                 if (clone == null)
                                 {
                                     clone = new Material(urpLit);
                                     AssetDatabase.CreateAsset(clone, matPath);
                                 }
-                                else
-                                {
-                                    clone.shader = urpLit;
-                                }
+                                else clone.shader = urpLit;
 
                                 Texture tex = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : (m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null);
-                                Color col = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : (m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white);
                                 if (tex != null) clone.SetTexture("_BaseMap", tex);
-                                clone.SetColor("_BaseColor", col);
-                                clone.SetFloat("_Smoothness", 0.18f);
+                                clone.SetColor("_BaseColor", furTint);
+                                clone.SetFloat("_Smoothness", 0.16f);
                                 EditorUtility.SetDirty(clone);
                                 mats[i] = clone;
                                 changed = true;
@@ -411,7 +416,7 @@ namespace ExamPanic.EditorTools
                         }
                     }
 
-                    // Normalize exact real-world cat height and snap paws 100% flush onto Y = 0 (zero floating!)
+                    // Normalize exact cat height (0.42m standing) and snap paws 100% flush onto floor Y = 0!
                     Renderer[] rends = inst.GetComponentsInChildren<Renderer>();
                     if (rends.Length > 0)
                     {
@@ -419,7 +424,7 @@ namespace ExamPanic.EditorTools
                         for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
                         if (b.size.y > 0.001f)
                         {
-                            float scale = targetHeight / b.size.y;
+                            float scale = 0.42f / b.size.y;
                             inst.transform.localScale *= scale;
                             Bounds after = rends[0].bounds;
                             for (int i = 1; i < rends.Length; i++) after.Encapsulate(rends[i].bounds);
@@ -433,7 +438,7 @@ namespace ExamPanic.EditorTools
                 }
                 else
                 {
-                    Debug.LogWarning($"[ExamPanicGameplaySetup] Cat prefab not found at '{assetPath}'!");
+                    Debug.LogWarning($"[ExamPanicGameplaySetup] Rigged cat not found at '{riggedCatPath}'!");
                 }
 
                 SchoolCatEasterEgg comp = cat.AddComponent<SchoolCatEasterEgg>();
@@ -442,15 +447,201 @@ namespace ExamPanic.EditorTools
                 PrepInteractable pi = cat.AddComponent<PrepInteractable>();
                 pi.kind = PrepInteractionKind.PetSchoolCat;
                 pi.catName = name;
-                pi.promptLabel = $"Pet & Feed '{name}'";
+                pi.promptLabel = $"Feed & Pet '{name}' (Reduces Stress!)";
                 pi.holdDuration = 0f;
-                pi.beaconOffset = new Vector3(0f, 0.42f, 0f);
+                pi.beaconOffset = new Vector3(0f, 0.48f, 0f);
 
                 made++;
             }
 
-            Debug.Log($"[ExamPanicGameplaySetup] Spawned {made} real 3D prefab School Cats (Mochi, Shadow, Biscuit) grounded flush on floor!");
+            Debug.Log($"[ExamPanicGameplaySetup] Spawned {made} rigged 34-bone School Cats (Mochi, Shadow, Biscuit) grounded flush on floor!");
             return made;
+        }
+
+        /// <summary>
+        /// Reference Image #4: Restyles corridor room boards into crisp Navy & Brass-Gold Chamfered Double-Bordered Plaques
+        /// with an engraved gold book-and-laurel emblem and clean ivory lettering!
+        /// </summary>
+        private static void UpgradeCorridorRoomBoards()
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/Materials"))
+                AssetDatabase.CreateFolder("Assets", "Materials");
+            if (!AssetDatabase.IsValidFolder("Assets/Materials/RoomBoards"))
+                AssetDatabase.CreateFolder("Assets/Materials", "RoomBoards");
+
+            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            string texPath = "Assets/Materials/RoomBoards/AcademyPlaque_Base.png";
+            Texture2D baseTex = AcademyUIArt.CreateRoomPlaqueTexture("");
+            System.IO.File.WriteAllBytes(texPath, baseTex.EncodeToPNG());
+            AssetDatabase.ImportAsset(texPath, ImportAssetOptions.ForceSynchronousImport);
+            Texture2D savedTex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+
+            string matPath = "Assets/Materials/RoomBoards/AcademyPlaque_NavyGold.mat";
+            Material plaqueMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (plaqueMat == null)
+            {
+                plaqueMat = new Material(urpLit);
+                AssetDatabase.CreateAsset(plaqueMat, matPath);
+            }
+            plaqueMat.shader = urpLit;
+            if (savedTex != null) plaqueMat.SetTexture("_BaseMap", savedTex);
+            plaqueMat.SetColor("_BaseColor", Color.white);
+            plaqueMat.SetFloat("_Metallic", 0.25f);
+            plaqueMat.SetFloat("_Smoothness", 0.42f);
+            EditorUtility.SetDirty(plaqueMat);
+
+            var labelMap = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase)
+            {
+                { "Sign_StudentLounge", "STUDENT LOUNGE" },
+                { "Sign_ExamHall",      "EXAM HALL" },
+                { "Door_Library",       "LIBRARY" },
+                { "Door_ScienceLab",    "SCIENCE LAB" },
+                { "Door_TeachersRoom",  "TEACHER'S ROOM" },
+                { "Door_Washroom",      "RESTROOM" },
+                { "Door_Classroom102",  "ROOM 102" },
+                { "Door_PrincipalsOffice", "PRINCIPAL'S OFFICE" },
+                { "Door_Locked_Class101", "ROOM 101" },
+                { "Door_Locked_ComputerLab", "COMPUTER LAB" },
+                { "Door_Locked_Nurse",  "NURSE'S OFFICE" },
+                { "Door_Locked_Janitor","JANITOR CLOSET" }
+            };
+
+            int upgraded = 0;
+            foreach (GameObject go in Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+            {
+                if (!go.name.StartsWith("Sign_") && !go.name.StartsWith("RoomPlaque_")) continue;
+                Renderer r = go.GetComponent<Renderer>();
+                if (r == null) continue;
+
+                // Determine crisp room label from object or parent door name
+                string title = "";
+                if (labelMap.TryGetValue(go.name, out string direct)) title = direct;
+                else if (go.transform.parent != null && labelMap.TryGetValue(go.transform.parent.name, out string par)) title = par;
+                else title = go.name.Replace("Sign_", "").Replace("RoomPlaque_", "").Replace("_", " ").ToUpperInvariant();
+
+                r.sharedMaterial = plaqueMat;
+
+                // Ensure crisp ivory 3D text centered in the right-hand field of the Navy & Gold plaque
+                Transform oldTxt = go.transform.Find("AcademyBoardTitle");
+                if (oldTxt != null) Object.DestroyImmediate(oldTxt.gameObject);
+
+                GameObject txtGO = new GameObject("AcademyBoardTitle");
+                txtGO.transform.SetParent(go.transform, false);
+                txtGO.transform.localPosition = new Vector3(0.11f, 0f, -0.02f);
+                txtGO.transform.localRotation = Quaternion.identity;
+                Vector3 ls = go.transform.lossyScale;
+                txtGO.transform.localScale = new Vector3(
+                    1f / Mathf.Max(0.05f, Mathf.Abs(ls.x)),
+                    1f / Mathf.Max(0.05f, Mathf.Abs(ls.y)),
+                    1f
+                );
+
+                TextMesh tm = txtGO.AddComponent<TextMesh>();
+                tm.text = title;
+                tm.fontSize = 48;
+                tm.characterSize = 0.032f;
+                tm.anchor = TextAnchor.MiddleCenter;
+                tm.alignment = TextAlignment.Center;
+                tm.fontStyle = FontStyle.Bold;
+                tm.color = new Color(0.96f, 0.93f, 0.86f);
+                upgraded++;
+            }
+
+            Debug.Log($"[ExamPanicGameplaySetup] Upgraded {upgraded} corridor Room Name Boards to Navy & Brass-Gold Academy plaques!");
+        }
+
+        /// <summary>
+        /// Collision Audit & Fix:
+        /// Guarantees every solid furniture piece, desk, chair, sofa, locker, bookshelf, counter, sink, toilet,
+        /// plant, cabinet, and NPC has a tight NON-TRIGGER BoxCollider so the player can NEVER pass through objects!
+        /// Keeps doorways, floors, rugs, posters, curtains, ceiling lights/fans, and tiny props snag-free.
+        /// </summary>
+        private static void FixAllSolidObjectCollisions()
+        {
+            string[] solidKeywords =
+            {
+                "Desk", "Chair", "Table", "Sofa", "Armchair", "Couch", "Bench", "Locker", "Bookcase",
+                "Shelf", "Shelves", "Cabinet", "Credenza", "Counter", "Vanity", "Sink", "Toilet", "Urinal",
+                "Podium", "TrophyCase", "GrandClock", "Cart", "Bin", "Plant", "Tree", "NPC_", "Stand",
+                "Cubicle_Div", "Cubicle_Pil", "Stool", "Guest"
+            };
+
+            string[] skipKeywords =
+            {
+                "Door", "Rug", "Floor", "Ceiling", "Light", "Fan", "Poster", "Banner", "Sign_", "Plaque",
+                "Beacon", "Trigger", "Slip", "MirrorGlow", "Trim", "Accent", "Headrail", "Clock", "CCTV",
+                "Sconce", "Window", "Curtain", "Wall", "Player", "ExamSheet", "Chalk", "Eraser", "Apple",
+                "Pencil", "Book_", "LibBook_", "SchoolCat_"
+            };
+
+            int fixedCount = 0;
+            foreach (GameObject go in Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+            {
+                if (!go.activeInHierarchy) continue;
+                string n = go.name;
+
+                bool skip = false;
+                foreach (string sk in skipKeywords)
+                    if (n.IndexOf(sk, System.StringComparison.OrdinalIgnoreCase) >= 0) { skip = true; break; }
+                if (skip) continue;
+
+                bool isSolidTarget = false;
+                foreach (string kw in solidKeywords)
+                    if (n.IndexOf(kw, System.StringComparison.OrdinalIgnoreCase) >= 0) { isSolidTarget = true; break; }
+                if (!isSolidTarget) continue;
+
+                // Skip tiny child meshes inside a parent that already has a solid collider
+                bool parentHasSolid = false;
+                Transform p = go.transform.parent;
+                while (p != null)
+                {
+                    Collider pc = p.GetComponent<Collider>();
+                    if (pc != null && !pc.isTrigger) { parentHasSolid = true; break; }
+                    p = p.parent;
+                }
+                if (parentHasSolid) continue;
+
+                // Check if this object already has a non-trigger collider
+                bool hasSolid = false;
+                foreach (Collider c in go.GetComponentsInChildren<Collider>())
+                {
+                    if (!c.isTrigger && c.enabled) { hasSolid = true; break; }
+                }
+                if (hasSolid) continue;
+
+                // Compute tight world bounds across all renderers (skip tiny tabletop clutter < 0.28m)
+                Renderer[] rends = go.GetComponentsInChildren<Renderer>();
+                if (rends.Length == 0) continue;
+                Bounds b = rends[0].bounds;
+                for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+
+                if (b.size.y < 0.28f || (b.size.x < 0.22f && b.size.z < 0.22f)) continue;
+                if (b.min.y > 1.85f) continue; // Ignore high wall/ceiling-mounted props
+
+                // Add a clean child SolidColliderBox in world-aligned scale so non-uniform parent scales never distort it!
+                Transform existingCol = go.transform.Find("AutoSolidCollider");
+                if (existingCol != null) Object.DestroyImmediate(existingCol.gameObject);
+
+                GameObject colObj = new GameObject("AutoSolidCollider");
+                colObj.transform.SetParent(go.transform, true);
+                colObj.transform.position = b.center;
+                colObj.transform.rotation = Quaternion.identity;
+                colObj.transform.localScale = Vector3.one;
+
+                // Undo parent lossy scale cleanly
+                Vector3 ls = colObj.transform.lossyScale;
+                BoxCollider bc = colObj.AddComponent<BoxCollider>();
+                bc.isTrigger = false;
+                // Slightly inset by 4cm so player glides smoothly without catching on sharp corners!
+                bc.size = new Vector3(
+                    Mathf.Max(0.18f, b.size.x - 0.04f) / Mathf.Max(0.01f, Mathf.Abs(ls.x)),
+                    Mathf.Max(0.25f, b.size.y) / Mathf.Max(0.01f, Mathf.Abs(ls.y)),
+                    Mathf.Max(0.18f, b.size.z - 0.04f) / Mathf.Max(0.01f, Mathf.Abs(ls.z))
+                );
+                fixedCount++;
+            }
+
+            Debug.Log($"[ExamPanicGameplaySetup] Collision Audit: Added {fixedCount} solid non-trigger BoxColliders to furniture/props/NPCs!");
         }
 
         private static int WireProp(string objectName, PrepInteractionKind kind, string prompt, float holdSecs)

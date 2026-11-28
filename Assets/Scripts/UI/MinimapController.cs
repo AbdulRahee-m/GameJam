@@ -324,30 +324,53 @@ namespace ExamPanic.UI
             arrowImg.texture = CreateIvoryTriangleArrow(th.ivory, th.ink);
             arrowImg.raycastTarget = false;
 
-            // Fine Ivory Ring Border (1 fine ring on top of mask!)
-            GameObject ringGO = new GameObject("IvoryRing");
+            // Double Brass-Gold Circular Bezel Ring (Reference Image #3!)
+            GameObject ringGO = new GameObject("BrassGoldDoubleRing");
             ringGO.transform.SetParent(root.transform, false);
             RectTransform ringRt = ringGO.AddComponent<RectTransform>();
             ringRt.anchorMin = new Vector2(0.5f, 1f);
             ringRt.anchorMax = new Vector2(0.5f, 1f);
             ringRt.pivot = new Vector2(0.5f, 1f);
             ringRt.anchoredPosition = Vector2.zero;
-            ringRt.sizeDelta = new Vector2(diam + 2f, diam + 2f);
+            ringRt.sizeDelta = new Vector2(diam + 12f, diam + 12f);
             Image ringImg = ringGO.AddComponent<Image>();
-            ringImg.sprite = CreateCircleSprite(256, th.ivory, true);
+            ringImg.sprite = AcademyUIArt.GetDoubleGoldMinimapRing(256);
             ringImg.raycastTarget = false;
 
-            // Short Room Name directly below ring (with subtle Ink local pill for bright floors!)
-            GameObject pillGO = new GameObject("RoomNameBacking");
+            // North Compass Badge ("N") at 12 o'clock on the Brass Ring!
+            GameObject northBadge = new GameObject("NorthCompassBadge");
+            northBadge.transform.SetParent(ringGO.transform, false);
+            RectTransform nRt = northBadge.AddComponent<RectTransform>();
+            nRt.anchorMin = new Vector2(0.5f, 1f); nRt.anchorMax = new Vector2(0.5f, 1f);
+            nRt.pivot = new Vector2(0.5f, 0.5f);
+            nRt.anchoredPosition = new Vector2(0f, 4f);
+            nRt.sizeDelta = new Vector2(36f, 28f);
+            Image nBg = northBadge.AddComponent<Image>();
+            nBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 6, 2);
+            nBg.type = Image.Type.Sliced;
+            nBg.raycastTarget = false;
+            GameObject nTxtGO = new GameObject("NTxt");
+            nTxtGO.transform.SetParent(northBadge.transform, false);
+            RectTransform ntRt = nTxtGO.AddComponent<RectTransform>();
+            ntRt.anchorMin = Vector2.zero; ntRt.anchorMax = Vector2.one;
+            ntRt.offsetMin = Vector2.zero; ntRt.offsetMax = Vector2.zero;
+            Text nTxt = nTxtGO.AddComponent<Text>();
+            nTxt.font = th.displayFont; nTxt.text = "N"; nTxt.fontSize = 16; nTxt.fontStyle = FontStyle.Bold;
+            nTxt.color = AcademyUIArt.PostItYellow; nTxt.alignment = TextAnchor.MiddleCenter;
+            nTxt.raycastTarget = false;
+
+            // Warm Cream Ribbon Room Label overlapping bottom of Brass Ring!
+            GameObject pillGO = new GameObject("RoomNameRibbon");
             pillGO.transform.SetParent(root.transform, false);
             RectTransform pRt = pillGO.AddComponent<RectTransform>();
             pRt.anchorMin = new Vector2(0.5f, 0f);
             pRt.anchorMax = new Vector2(0.5f, 0f);
             pRt.pivot = new Vector2(0.5f, 0f);
-            pRt.anchoredPosition = Vector2.zero;
-            pRt.sizeDelta = new Vector2(diam - 14f, 28f);
+            pRt.anchoredPosition = new Vector2(0f, 6f);
+            pRt.sizeDelta = new Vector2(diam - 36f, 32f);
             Image pillBg = pillGO.AddComponent<Image>();
-            pillBg.color = th.WithAlpha(th.ink, 0.84f);
+            pillBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 6, 2);
+            pillBg.type = Image.Type.Sliced;
             pillBg.raycastTarget = false;
 
             GameObject lblGO = new GameObject("RoomName");
@@ -360,7 +383,7 @@ namespace ExamPanic.UI
             roomNameText.text = "Corridor";
             roomNameText.fontSize = 16;
             roomNameText.fontStyle = FontStyle.Bold;
-            roomNameText.color = th.ivory;
+            roomNameText.color = AcademyUIArt.InkDark;
             roomNameText.alignment = TextAnchor.MiddleCenter;
             roomNameText.raycastTarget = false;
         }

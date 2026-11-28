@@ -211,27 +211,28 @@ namespace ExamPanic.Player
             dImg.color = th.WithAlpha(th.ivory, 0.85f);
             dImg.raycastTarget = false;
 
-            // Editorial Ink-backed Interaction Prompt positioned cleanly above bottom-right action line
+            // Chamfered Academy Navy + Brass-Gold Interaction Prompt Pill (matches Image #3!)
             promptBox = new GameObject("DoorPromptPill");
             promptBox.transform.SetParent(canvasGO.transform, false);
             RectTransform pRt = promptBox.AddComponent<RectTransform>();
             pRt.anchorMin = new Vector2(1f, 0f);
             pRt.anchorMax = new Vector2(1f, 0f);
             pRt.pivot = new Vector2(1f, 0f);
-            pRt.anchoredPosition = new Vector2(-40f, 128f);
-            pRt.sizeDelta = new Vector2(560, 58);
+            pRt.anchoredPosition = new Vector2(-36f, 132f);
+            pRt.sizeDelta = new Vector2(580, 60);
             Image pBg = promptBox.AddComponent<Image>();
-            pBg.color = th.WithAlpha(th.ink, 0.90f);
+            pBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 10, 3);
+            pBg.type = Image.Type.Sliced;
             pBg.raycastTarget = false;
 
-            // Ochre left accent bar
+            // Yellow left accent chip
             GameObject acc = new GameObject("OchreBar");
             acc.transform.SetParent(promptBox.transform, false);
             RectTransform aRt = acc.AddComponent<RectTransform>();
-            aRt.anchorMin = new Vector2(0f, 0f); aRt.anchorMax = new Vector2(0f, 1f);
-            aRt.pivot = new Vector2(0f, 0.5f); aRt.sizeDelta = new Vector2(4f, 0f);
+            aRt.anchorMin = new Vector2(0.018f, 0.18f); aRt.anchorMax = new Vector2(0.032f, 0.82f);
+            aRt.offsetMin = Vector2.zero; aRt.offsetMax = Vector2.zero;
             Image aImg = acc.AddComponent<Image>();
-            aImg.color = th.ochre;
+            aImg.color = AcademyUIArt.PostItYellow;
             aImg.raycastTarget = false;
 
             GameObject txtGO = new GameObject("PromptText");

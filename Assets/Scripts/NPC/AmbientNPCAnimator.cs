@@ -323,31 +323,40 @@ namespace ExamPanic.NPC
             {
                 case InvigilatorPose.PatrolWalking:
                 {
-                    // Unmistakable, crisp, exaggerated stern prowl walk (high stride + knee lift + heel bounce + swinging arm + radar head!)
-                    float stride = Mathf.Sin(t * 7.2f);
-                    float bob    = Mathf.Abs(Mathf.Cos(t * 7.2f)) * 0.055f;
+                    // Natural, confident stern human walk gait (proper VRM bone axes — zero chicken-wing or inverted knees!):
+                    // Negative X swings thigh FORWARD; Positive X bends knee BACKWARD during swing-through lift!
+                    float phase  = t * 6.0f;
+                    float stride = Mathf.Sin(phase);
+                    float liftL  = Mathf.Max(0f,  Mathf.Cos(phase));
+                    float liftR  = Mathf.Max(0f, -Mathf.Cos(phase));
+                    float bob    = Mathf.Abs(Mathf.Sin(phase)) * 0.026f;
+
                     if (hips != null)
                     {
-                        hips.localPosition = bHipsPos + new Vector3(stride * 0.018f, bob, 0f);
-                        hips.localRotation = bHips * Quaternion.Euler(4f, stride * 10f, stride * 4.5f);
+                        hips.localPosition = bHipsPos + new Vector3(0f, bob, 0f);
+                        hips.localRotation = bHips * Quaternion.Euler(2f, stride * 5f, 0f);
                     }
-                    SetRot(lUpperLeg, bLULeg,  stride * 42f, 0f, -2f);
-                    SetRot(lLowerLeg, bLLLeg,  Mathf.Max(0f, -stride) * 58f + 6f, 0f, 0f);
-                    SetRot(lFoot,     bLFoot,  -stride * 18f, 0f, 0f);
-                    SetRot(rUpperLeg, bRULeg, -stride * 42f, 0f,  2f);
-                    SetRot(rLowerLeg, bRLLeg,  Mathf.Max(0f,  stride) * 58f + 6f, 0f, 0f);
-                    SetRot(rFoot,     bRFoot,   stride * 18f, 0f, 0f);
 
-                    // Upright stern torso with counter-twist & dramatic hawk-eye radar head sweep!
-                    SetRot(spine, bSpine, 7f + breath * 0.4f, -stride * 10f, 0f);
-                    SetRot(chest, bChest, 4f, -stride * 8f, 0f);
-                    SetRot(head,  bHead,  8f + Mathf.Sin(t * 3.6f) * 4f, Mathf.Sin(t * 2.1f) * 46f, Mathf.Sin(t * 1.4f) * 5f);
+                    // Clean bipedal leg stride (thigh forward = -X, trailing knee bend = +X)
+                    SetRot(lUpperLeg, bLULeg, -stride * 28f, 0f, -2f);
+                    SetRot(lLowerLeg, bLLLeg,  liftL * 42f + 4f, 0f, 0f);
+                    SetRot(lFoot,     bLFoot,  stride * 12f, 0f, 0f);
+                    SetRot(rUpperLeg, bRULeg,  stride * 28f, 0f,  2f);
+                    SetRot(rLowerLeg, bRLLeg,  liftR * 42f + 4f, 0f, 0f);
+                    SetRot(rFoot,     bRFoot, -stride * 12f, 0f, 0f);
 
-                    // Left arm briskly marching; right arm sternly poised forward/sideways like inspecting rows
-                    SetRot(lUpperArm, bLUArm, -stride * 38f,  16f,  60f);
-                    SetRot(lLowerArm, bLLArm,  0f,  34f + Mathf.Max(0f, stride) * 26f, 0f);
-                    SetRot(rUpperArm, bRUArm,  stride * 32f, -16f, -60f);
-                    SetRot(rLowerArm, bRLArm,  0f, -34f - Mathf.Max(0f, -stride) * 26f, 0f);
+                    // Upright stern torso + calm hawk-eye radar head sweep
+                    SetRot(spine, bSpine, 4f + breath * 0.3f, -stride * 5f, 0f);
+                    SetRot(chest, bChest, 2f, -stride * 4f, 0f);
+                    SetRot(head,  bHead,  4f, Mathf.Sin(t * 1.6f) * 28f, 0f);
+
+                    // Natural opposite arm swing composed AFTER dropping arms from T-pose (zero weird twist!)
+                    if (lUpperArm != null)
+                        lUpperArm.localRotation = bLUArm * Quaternion.Euler(stride * 24f, 0f, 0f) * Quaternion.Euler(0f, 0f, 68f);
+                    SetRot(lLowerArm, bLLArm, 0f, 18f + Mathf.Max(0f, -stride) * 16f, 0f);
+                    if (rUpperArm != null)
+                        rUpperArm.localRotation = bRUArm * Quaternion.Euler(-stride * 24f, 0f, 0f) * Quaternion.Euler(0f, 0f, -68f);
+                    SetRot(rLowerArm, bRLArm, 0f, -18f - Mathf.Max(0f, stride) * 16f, 0f);
                     break;
                 }
 
@@ -415,26 +424,31 @@ namespace ExamPanic.NPC
 
                 case InvigilatorPose.DistractedRun:
                 {
-                    // Frantic exaggerated high-knee sprint toward commotion!
-                    float stride = Mathf.Sin(t * 13.5f);
-                    float bob    = Mathf.Abs(Mathf.Cos(t * 13.5f)) * 0.085f;
+                    // Brisk natural jog/hurry toward commotion (proper VRM axes!)
+                    float phase  = t * 10.5f;
+                    float stride = Mathf.Sin(phase);
+                    float liftL  = Mathf.Max(0f,  Mathf.Cos(phase));
+                    float liftR  = Mathf.Max(0f, -Mathf.Cos(phase));
+                    float bob    = Mathf.Abs(Mathf.Sin(phase)) * 0.048f;
                     if (hips != null)
                     {
                         hips.localPosition = bHipsPos + new Vector3(0f, bob, 0f);
-                        hips.localRotation = bHips * Quaternion.Euler(12f, stride * 12f, stride * 5f);
+                        hips.localRotation = bHips * Quaternion.Euler(8f, stride * 8f, 0f);
                     }
-                    SetRot(lUpperLeg, bLULeg,  stride * 52f, 0f, -2f);
-                    SetRot(lLowerLeg, bLLLeg,  Mathf.Max(0f, -stride) * 72f + 10f, 0f, 0f);
-                    SetRot(rUpperLeg, bRULeg, -stride * 52f, 0f,  2f);
-                    SetRot(rLowerLeg, bRLLeg,  Mathf.Max(0f,  stride) * 72f + 10f, 0f, 0f);
+                    SetRot(lUpperLeg, bLULeg, -stride * 42f, 0f, -2f);
+                    SetRot(lLowerLeg, bLLLeg,  liftL * 62f + 8f, 0f, 0f);
+                    SetRot(rUpperLeg, bRULeg,  stride * 42f, 0f,  2f);
+                    SetRot(rLowerLeg, bRLLeg,  liftR * 62f + 8f, 0f, 0f);
 
-                    SetRot(spine, bSpine, 20f, -stride * 12f, 0f);
-                    SetRot(chest, bChest, 10f, -stride * 10f, 0f);
-                    SetRot(head,  bHead, -10f, Mathf.Sin(t * 7f) * 26f, 0f);
-                    SetRot(lUpperArm, bLUArm, -stride * 56f,  20f,  52f);
-                    SetRot(lLowerArm, bLLArm,  0f,  86f,   0f);
-                    SetRot(rUpperArm, bRUArm,  stride * 56f, -20f, -52f);
-                    SetRot(rLowerArm, bRLArm,  0f, -86f,   0f);
+                    SetRot(spine, bSpine, 12f, -stride * 8f, 0f);
+                    SetRot(chest, bChest, 6f, -stride * 6f, 0f);
+                    SetRot(head,  bHead, -6f, Mathf.Sin(t * 5f) * 18f, 0f);
+                    if (lUpperArm != null)
+                        lUpperArm.localRotation = bLUArm * Quaternion.Euler(stride * 42f, 0f, 0f) * Quaternion.Euler(0f, 0f, 64f);
+                    SetRot(lLowerArm, bLLArm, 0f, 68f, 0f);
+                    if (rUpperArm != null)
+                        rUpperArm.localRotation = bRUArm * Quaternion.Euler(-stride * 42f, 0f, 0f) * Quaternion.Euler(0f, 0f, -64f);
+                    SetRot(rLowerArm, bRLArm, 0f, -68f, 0f);
                     break;
                 }
 

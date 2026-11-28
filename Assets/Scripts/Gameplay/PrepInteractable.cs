@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using ExamPanic.NPC;
+using ExamPanic.UI;
 
 namespace ExamPanic.Gameplay
 {
@@ -77,9 +78,16 @@ namespace ExamPanic.Gameplay
 
             if (beaconObj != null && beaconObj.activeSelf)
             {
-                float bob = Mathf.Sin(Time.time * 1.8f) * 0.026f;
+                float bob = Mathf.Sin(Time.time * 2.2f) * 0.028f;
                 beaconObj.transform.localPosition = beaconBaseLocalPos + new Vector3(0f, bob, 0f);
-                beaconObj.transform.Rotate(Vector3.up, 24f * Time.deltaTime, Space.World);
+                // Cleanly billboard toward camera (matches Image #5 crisp yellow diamond [!] badge!)
+                if (Camera.main != null)
+                {
+                    Vector3 toCam = Camera.main.transform.position - beaconObj.transform.position;
+                    toCam.y = 0f;
+                    if (toCam.sqrMagnitude > 0.001f)
+                        beaconObj.transform.rotation = Quaternion.LookRotation(-toCam.normalized, Vector3.up);
+                }
             }
 
             if (voiceProximityCooldown <= 0f && playerTr != null && IsAvailable() &&
@@ -464,10 +472,12 @@ namespace ExamPanic.Gameplay
             if (CheatInventory.Instance != null && CheatInventory.Instance.FeedCat(catName))
             {
                 int count = CheatInventory.Instance.CatsFedCount;
+                int pct = count * 18;
                 string extra = count >= 3
-                    ? "ALL 3 SCHOOL CATS BEFRIENDED! Unlocked 'Friend of the Felines' + calm exam nerves!"
-                    : $"{catName} purrs loudly and rubs against your ankles! ({count}/3 school cats fed · Calms exam suspicion!)";
-                DialogueUI.Instance?.ShowInnerThought($"CAT · {catName.ToUpper()}", extra, 4.2f);
+                    ? $"ALL 3 SCHOOL CATS FED! Stress massively reduced (-{pct}% exam suspicion buildup) · 'Friend of the Felines' unlocked!"
+                    : $"{catName} nods happily and purrs! Stress reduced (-{pct}% exam suspicion buildup · {count}/3 cats fed)!";
+                DialogueUI.Instance?.ShowInnerThought($"CAT · {catName.ToUpper()}", extra, 4.4f);
+                ObjectiveHUD.Instance?.ShowToast($"Stress reduced! (-{pct}% suspicion · {count}/3 cats fed)", 3.5f);
             }
         }
 
@@ -522,8 +532,8 @@ namespace ExamPanic.Gameplay
 
         private void BuildFloatingBeacon()
         {
-            // Small, subtle matte indicator (5.5cm) — clean & readable without being big or flashy!
-            beaconObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            // Reference Image #5: Clean billboarded Yellow Diamond [!] Badge with Dark Navy border & 4 subtle ticks!
+            beaconObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
             beaconObj.name = "ObjectiveBeacon";
             beaconObj.transform.SetParent(transform, false);
 
@@ -532,36 +542,36 @@ namespace ExamPanic.Gameplay
             {
                 Bounds b = rends[0].bounds;
                 for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
-                beaconObj.transform.position = new Vector3(b.center.x, b.max.y + 0.16f, b.center.z);
+                beaconObj.transform.position = new Vector3(b.center.x, b.max.y + 0.22f, b.center.z);
             }
             else
             {
-                beaconObj.transform.localPosition = new Vector3(0f, 0.36f, 0f);
+                beaconObj.transform.localPosition = new Vector3(0f, 0.42f, 0f);
             }
 
             Vector3 lossy = transform.lossyScale;
-            const float markerSize = 0.055f;
+            // Compact, crisp 22cm billboard diamond (never huge or flashy!)
+            float size = kind == PrepInteractionKind.PetSchoolCat ? 0.18f : 0.22f;
             beaconObj.transform.localScale = new Vector3(
-                markerSize / Mathf.Max(0.01f, Mathf.Abs(lossy.x)),
-                markerSize / Mathf.Max(0.01f, Mathf.Abs(lossy.y)),
-                markerSize / Mathf.Max(0.01f, Mathf.Abs(lossy.z))
+                size / Mathf.Max(0.01f, Mathf.Abs(lossy.x)),
+                size / Mathf.Max(0.01f, Mathf.Abs(lossy.y)),
+                1f
             );
-            beaconObj.transform.localRotation = Quaternion.Euler(45f, 45f, 45f);
             beaconBaseLocalPos = beaconObj.transform.localPosition;
             Destroy(beaconObj.GetComponent<Collider>());
 
             Renderer r = beaconObj.GetComponent<Renderer>();
-            Shader urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material m = new Material(urp);
-            Color col = kind == PrepInteractionKind.PetSchoolCat ? new Color(0.82f, 0.56f, 0.62f) :
-                        kind == PrepInteractionKind.ReturnToAssignedChair ? new Color(0.42f, 0.72f, 0.54f) :
-                        IsMirrorSlip || kind == PrepInteractionKind.StashPhoneCistern ? new Color(0.46f, 0.68f, 0.76f) :
-                        new Color(0.76f, 0.63f, 0.34f);
-            m.SetColor("_BaseColor", col);
-            m.SetFloat("_Smoothness", 0.25f);
-            m.EnableKeyword("_EMISSION");
-            m.SetColor("_EmissionColor", col * 0.18f);
+            Shader sh = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            Material m = new Material(sh);
+            Texture2D tex = AcademyUIArt.GetObjectiveDiamondTexture();
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            Color tint = kind == PrepInteractionKind.PetSchoolCat ? new Color(1f, 0.88f, 0.90f, 0.96f) : Color.white;
+            if (m.HasProperty("_Color")) m.SetColor("_Color", tint);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
             r.sharedMaterial = m;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
         }
     }
 }
