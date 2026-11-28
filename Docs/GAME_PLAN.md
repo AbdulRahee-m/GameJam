@@ -3,6 +3,10 @@
 *Supersedes `Operation_Cheat_Sheet_48_Hour_Development_Plan.pdf` as the plan of record.
 The PDF was written before any code existed. This one is written against the build.*
 
+> **The cheating mechanics themselves now live in [CHEAT_SYSTEMS.md](CHEAT_SYSTEMS.md)** — the
+> full method list, the bribery and betrayal economy, the phone, the mirrors, and the per-day
+> randomisers that keep runs fresh. This document keeps the schedule and the replay loop.
+
 **Tagline (unchanged, still the best thing in the PDF):**
 *You had 12 years to study. You chose 2 minutes to prepare.*
 
@@ -107,7 +111,12 @@ different without becoming unwinnable.
 
 Files: `InvigilatorAI.cs`, driven by `PermanentRecord.ExamDay`
 
-### Tier 2 — Take back the PDF's two mechanics (~4h)
+### Tier 2 — The cheat systems
+
+Superseded in detail by [CHEAT_SYSTEMS.md](CHEAT_SYSTEMS.md) §7, which expands this from the
+PDF's two missing methods into the full set (phone, mirrors with a focus minigame, the bribery
+and betrayal economy, tap code, the answer-key heist) plus the per-day randomisers. The two
+items below are Wave 2 of that document and the summaries still hold.
 
 **3.5 — Recruit the sneezer** · ~2h · *highest fun-per-hour item in this document*
 
@@ -159,9 +168,12 @@ Body text is 21px on a world-space page about 0.19 units wide. Untested. May nee
 | Block | Work | Milestone |
 |---|---|---|
 | Hours 0–5 | Tier 1 (3.1 to 3.4) | **A run ends by starting the next one.** Bell bonus live, Permanent Record persists, Exam Day escalates. |
-| Hours 5–9 | Tier 2 (3.5, 3.6) | **All seven PDF mechanics present.** The exam has a rhythm. |
-| Hours 9–12 | Tier 3 (3.7 to 3.10) | **Readable, clippable, shippable.** |
-| Hours 12–14 | WebGL build, playtest, freeze | No new features past hour 12. |
+| Hours 5–11 | CHEAT_SYSTEMS Wave 1 — freshness engine | **No two Exam Days are the same.** Daily Notice, facility roster, roster re-roll, principal's laptop rebuilt. |
+| Hours 11–17 | CHEAT_SYSTEMS Wave 2 — social cheats | Bribery, betrayal, distractions, the sneezer. The exam has a rhythm. |
+| Hours 17–22 | CHEAT_SYSTEMS Wave 3 — the phone | The overpowered cheat that is miserable to use. |
+| Hours 22–27 | CHEAT_SYSTEMS Wave 4 — mirrors and the pass | Placed mirrors, focus minigame, the pass as an argument. |
+| Hours 27–32 | Wave 5 + Tier 3 polish (3.7 to 3.10) | **Readable, clippable, shippable.** |
+| Hours 32–35 | WebGL build, playtest, freeze | No new features past hour 32. |
 
 ---
 
