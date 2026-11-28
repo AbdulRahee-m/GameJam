@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -42,6 +42,10 @@ namespace ExamPanic.Gameplay
         public int CloseCalls;
         public float PeakSuspicion;
         public string ScenarioName;
+        public string TheoryName;
+        public int QuestionsCorrect;
+        public int QuestionsWritten;
+        public int QuestionsBlank;
         public string TrueIncidentLine;
         public int RunSeed;
     }
@@ -49,8 +53,8 @@ namespace ExamPanic.Gameplay
     /// <summary>
     /// Master single-source-of-truth Game Flow Manager:
     /// - Start Menu ("Sit the exam" primary instant start + "School Run · Start in the corridor")
-    /// - 90s School Run Prep Phase + 25s Practice Chime (optional bonuses close, core favors remain!)
-    /// - 35s Bell Rush -> Seating Cutscene -> 120s Exam Phase (with Seated / Requesting / AwayInWashroom substates)
+    /// - 300s School Run Prep Phase + 90s Practice Chime (optional bonuses close, core favors remain!)
+    /// - 35s Bell Rush -> Seating Cutscene -> 160s Exam Phase (with Seated / Requesting / AwayInWashroom substates)
     /// - Shared focus-loss clock pause, deterministic seeded paper deals, same-paper Retry & New Paper!
     /// </summary>
     public class GameFlowManager : MonoBehaviour
@@ -58,10 +62,10 @@ namespace ExamPanic.Gameplay
         public static GameFlowManager Instance { get; private set; }
 
         [Header("Phase Durations (Seconds)")]
-        public float prepDurationSeconds = 90f;      // 90s Jam School Run Prep
-        public float earlyChimeElapsedSeconds = 25f; // 25s practice chime closes optional early bonuses
+        public float prepDurationSeconds = 300f;     // 5 min School Run Prep (theory intel + stashing takes time)
+        public float earlyChimeElapsedSeconds = 90f; // 90s practice chime closes optional early bonuses
         public float bellRushDurationSeconds = 35f;  // 35s Exam Hall rush
-        public float examDurationSeconds = 120f;     // 120s Seated + Excursion Exam
+        public float examDurationSeconds = 160f;     // 160s Seated + Excursion Exam
 
         [Header("Exam Hall Doors (Auto-Found if Left Empty)")]
         public List<DoorInteractable> examHallDoors = new List<DoorInteractable>();
@@ -108,6 +112,7 @@ namespace ExamPanic.Gameplay
             if (GetComponent<PrepPuzzleUI>() == null) gameObject.AddComponent<PrepPuzzleUI>();
             if (GetComponent<StartMenuUI>() == null) gameObject.AddComponent<StartMenuUI>();
             if (GetComponent<ResultsReportCardUI>() == null) gameObject.AddComponent<ResultsReportCardUI>();
+            if (GetComponent<ExamPaperUI>() == null) gameObject.AddComponent<ExamPaperUI>();
             if (GetComponent<ExamPhaseController>() == null) gameObject.AddComponent<ExamPhaseController>();
         }
 
@@ -137,6 +142,7 @@ namespace ExamPanic.Gameplay
             DialogueUI.Instance?.HideImmediate();
             CutsceneManager.Instance?.HideImmediate();
             PrepPuzzleUI.Instance?.Close();
+            ExamPaperUI.Instance?.HideImmediate();
             ResultsReportCardUI.Instance?.Hide();
             StartMenuUI.Instance?.Show(CurrentScenario);
         }
@@ -159,7 +165,7 @@ namespace ExamPanic.Gameplay
         }
 
         /// <summary>
-        /// Secondary Launch Mode: "School Run · Start in the corridor" — 90s Prep with 2 competing favors!
+        /// Secondary Launch Mode: "School Run - Start in the corridor" - 5 min Prep: read the slip, stash, and run favors!
         /// </summary>
         public void StartSchoolRun()
         {
@@ -192,7 +198,7 @@ namespace ExamPanic.Gameplay
             {
                 PrepTimeRemaining -= Time.deltaTime;
 
-                // 25s Practice Chime closes optional early bonuses (core favors remain open!)
+                // 90s Practice Chime closes optional early bonuses (core favors remain open!)
                 if (!EarlyChimePassed && (prepDurationSeconds - PrepTimeRemaining) >= earlyChimeElapsedSeconds)
                 {
                     EarlyChimePassed = true;
@@ -260,7 +266,7 @@ namespace ExamPanic.Gameplay
             }
             else if (CurrentPhase == GamePhase.ExamPhase)
             {
-                // Main 120s Exam clock advances across ALL exam substates (Seated, Requesting, AwayInWashroom)!
+                // Main 160s Exam clock advances across ALL exam substates (Seated, Requesting, AwayInWashroom)!
                 ExamTimeRemaining -= Time.deltaTime;
                 if (ExamTimeRemaining <= 0f)
                 {
@@ -276,10 +282,12 @@ namespace ExamPanic.Gameplay
 
             DialogueLine[] openingLines =
             {
-                new DialogueLine("YOU", "90 seconds until the Final Exam bell! I didn't study a SINGLE page!!"),
+                new DialogueLine("YOU", "FIVE MINUTES until the Final Exam bell! I did not study a SINGLE page!!"),
+                new DialogueLine("YOU", "They never tell us which paper it is until we sit down. But the exam slip is sitting right there on the Class 102 teacher's desk..."),
+                new DialogueLine("YOU", "Read the slip FIRST. Then grab the matching textbook from the Library and the notes from Class 102 — and hide them in the washroom before the bell."),
                 new DialogueLine("KAI (CLASS 102)", "Psst — over in Class 102! My revision strip is stuck inside a shaken bottle. Open it dry and it's yours!"),
                 new DialogueLine("LIBRARIAN AIDE (LIBRARY)", "Quick, in the Library! Help me put 3 returns-cart books back in order before collection and take my bookmark tracing!"),
-                new DialogueLine("YOU", "Two competing favors — and early bonuses close at 25s! Pick a room fast, or press [R] anytime to rush straight to the Exam!")
+                new DialogueLine("YOU", "Five minutes, two favors, and a paper I can't name yet. Early bonuses close at 90s — or press [R] anytime to rush straight to the Exam!")
             };
 
             DialogueUI.Instance.PlaySequence(openingLines, true, () =>
@@ -327,6 +335,7 @@ namespace ExamPanic.Gameplay
         {
             PrepPuzzleUI.Instance?.Close();
             SeatingChartUI.Instance?.Close();
+            ExamPaperUI.Instance?.HideImmediate();
             ExamTimeRemaining = examDurationSeconds;
             CheatInventory.Instance?.ResetExamConsumablesOnly();
 
@@ -348,7 +357,7 @@ namespace ExamPanic.Gameplay
 
             DialogueUI.Instance?.ShowInnerThought(
                 "INVIGILATOR",
-                $"({CurrentDeal.ScenarioDisplayName}) Two minutes! Maya's right beside you — hold [D] to peek when I turn, [SPACE] to write, [H] for a 30s washroom pass!",
+                $"({CurrentDeal.TheoryDisplayName}) 160 seconds! [P] lifts your question paper — tick an answer, then put it down and hold [SPACE] to write it in. [D] peeks at Maya, [H] asks for a washroom pass!",
                 4.8f
             );
         }
@@ -474,6 +483,7 @@ namespace ExamPanic.Gameplay
             if (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive) return true;
             if (SeatingChartUI.Instance != null && SeatingChartUI.Instance.IsOpen) return true;
             if (PrepPuzzleUI.Instance != null && PrepPuzzleUI.Instance.IsOpen) return true;
+            if (ExamPaperUI.Instance != null && ExamPaperUI.Instance.IsOpen) return true;
 
             return false;
         }

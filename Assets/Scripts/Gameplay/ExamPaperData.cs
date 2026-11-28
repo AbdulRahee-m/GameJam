@@ -13,16 +13,16 @@ namespace ExamPanic.Gameplay
     public enum NeighborSourceSide
     {
         MayaRight,     // B3 (Maya) when at B2, or A2 (Sam) when at A1
-        LeftNeighbor   // B1 (Kai) when at B2 (unavailable at A1 — wall!)
+        LeftNeighbor   // B1 (Kai) when at B2 (unavailable at A1 - wall!)
     }
 
     [Serializable]
     public class ExamQuestionItem
     {
         public string id;
-        public string shapeWordTab;   // e.g. "Triangle · Diagram"
-        public string shortPrompt;    // e.g. "3, 6, 12, ___"
-        public string correctValue;   // e.g. "24"
+        public string shapeWordTab;   // e.g. "Curve - Constant"
+        public string shortPrompt;    // e.g. "Bananstein Curvature Constant?"
+        public string correctValue;   // e.g. "0.84 peels"
         public string altA;
         public string altB;
         public string playerBox;      // "A", "B", or "C"
@@ -30,29 +30,121 @@ namespace ExamPanic.Gameplay
         public bool isSilentSection;  // Marked quiet section in Silent Hall
         public NeighborSourceSide primarySeatSource;
         public string clueText;       // Short truthful printed answer clue
+
+        /// <summary>
+        /// Questions live in a cached static bank, and dealing mutates per-run fields
+        /// (primarySeatSource, isSilentSection). Always deal clones or the bank rots.
+        /// </summary>
+        public ExamQuestionItem Clone()
+        {
+            return (ExamQuestionItem)MemberwiseClone();
+        }
+
+        public static readonly string[] Boxes = { "A", "B", "C" };
+
+        /// <summary>
+        /// What is printed in a given answer box on the PLAYER'S sheet. The correct value sits in
+        /// playerBox; the two distractors fill the remaining boxes in A/B/C order. The neighbour's
+        /// sheet puts the correct value in neighborBox instead, which is why copying a box LETTER
+        /// off someone else's paper is useless - you have to read their actual answer.
+        /// </summary>
+        public string PlayerOptionForBox(string box)
+        {
+            if (box == playerBox) return correctValue;
+
+            string firstOther = null;
+            for (int i = 0; i < Boxes.Length; i++)
+            {
+                if (Boxes[i] == playerBox) continue;
+                if (firstOther == null) { firstOther = Boxes[i]; continue; }
+                return box == firstOther ? altA : altB;
+            }
+            return box == firstOther ? altA : altB;
+        }
     }
 
     [Serializable]
     public class ExamBlockState
     {
-        public int blockIndex;        // 0..4 (each worth 20 marks)
+        public int blockIndex;        // 0..BlockCount-1 (each worth MarksPerBlock)
         public ExamQuestionItem question;
-        public float writtenMarks;    // 0..20 (actual score!)
-        public float unwrittenMemory; // 0..(20 - writtenMarks)
 
-        public float RemainingCapacity => Mathf.Max(0f, 20f - writtenMarks);
-        public float RemainingMemorySpace => Mathf.Max(0f, RemainingCapacity - unwrittenMemory);
-        public bool IsComplete => writtenMarks >= 19.99f;
+        /// <summary>Marks actually earned: full marks for a correctly inked answer, otherwise zero.</summary>
+        public float writtenMarks;
+
+        /// <summary>
+        /// How sure you are of this answer, 0..MarksPerBlock, built up by peeking or by a prepared
+        /// source. At full confidence the paper UI confirms which box is right. It does NOT score
+        /// anything on its own - you still have to tick a box and ink it.
+        /// </summary>
+        public float unwrittenMemory;
+
+        /// <summary>Box ticked in the exam paper UI ("A"/"B"/"C"), or empty if unanswered.</summary>
+        public string selectedBox = "";
+
+        /// <summary>Box actually written on the sheet. Set only when a [SPACE] write completes.</summary>
+        public string inkedBox = "";
+
+        /// <summary>0..1 progress of the current [SPACE] write. Resets if interrupted.</summary>
+        public float inkProgress;
+
+        public float RemainingMemorySpace => Mathf.Max(0f, ExamPaperDeal.MarksPerBlock - unwrittenMemory);
+
+        /// <summary>Peeked or sourced enough to be certain - the paper UI marks the right box.</summary>
+        public bool IsAnswerKnown => unwrittenMemory >= ExamPaperDeal.MarksPerBlock * 0.95f;
+
+        public bool HasSelection => !string.IsNullOrEmpty(selectedBox);
+        public bool IsInked => !string.IsNullOrEmpty(inkedBox);
+
+        /// <summary>A block is done once something is inked - right or wrong.</summary>
+        public bool IsComplete => IsInked;
+
+        public bool IsCorrect => IsInked && question != null && inkedBox == question.playerBox;
+
+        /// <summary>True when a selection is ticked but not yet committed to the sheet.</summary>
+        public bool NeedsWriting => HasSelection && !IsInked;
+
+        public void CommitInk()
+        {
+            if (!HasSelection) return;
+            inkedBox = selectedBox;
+            inkProgress = 0f;
+            writtenMarks = IsCorrect ? ExamPaperDeal.MarksPerBlock : 0f;
+        }
     }
 
     /// <summary>
-    /// Honest event ledger for the current run — every Report Card line is verified from real events.
+    /// How a prepared resource reached the player. Every dealt block has exactly one
+    /// prepared route; peeking at a neighbour is the universal (risky) fallback.
+    /// </summary>
+    public enum PreparedSourceKind
+    {
+        None,
+        KaiBottle,
+        LibraryCrib,
+        MirrorSlip,
+        StashedTextbook,
+        StashedNote
+    }
+
+    /// <summary>
+    /// Honest event ledger for the current run - every Report Card line is verified from real events.
     /// </summary>
     public class ExamEventLedger
     {
         public bool IsSchoolRun;
         public int RunSeed;
         public ExamScenarioKind Scenario;
+
+        // Theory-of-the-day facts
+        public string TheoryId;
+        public string TheoryDisplayName;
+        public bool ReadExamSlip;          // learned today's theory from the teacher's desk
+        public bool StashedCorrectBook;    // stashed the textbook matching today's theory
+        public bool StashedWrongBook;      // stashed a book for the wrong theory (comedy!)
+        public bool StashedCorrectNote;
+        public bool UsedStashedBook;
+        public bool UsedStashedNote;
 
         // Prep facts
         public bool SolvedKaiBottle;
@@ -67,12 +159,16 @@ namespace ExamPanic.Gameplay
         public bool UsedLibraryInk;
 
         public bool UsedPrincipalBonus;
+        public bool BribedTheGenius;
+        public bool RecruitedSneezer;
 
         // Exam facts
         public float TimeToFirstInk = -1f;
         public bool HelpedKaiAtDesk;
         public int KaiRequestedBlock = -1;
         public bool UsedKaiDistraction;
+        public bool UsedSneezeDistraction;
+        public bool UsedGeniusAnswer;
         public bool TookWashroomPass;
         public bool ReadMirrorSlip1;
         public bool ReadMirrorSlip2;
@@ -87,15 +183,25 @@ namespace ExamPanic.Gameplay
         public string BuildTrueIncidentLine(bool passed, bool caught)
         {
             if (AbsentAtBell)
-                return "Absent when papers were collected — never made it back from the corridor.";
+                return "Absent when papers were collected - never made it back from the corridor.";
             if (CaughtWithMirrorNote)
                 return "Caught red-handed at the washroom mirror holding the unfolded answer slip.";
             if (caught)
                 return "Pushed your luck one glance too far under the Invigilator's stare.";
+            if (StashedWrongBook && !StashedCorrectBook)
+                return $"Hid the wrong textbook entirely - today's paper was {TheoryDisplayName}.";
+            if (!ReadExamSlip && !passed)
+                return "Never checked the teacher's desk slip, so you prepared for the wrong subject.";
             if (ReturnedLateButClean && passed)
                 return "Overstayed the 30-second pass, hid the slip in time, and still passed!";
             if (TookWashroomPass && PassSecondsLeftOnReturn >= 0f && PassSecondsLeftOnReturn <= 4f)
                 return $"Returned to your chair with {Mathf.CeilToInt(PassSecondsLeftOnReturn)}s left on the washroom pass!";
+            if (UsedStashedBook && passed)
+                return $"The textbook you taped under the desk carried you through {TheoryDisplayName}.";
+            if (UsedGeniusAnswer && passed)
+                return "The bribe paid for itself - the genius answered everything that mattered.";
+            if (UsedSneezeDistraction && passed)
+                return "A single well-timed sneeze bought the window that saved your paper.";
             if (UsedKaiDistraction && passed)
                 return "Kai's pencil-case crash bought the exact opening that saved your exam.";
             if (UsedBottleInk && passed)
@@ -105,160 +211,92 @@ namespace ExamPanic.Gameplay
             if (HelpedKaiAtDesk && !UsedKaiDistraction)
                 return "Helped Kai out mid-exam, but never even needed his pencil-case favor.";
             if (TookWashroomPass && !ReadMirrorSlip1)
-                return "Took the washroom pass and came back empty-handed — pure nerve.";
+                return "Took the washroom pass and came back empty-handed - pure nerve.";
             if (HandedInEarly && passed)
                 return "Knew when to stop pushing your luck and handed the paper in cleanly.";
             return passed
                 ? "Alternated sources cleanly from your seat and beat the clock."
-                : "Ran short of verified answers before the final bell — try a riskier route next paper!";
+                : "Ran short of verified answers before the final bell - try a riskier route next paper!";
         }
     }
 
     /// <summary>
     /// Deterministic seeded Exam Paper dealer.
-    /// Deals 5 blocks (x20 marks = 100) from 6 authored questions, guaranteeing valid seated sources
-    /// for both B2 and A1, plus truthful binding for Bottle, Library Crib, and Washroom Mirror Slips.
+    ///
+    /// Each run picks ONE theory from the seed and deals 8 of that theory's 10 questions
+    /// across 8 blocks worth 12.5 marks each (100 total). Every block is bound to exactly
+    /// one prepared source, so a fully prepared player has a legitimate route to 100 and an
+    /// unprepared one must peek for all of it.
     /// </summary>
     public class ExamPaperDeal
     {
+        public const int BlockCount = 8;
+        public const float MarksPerBlock = 100f / BlockCount; // 12.5
+
         public int Seed;
         public ExamScenarioKind Scenario;
-        public ExamBlockState[] Blocks = new ExamBlockState[5];
+        public ExamBlockState[] Blocks = new ExamBlockState[BlockCount];
 
-        // Bound block indices (0..4) so every prep clue & mirror slip matches a REAL dealt question!
+        public ExamTheory Theory;
+        public string TheoryId => Theory != null ? Theory.id : "";
+        public string TheoryDisplayName => Theory != null ? Theory.displayName : "UNKNOWN PAPER";
+
+        // Bound block indices so every prep clue, slip and stash matches a REAL dealt question!
         public int BottleBlockIndex;
         public int LibraryBlockIndex1;
         public int LibraryBlockIndex2;
         public int MirrorSlip1BlockIndex;
         public int MirrorSlip2BlockIndex;
+        public int BookBlockIndex1;   // stashed textbook covers two questions
+        public int BookBlockIndex2;
+        public int NoteBlockIndex;    // stashed note covers one
 
         // Prep puzzle deterministic variants bound to this seed
         public int BottleFoamPattern;  // 0 = early hiss after turn 1, 1 = late hiss after turn 2
-        public int LibraryDealVariant; // 0 = Sequence (24), 1 = Quarter-Turn Angle (90°)
+        public int LibraryDealVariant; // 0 / 1 presentation variant
 
         public string ScenarioDisplayName => Scenario == ExamScenarioKind.MixedPapers ? "MIXED PAPERS" : "SILENT HALL";
 
         public static ExamPaperDeal Generate(int seed, ExamScenarioKind scenario, bool isSeatA1)
         {
             System.Random rng = new System.Random(seed);
+
+            ExamTheory theory = ExamTheoryBank.All[rng.Next(0, ExamTheoryBank.All.Count)];
+
             ExamPaperDeal deal = new ExamPaperDeal
             {
                 Seed = seed,
                 Scenario = scenario,
+                Theory = theory,
                 BottleFoamPattern = rng.Next(0, 2),
                 LibraryDealVariant = rng.Next(0, 2)
             };
 
-            // 6 authored questions matching the worked examples in the build plan
-            List<ExamQuestionItem> bank = new List<ExamQuestionItem>
-            {
-                new ExamQuestionItem
-                {
-                    id = "Q_SEQ",
-                    shapeWordTab = "Triangle · Sequence",
-                    shortPrompt = "3, 6, 12, ___",
-                    correctValue = "24",
-                    altA = "18",
-                    altB = "36",
-                    playerBox = "C",
-                    neighborBox = "A",
-                    clueText = "Triangles / 3, 6, 12 / 24"
-                },
-                new ExamQuestionItem
-                {
-                    id = "Q_ANGLE",
-                    shapeWordTab = "Diamond · Angle",
-                    shortPrompt = "Quarter-turn angle?",
-                    correctValue = "90°",
-                    altA = "45°",
-                    altB = "180°",
-                    playerBox = "B",
-                    neighborBox = "C",
-                    clueText = "Quarter-turn / 90°"
-                },
-                new ExamQuestionItem
-                {
-                    id = "Q_DIAG",
-                    shapeWordTab = "Triangle · Diagram",
-                    shortPrompt = "Missing circuit gate?",
-                    correctValue = "AND",
-                    altA = "NOR",
-                    altB = "XOR",
-                    playerBox = "A",
-                    neighborBox = "B",
-                    clueText = "Diagram / Gate = AND"
-                },
-                new ExamQuestionItem
-                {
-                    id = "Q_TABLE",
-                    shapeWordTab = "Circle · Table",
-                    shortPrompt = "Atomic mass of Mg?",
-                    correctValue = "24.3",
-                    altA = "12.0",
-                    altB = "28.1",
-                    playerBox = "B",
-                    neighborBox = "A",
-                    clueText = "Circle Table / Mg = 24.3"
-                },
-                new ExamQuestionItem
-                {
-                    id = "Q_FORM",
-                    shapeWordTab = "Square · Formula",
-                    shortPrompt = "Force = mass × ___",
-                    correctValue = "a",
-                    altA = "v²",
-                    altB = "t",
-                    playerBox = "C",
-                    neighborBox = "B",
-                    clueText = "Formula / F = m × a"
-                },
-                new ExamQuestionItem
-                {
-                    id = "Q_LOGIC",
-                    shapeWordTab = "Star · Logic",
-                    shortPrompt = "Prime after 13?",
-                    correctValue = "17",
-                    altA = "15",
-                    altB = "19",
-                    playerBox = "A",
-                    neighborBox = "C",
-                    clueText = "Star Logic / Prime = 17"
-                }
-            };
-
-            // Keep both worked library questions (Q_SEQ and Q_ANGLE) guaranteed inside the 5 dealt blocks!
-            ExamQuestionItem seqQ = bank[0];
-            ExamQuestionItem angQ = bank[1];
-            List<ExamQuestionItem> rest = bank.GetRange(2, bank.Count - 2);
-            for (int i = rest.Count - 1; i > 0; i--)
+            // Clone the theory's 10 questions, shuffle, and deal the first BlockCount of them.
+            List<ExamQuestionItem> pool = new List<ExamQuestionItem>(theory.questions.Length);
+            foreach (ExamQuestionItem src in theory.questions) pool.Add(src.Clone());
+            for (int i = pool.Count - 1; i > 0; i--)
             {
                 int j = rng.Next(0, i + 1);
-                (rest[i], rest[j]) = (rest[j], rest[i]);
+                (pool[i], pool[j]) = (pool[j], pool[i]);
             }
 
-            // Pick 5 items: Block 0 is guaranteed friendly first teaching beat on MayaRight!
-            List<ExamQuestionItem> chosen = new List<ExamQuestionItem> { seqQ, angQ, rest[0], rest[1], rest[2] };
-            // Shuffle positions 1..4 for replay variety (keep Block 0 easy first read or rotate by variant)
-            for (int i = 4; i > 1; i--)
+            for (int i = 0; i < BlockCount; i++)
             {
-                int j = rng.Next(1, i + 1);
-                (chosen[i], chosen[j]) = (chosen[j], chosen[i]);
-            }
+                ExamQuestionItem q = pool[i];
 
-            for (int i = 0; i < 5; i++)
-            {
-                ExamQuestionItem q = chosen[i];
                 // Block 0 is ALWAYS MayaRight (guaranteed first-10-seconds teaching beat!)
-                // In MixedPapers at B2, Blocks 2 & 4 live on Kai's (Left) open sheet! At A1 (left wall), all blocks stay reachable on right neighbor!
+                // At A1 the left side is a wall, so everything stays on the right neighbour.
                 if (i == 0 || isSeatA1)
                     q.primarySeatSource = NeighborSourceSide.MayaRight;
                 else if (scenario == ExamScenarioKind.MixedPapers)
-                    q.primarySeatSource = (i == 2 || i == 4) ? NeighborSourceSide.LeftNeighbor : NeighborSourceSide.MayaRight;
+                    q.primarySeatSource = (i % 2 == 0) ? NeighborSourceSide.LeftNeighbor : NeighborSourceSide.MayaRight;
                 else
-                    q.primarySeatSource = (i == 3) ? NeighborSourceSide.LeftNeighbor : NeighborSourceSide.MayaRight;
+                    q.primarySeatSource = (i == 3 || i == 6) ? NeighborSourceSide.LeftNeighbor : NeighborSourceSide.MayaRight;
 
-                // Silent Hall marks blocks 1 & 3 as Listening Section (paper rustle attracts wider teacher notice!)
-                q.isSilentSection = (scenario == ExamScenarioKind.SilentHall) && (i == 1 || i == 3);
+                // Silent Hall marks a third of the paper as Listening Section
+                // (paper rustle attracts wider teacher notice!)
+                q.isSilentSection = (scenario == ExamScenarioKind.SilentHall) && (i == 1 || i == 4 || i == 7);
 
                 deal.Blocks[i] = new ExamBlockState
                 {
@@ -269,27 +307,42 @@ namespace ExamPanic.Gameplay
                 };
             }
 
-            // Bind truthful rewards to exact dealt block indices!
-            int seqIdx = FindBlockById(deal, "Q_SEQ");
-            int angIdx = FindBlockById(deal, "Q_ANGLE");
+            // Give every block exactly one prepared route by dealing a shuffled index pool.
+            List<int> slots = new List<int>(BlockCount);
+            for (int i = 0; i < BlockCount; i++) slots.Add(i);
+            for (int i = slots.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(0, i + 1);
+                (slots[i], slots[j]) = (slots[j], slots[i]);
+            }
 
-            deal.LibraryBlockIndex1 = deal.LibraryDealVariant == 0 ? seqIdx : angIdx;
-            deal.LibraryBlockIndex2 = deal.LibraryDealVariant == 0 ? angIdx : seqIdx;
-            deal.BottleBlockIndex = 3; // Block 4 (e.g. "Kai's bottle saved question 4"!)
-            if (deal.BottleBlockIndex == deal.LibraryBlockIndex1) deal.BottleBlockIndex = 2;
-
-            deal.MirrorSlip1BlockIndex = 4; // Hard final block!
-            deal.MirrorSlip2BlockIndex = 2; // Distinct second block on reverse / Mirror 3!
-            if (deal.MirrorSlip2BlockIndex == deal.MirrorSlip1BlockIndex) deal.MirrorSlip2BlockIndex = 1;
+            deal.BottleBlockIndex      = slots[0];
+            deal.LibraryBlockIndex1    = slots[1];
+            deal.LibraryBlockIndex2    = slots[2];
+            deal.MirrorSlip1BlockIndex = slots[3];
+            deal.MirrorSlip2BlockIndex = slots[4];
+            deal.BookBlockIndex1       = slots[5];
+            deal.BookBlockIndex2       = slots[6];
+            deal.NoteBlockIndex        = slots[7];
 
             return deal;
         }
 
-        private static int FindBlockById(ExamPaperDeal deal, string id)
+        public ExamBlockState BlockAt(int index)
         {
-            for (int i = 0; i < deal.Blocks.Length; i++)
-                if (deal.Blocks[i].question.id == id) return i;
-            return 0;
+            if (index < 0 || index >= BlockCount) return null;
+            return Blocks[index];
+        }
+
+        /// <summary>Which prepared resource answers this block, for honest HUD and report lines.</summary>
+        public PreparedSourceKind SourceFor(int index)
+        {
+            if (index == BottleBlockIndex) return PreparedSourceKind.KaiBottle;
+            if (index == LibraryBlockIndex1 || index == LibraryBlockIndex2) return PreparedSourceKind.LibraryCrib;
+            if (index == MirrorSlip1BlockIndex || index == MirrorSlip2BlockIndex) return PreparedSourceKind.MirrorSlip;
+            if (index == BookBlockIndex1 || index == BookBlockIndex2) return PreparedSourceKind.StashedTextbook;
+            if (index == NoteBlockIndex) return PreparedSourceKind.StashedNote;
+            return PreparedSourceKind.None;
         }
 
         public float TotalWrittenMarks

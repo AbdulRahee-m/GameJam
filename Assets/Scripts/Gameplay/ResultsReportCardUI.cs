@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -73,13 +73,17 @@ namespace ExamPanic.Gameplay
 
             statsLeftText.text =
                 "Paper\n" +
+                "Answers correct\n" +
+                "Left blank\n" +
                 "Written score\n" +
                 "Time remaining\n" +
                 "Teacher warnings\n" +
                 "Close calls";
 
             statsRightText.text =
-                $"{s.ScenarioName}  (#{s.RunSeed})\n" +
+                $"{(string.IsNullOrEmpty(s.TheoryName) ? s.ScenarioName : s.TheoryName)}  (#{s.RunSeed})\n" +
+                $"{s.QuestionsCorrect} of {s.QuestionsWritten} written\n" +
+                $"{s.QuestionsBlank}\n" +
                 $"{Mathf.RoundToInt(s.FinalScorePercent)} / 100\n" +
                 $"{tm:00}:{ts:00}\n" +
                 $"{s.TeacherWarnings}\n" +
