@@ -39,6 +39,7 @@ namespace ExamPanic.Gameplay
         private Text adHeadline;
         private Text adSubtext;
         private Text adCountText;
+        private readonly GameObject[] adArt = new GameObject[6];
         private RectTransform realXRect;
         private RectTransform decoyXRect;
         private int adsRemaining;
@@ -53,15 +54,15 @@ namespace ExamPanic.Gameplay
         private float nextCallTimer;
         private float ringBeepTimer;
 
-        private static readonly string[] AdTitles =
+        /// <summary>Headline, subtitle and which illustration goes with it.</summary>
+        private static readonly (string title, string sub)[] Ads =
         {
-            "FREE STUDY BOOST — TAP NOW!",
-            "PRINCIPALS HATE THIS ONE WEIRD TRICK!",
-            "FREE SCIENTIFIC CALCULATOR APP!",
-            "HOT SINGLE TEXTBOOKS NEARBY!",
-            "DOWNLOAD 64GB MORE MEMORY TODAY!",
-            "URGENT: YOUR PENCIL WARRANTY EXPIRED!",
-            "SPIN THE WHEEL FOR AN INSTANT A+!"
+            ("SPIN FOR AN INSTANT A+",  "One free spin remaining! Definitely not rigged!"),
+            ("FREE CALCULATOR APP",     "Does sums! Probably! Download 400MB to find out!"),
+            ("!! VIRUS DETECTED !!",    "Your phone has 1,308 problems. Tap anywhere to make it worse."),
+            ("HOT TEXTBOOKS NEAR YOU",  "3 unread books in your area want to meet!"),
+            ("BANANA LOAN APPROVED",    "You are pre-approved for 6,000 peels at only 480% APR!"),
+            ("64GB MORE MEMORY",        "Download extra brain storage! Works on exams! It does not!"),
         };
 
         private static readonly string[] Callers =
@@ -165,6 +166,132 @@ namespace ExamPanic.Gameplay
             }
         }
 
+        // ===================== AD ARTWORK =====================
+        // Six illustrations, each composed from rounded primitives, built once and shown one at a
+        // time. A wall of red text reads as a placeholder; a rigged prize wheel reads as a scam,
+        // which is the joke.
+
+        /// <summary>One rounded rectangle in the ad's art area. Centre-anchored, degrees clockwise.</summary>
+        private static Image Shape(Transform parent, string name, Vector2 pos, Vector2 size,
+                                   Color col, float rotZ = 0f, int radius = 0)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            rt.localRotation = Quaternion.Euler(0f, 0f, rotZ);
+
+            Image img = go.AddComponent<Image>();
+            if (radius > 0)
+            {
+                img.sprite = AcademyUIArt.GetRoundedPill(Color.white, new Color(0f, 0f, 0f, 0f), radius, 0);
+                img.type = Image.Type.Sliced;
+            }
+            img.color = col;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private static Image Disc(Transform parent, string name, Vector2 pos, float d, Color col) =>
+            Shape(parent, name, pos, new Vector2(d, d), col, 0f, Mathf.RoundToInt(d * 0.5f));
+
+        private GameObject NewArtGroup(Transform parent, int index, string name)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f); rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, 150f);
+            rt.sizeDelta = new Vector2(360f, 210f);
+            go.SetActive(false);
+            adArt[index] = go;
+            return go;
+        }
+
+        private void BuildAdArtwork(Transform parent)
+        {
+            Color cream = AcademyUIArt.PaperCream;
+            Color gold = AcademyUIArt.PostItYellow;
+            Color navy = AcademyUIArt.NavyDeep;
+
+            // 0. Prize wheel — eight wedges, a hub and a pointer.
+            {
+                Transform g = NewArtGroup(parent, 0, "Art_Wheel").transform;
+                Disc(g, "Rim", Vector2.zero, 184f, cream);
+                Color[] wedge = {
+                    new Color(0.93f, 0.33f, 0.28f), new Color(0.98f, 0.76f, 0.26f),
+                    new Color(0.32f, 0.74f, 0.52f), new Color(0.35f, 0.62f, 0.90f)
+                };
+                for (int i = 0; i < 8; i++)
+                    Shape(g, $"Wedge{i}", Vector2.zero, new Vector2(26f, 164f), wedge[i % 4], i * 22.5f, 6);
+                Disc(g, "Hub", Vector2.zero, 52f, navy);
+                Disc(g, "HubDot", Vector2.zero, 20f, gold);
+                Shape(g, "Pointer", new Vector2(0f, 104f), new Vector2(26f, 26f), gold, 45f, 4);
+            }
+
+            // 1. Calculator — body, screen, keypad.
+            {
+                Transform g = NewArtGroup(parent, 1, "Art_Calculator").transform;
+                Shape(g, "Body", Vector2.zero, new Vector2(150f, 196f), navy, 0f, 16);
+                Shape(g, "Screen", new Vector2(0f, 62f), new Vector2(116f, 48f), new Color(0.58f, 0.86f, 0.62f), 0f, 8);
+                Shape(g, "Digits", new Vector2(22f, 62f), new Vector2(54f, 14f), new Color(0.12f, 0.26f, 0.18f), 0f, 4);
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 3; c++)
+                        Shape(g, $"Key{r}{c}", new Vector2(-38f + c * 38f, 12f - r * 36f),
+                              new Vector2(30f, 26f), (r == 3 && c == 2) ? gold : cream, 0f, 6);
+            }
+
+            // 2. Virus warning — shield, exclamation, scan line.
+            {
+                Transform g = NewArtGroup(parent, 2, "Art_Virus").transform;
+                Shape(g, "Shield", new Vector2(0f, 6f), new Vector2(150f, 176f), new Color(0.88f, 0.22f, 0.20f), 0f, 48);
+                Shape(g, "ShieldIn", new Vector2(0f, 6f), new Vector2(120f, 146f), cream, 0f, 40);
+                Shape(g, "BangBar", new Vector2(0f, 26f), new Vector2(22f, 76f), new Color(0.88f, 0.22f, 0.20f), 0f, 8);
+                Disc(g, "BangDot", new Vector2(0f, -36f), 24f, new Color(0.88f, 0.22f, 0.20f));
+                Shape(g, "Scan", new Vector2(0f, -94f), new Vector2(250f, 12f), gold, 0f, 6);
+                Shape(g, "ScanFill", new Vector2(-55f, -94f), new Vector2(140f, 12f), new Color(0.93f, 0.33f, 0.28f), 0f, 6);
+            }
+
+            // 3. Dating-app textbooks — three spines and a heart.
+            {
+                Transform g = NewArtGroup(parent, 3, "Art_Books").transform;
+                Shape(g, "B1", new Vector2(-66f, -10f), new Vector2(46f, 150f), new Color(0.86f, 0.70f, 0.16f), -9f, 6);
+                Shape(g, "B2", new Vector2(-10f, 0f), new Vector2(50f, 166f), new Color(0.42f, 0.55f, 0.78f), 3f, 6);
+                Shape(g, "B3", new Vector2(48f, -8f), new Vector2(46f, 152f), new Color(0.52f, 0.36f, 0.68f), 11f, 6);
+                Disc(g, "HeartL", new Vector2(86f, 74f), 42f, new Color(0.95f, 0.38f, 0.48f));
+                Disc(g, "HeartR", new Vector2(116f, 74f), 42f, new Color(0.95f, 0.38f, 0.48f));
+                Shape(g, "HeartTip", new Vector2(101f, 56f), new Vector2(42f, 42f), new Color(0.95f, 0.38f, 0.48f), 45f, 4);
+            }
+
+            // 4. Banana loan — a banana made of three arcs, plus coins.
+            {
+                Transform g = NewArtGroup(parent, 4, "Art_Banana").transform;
+                Shape(g, "Peel1", new Vector2(-44f, 16f), new Vector2(104f, 44f), new Color(0.96f, 0.82f, 0.26f), 38f, 22);
+                Shape(g, "Peel2", new Vector2(6f, -22f), new Vector2(124f, 46f), new Color(0.98f, 0.86f, 0.32f), 4f, 23);
+                Shape(g, "Peel3", new Vector2(62f, 10f), new Vector2(100f, 44f), new Color(0.96f, 0.82f, 0.26f), -40f, 22);
+                Shape(g, "Stem", new Vector2(-86f, 52f), new Vector2(26f, 30f), new Color(0.44f, 0.34f, 0.14f), 30f, 8);
+                Disc(g, "Coin1", new Vector2(-96f, -60f), 46f, gold);
+                Disc(g, "Coin2", new Vector2(-58f, -70f), 46f, gold);
+                Disc(g, "Coin3", new Vector2(-20f, -60f), 46f, gold);
+            }
+
+            // 5. Memory upgrade — a RAM stick with contacts and a loading bar.
+            {
+                Transform g = NewArtGroup(parent, 5, "Art_Memory").transform;
+                Shape(g, "Stick", new Vector2(0f, 24f), new Vector2(250f, 92f), new Color(0.22f, 0.62f, 0.52f), 0f, 10);
+                for (int i = 0; i < 5; i++)
+                    Shape(g, $"Chip{i}", new Vector2(-96f + i * 48f, 32f), new Vector2(36f, 44f), navy, 0f, 4);
+                for (int i = 0; i < 14; i++)
+                    Shape(g, $"Pin{i}", new Vector2(-110f + i * 17f, -28f), new Vector2(10f, 20f), gold, 0f, 2);
+                Shape(g, "BarBg", new Vector2(0f, -78f), new Vector2(250f, 20f), cream, 0f, 10);
+                Shape(g, "BarFill", new Vector2(-62f, -78f), new Vector2(126f, 20f), new Color(0.32f, 0.74f, 0.52f), 0f, 10);
+            }
+        }
+
         private void RefreshPassClock()
         {
             ExamPhaseController ex = ExamPhaseController.Instance;
@@ -213,8 +340,12 @@ namespace ExamPanic.Gameplay
             answersPanel.SetActive(false);
             adPanel.SetActive(true);
 
-            adHeadline.text = AdTitles[Random.Range(0, AdTitles.Length)];
-            adSubtext.text = "Find the REAL tiny [X] to close — watch out for the fake decoy [x]!";
+            int ad = Random.Range(0, Ads.Length);
+            for (int i = 0; i < adArt.Length; i++)
+                if (adArt[i] != null) adArt[i].SetActive(i == ad);
+
+            adHeadline.text = Ads[ad].title;
+            adSubtext.text = Ads[ad].sub;
             adCountText.text = $"Pop-up Ad ({adsRemaining} left before Answer Browser loads)";
             adBg.color = Color.HSVToRGB(Random.Range(0f, 1f), 0.72f, 0.78f);
 
@@ -389,11 +520,13 @@ namespace ExamPanic.Gameplay
             adBg.type = Image.Type.Sliced;
 
             adHeadline = MakeTxt(adPanel.transform, "AdTitle", th.displayFont, 34, FontStyle.Bold, AcademyUIArt.PaperCream,
-                TextAnchor.MiddleCenter, new Vector2(0.08f, 0.50f), new Vector2(0.92f, 0.80f));
+                TextAnchor.MiddleCenter, new Vector2(0.06f, 0.30f), new Vector2(0.94f, 0.46f));
             adSubtext = MakeTxt(adPanel.transform, "AdSub", font, 18, FontStyle.Bold, AcademyUIArt.PostItYellow,
-                TextAnchor.MiddleCenter, new Vector2(0.08f, 0.28f), new Vector2(0.92f, 0.48f));
+                TextAnchor.MiddleCenter, new Vector2(0.06f, 0.15f), new Vector2(0.94f, 0.29f));
             adCountText = MakeTxt(adPanel.transform, "AdCount", font, 16, FontStyle.Bold, AcademyUIArt.PaperCream,
                 TextAnchor.MiddleCenter, new Vector2(0.08f, 0.04f), new Vector2(0.92f, 0.14f));
+
+            BuildAdArtwork(adPanel.transform);
 
             Button realX = MakeBtn(adPanel.transform, "RealX", font, AcademyUIArt.AlertRed,
                 Vector2.zero, Vector2.zero, "X");

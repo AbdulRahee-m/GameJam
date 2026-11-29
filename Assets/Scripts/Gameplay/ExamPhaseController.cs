@@ -219,6 +219,7 @@ namespace ExamPanic.Gameplay
             assignedDeskPos = StudentRegistry.GetDeskWorldPos(seatCode);
 
             ApplyExamHallSeating(seatCode);
+            ExamDeskMirrors.SyncToInventory();
 
             // Apply the Principal 25-mark head start as two whole blocks (2 x 12.5) if earned!
             CheatInventory inv = CheatInventory.Instance;
@@ -1019,6 +1020,13 @@ namespace ExamPanic.Gameplay
             if (b1 >= 0 && b1 < ExamPaperDeal.BlockCount && !ActiveDeal.Blocks[b1].IsComplete) return b1;
             if (b2 >= 0 && b2 < ExamPaperDeal.BlockCount && !ActiveDeal.Blocks[b2].IsComplete) return b2;
             return -1;
+        }
+
+        /// <summary>Point the paper at a specific question, for a cheat that chose it for you.</summary>
+        public void FocusBlock(int idx)
+        {
+            if (ActiveDeal == null || idx < 0 || idx >= ExamPaperDeal.BlockCount) return;
+            ActiveBlockIndex = idx;
         }
 
         private void SelectNextIncompleteBlock(bool wrap)

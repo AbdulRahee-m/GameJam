@@ -180,6 +180,30 @@ namespace ExamPanic.Gameplay
 
         // ===================== PLAN v3: COMPACT DESK MIRRORS (UP TO 2) =====================
         public List<string> PlacedMirrorSeats { get; private set; } = new List<string>();
+
+        /// <summary>Mirrors already read. One angle, one answer — you cannot keep staring at it.</summary>
+        public HashSet<string> SpentMirrorSeats { get; private set; } = new HashSet<string>();
+
+        public bool MirrorSeatSpent(string seatCode) => SpentMirrorSeats.Contains(seatCode);
+
+        public void SpendMirrorSeat(string seatCode)
+        {
+            if (string.IsNullOrEmpty(seatCode)) return;
+            SpentMirrorSeats.Add(seatCode);
+            OnInventoryChanged?.Invoke();
+        }
+
+        /// <summary>Mirrors still worth looking into: placed, not confiscated, not already read.</summary>
+        public List<string> UsableMirrorSeats
+        {
+            get
+            {
+                List<string> list = new List<string>();
+                foreach (string s in PlacedMirrorSeats)
+                    if (!SpentMirrorSeats.Contains(s) && !ConfiscatedMirrorSeats.Contains(s)) list.Add(s);
+                return list;
+            }
+        }
         public List<string> ConfiscatedMirrorSeats { get; private set; } = new List<string>();
 
         // ===================== PLAN v3: LOUNGE HINTS & CATS EASTER EGG =====================
@@ -254,6 +278,7 @@ namespace ExamPanic.Gameplay
             PhoneBatteryAnswersLeft = 3;
 
             PlacedMirrorSeats.Clear();
+            SpentMirrorSeats.Clear();
             ConfiscatedMirrorSeats.Clear();
             LoungeHints.Clear();
             LoungeHintQuestionIds.Clear();
@@ -295,6 +320,7 @@ namespace ExamPanic.Gameplay
             CribSheetSpent = false;
             UVCribSpent = false;
             UnderDeskBookSpent = false;
+            SpentMirrorSeats.Clear();
             ConfiscatedMirrorSeats.Clear();
         }
 
@@ -551,6 +577,7 @@ namespace ExamPanic.Gameplay
             if (PlacedMirrorSeats.Remove(seatCode))
             {
                 ConfiscatedMirrorSeats.Add(seatCode);
+                ExamDeskMirrors.Remove(seatCode);
                 OnInventoryChanged?.Invoke();
             }
         }

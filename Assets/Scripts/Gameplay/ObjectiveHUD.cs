@@ -474,7 +474,7 @@ namespace ExamPanic.Gameplay
             }
 
             if (inv != null && inv.HasUnderDeskBook) rows.Add("[B]  Textbook under the desk");
-            if (inv != null && inv.PlacedMirrorSeats.Count > 0) rows.Add($"[M]  Compact mirror ({inv.PlacedMirrorSeats.Count} placed)");
+            if (inv != null && inv.UsableMirrorSeats.Count > 0) rows.Add($"[M]  Desk mirror ({inv.UsableMirrorSeats.Count} unread)");
             if (inv != null && inv.Has(CheatTool.LibraryRippedPage)) rows.Add("[1]  Hold — crib sheet");
             if (inv != null && inv.Has(CheatTool.ScienceLabUVInk)) rows.Add("[2]  Hold — UV penlight");
             if (inv != null && inv.Has(CheatTool.Class102WaterBottle)) rows.Add("[4]  Hold — bottle label");

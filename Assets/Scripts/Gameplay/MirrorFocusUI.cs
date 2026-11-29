@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -59,6 +60,11 @@ namespace ExamPanic.Gameplay
                 DialogueUI.Instance?.ShowInnerThought("YOU", "No compact mirrors placed! Use Tab 2 on the Principal's Laptop during Prep to stick up to 2 mirrors on desks!", 3.5f);
                 return;
             }
+            if (inv.UsableMirrorSeats.Count == 0)
+            {
+                DialogueUI.Instance?.ShowInnerThought("YOU", "Both mirrors are read out. There is nothing left in the glass.", 3.2f);
+                return;
+            }
 
             IsOpen = true;
             openedFrame = Time.frameCount;
@@ -107,15 +113,16 @@ namespace ExamPanic.Gameplay
             }
 
             CheatInventory inv = CheatInventory.Instance;
-            if (inv == null || inv.PlacedMirrorSeats.Count == 0) { Close(); return; }
+            List<string> usable = inv != null ? inv.UsableMirrorSeats : null;
+            if (usable == null || usable.Count == 0) { Close(); return; }
 
-            if (kb != null && kb.tabKey.wasPressedThisFrame && inv.PlacedMirrorSeats.Count > 1)
+            if (kb != null && kb.tabKey.wasPressedThisFrame && usable.Count > 1)
             {
-                activeMirrorIdx = (activeMirrorIdx + 1) % inv.PlacedMirrorSeats.Count;
+                activeMirrorIdx = (activeMirrorIdx + 1) % usable.Count;
                 ResetFocusTarget();
             }
 
-            string seatCode = inv.PlacedMirrorSeats[Mathf.Clamp(activeMirrorIdx, 0, inv.PlacedMirrorSeats.Count - 1)];
+            string seatCode = usable[Mathf.Clamp(activeMirrorIdx, 0, usable.Count - 1)];
             StudentProfile target = StudentRegistry.Instance != null ? StudentRegistry.Instance.GetBySeat(seatCode) : null;
             DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
             bool overcast = cfg != null && cfg.HasNotice(DailyNoticeKind.Overcast);
@@ -159,7 +166,7 @@ namespace ExamPanic.Gameplay
                 }
             }
 
-            hintText.text = inv.PlacedMirrorSeats.Count > 1
+            hintText.text = usable.Count > 1
                 ? "Scroll or A / D: Focus   |   Tab: Switch Mirror   |   M: Look Away"
                 : "Scroll or A / D: Focus   |   M: Look Away";
         }
@@ -167,20 +174,47 @@ namespace ExamPanic.Gameplay
         private void ResolveMirrorAnswer(StudentProfile target)
         {
             ExamPhaseController ex = ExamPhaseController.Instance;
-            if (ex == null || ex.ActiveDeal == null || ex.CurrentBlock == null) return;
+            CheatInventory inv = CheatInventory.Instance;
+            if (ex == null || ex.ActiveDeal == null || inv == null) return;
+
+            string seat = target != null ? target.SeatCode : "";
 
             if (target != null && target.TheoryId != ex.ActiveDeal.TheoryId)
             {
                 ExamTheory other = ExamTheoryBank.ById(target.TheoryId);
                 mirrorViewText.text = $"Clear reflection, wrong paper! {target.Name} is taking {(other != null ? other.displayName : "another subject")}.";
                 AudioManager.Instance?.PlayTeacherAlert();
+                inv.SpendMirrorSeat(seat);   // You spent the angle. The glass still gets taken.
+                ExamDeskMirrors.Remove(seat);
                 return;
             }
 
-            ExamBlockState blk = ex.CurrentBlock;
+            // Read whatever they have that you do not, rather than whatever block you had selected.
+            int idx = -1;
+            for (int i = 0; i < ExamPaperDeal.BlockCount; i++)
+            {
+                ExamBlockState b = ex.ActiveDeal.BlockAt(i);
+                if (b != null && !b.IsInked && !b.IsAnswerKnown) { idx = i; break; }
+            }
+
+            if (idx < 0)
+            {
+                mirrorViewText.text = "Nothing on their sheet you do not already have.";
+                return;
+            }
+
+            ExamBlockState blk = ex.ActiveDeal.BlockAt(idx);
             blk.unwrittenMemory = ExamPaperDeal.MarksPerBlock;
-            mirrorViewText.text = $"Question {ex.ActiveBlockIndex + 1} Answer:  \"{blk.question.correctValue}\"";
+            ex.FocusBlock(idx);
+
+            mirrorViewText.text =
+                $"Q{idx + 1}  ·  {blk.question.shortPrompt}\n\nTheir answer:  \"{blk.question.correctValue}\"";
+
             AudioManager.Instance?.PlayPickupSuccess();
+
+            // One angle, one answer. The mirror comes off the desk with it.
+            inv.SpendMirrorSeat(seat);
+            ExamDeskMirrors.Remove(seat);
         }
 
         private void BuildMirrorUI()

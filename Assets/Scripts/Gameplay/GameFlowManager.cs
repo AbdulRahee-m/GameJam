@@ -216,6 +216,7 @@ namespace ExamPanic.Gameplay
             CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false);
             Ledger = new ExamEventLedger { IsSchoolRun = true, RunSeed = CurrentSeed, Scenario = CurrentScenario };
             CheatInventory.Instance.ResetAll("B2");
+            ExamDeskMirrors.ClearAll();
             StudentRegistry.Instance?.GenerateForRun(CurrentSeed, CurrentDeal.TheoryId, TodayConfig.HasNotice(DailyNoticeKind.MixedPapers), "B2");
             TodayConfig.ApplyToSceneDoors();
             PrepPuzzleUI.Instance?.ResetForNewRun(CurrentDeal);
@@ -586,6 +587,7 @@ namespace ExamPanic.Gameplay
             CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false);
             Ledger = new ExamEventLedger { IsSchoolRun = true, RunSeed = CurrentSeed, Scenario = CurrentScenario };
             CheatInventory.Instance.ResetAll("B2");
+            ExamDeskMirrors.ClearAll();
             PrepPuzzleUI.Instance?.ResetForNewRun(CurrentDeal);
             ResetPlayerToCorridorStart();
             PrepTimeRemaining = prepDurationSeconds;
@@ -603,6 +605,7 @@ namespace ExamPanic.Gameplay
             CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false);
             Ledger = new ExamEventLedger { IsSchoolRun = true, RunSeed = CurrentSeed, Scenario = CurrentScenario };
             CheatInventory.Instance.ResetAll("B2");
+            ExamDeskMirrors.ClearAll();
             CheatInventory.Instance.Unlock(CheatTool.SeatingChartSwapped);
             CheatInventory.Instance.UnlockBottleReward(CurrentDeal.BottleBlockIndex, true);
             CheatInventory.Instance.UnlockLibraryReward(CurrentDeal.LibraryBlockIndex1);

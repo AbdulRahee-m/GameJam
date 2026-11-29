@@ -185,13 +185,16 @@ namespace ExamPanic.Gameplay
             {
                 if (hadMir)
                 {
+                    ExamDeskMirrors.Remove(selectedSeatCode);
                     AudioManager.Instance?.PlayDialogueBlip();
                     SetFeedback($"Removed mirror from {target.Name}'s desk ({selectedSeatCode}).", false);
                 }
                 else
                 {
+                    // Goes onto the actual desk, where anyone walking past can see it.
+                    ExamDeskMirrors.Place(selectedSeatCode);
                     AudioManager.Instance?.PlayPickupSuccess();
-                    SetFeedback($"Compact Mirror angled at {target.Name}'s desk ({selectedSeatCode})! Press [M] in the exam to peek.", false);
+                    SetFeedback($"Compact Mirror taped to {target.Name}'s desk ({selectedSeatCode}). [M] in the exam — one answer each, then it comes off.", false);
                     onCompletedAction?.Invoke();
                 }
             }
