@@ -149,6 +149,9 @@ namespace ExamPanic.Gameplay
         private const float BribeRequestCooldownSeconds = 20f;
         private float bribeRequestCooldown;
 
+        /// <summary>Seconds until the bribed classmate will risk looking your way again.</summary>
+        public float BribeRequestCooldown => Mathf.Max(0f, bribeRequestCooldown);
+
         // Scene refs & camera rig
         private Transform playerTransform;
         private CharacterController playerCC;

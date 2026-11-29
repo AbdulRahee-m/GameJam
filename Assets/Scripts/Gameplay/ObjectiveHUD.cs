@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using ExamPanic.UI;
@@ -36,6 +37,9 @@ namespace ExamPanic.Gameplay
         private Text prepSubText;
 
         private GameObject examMetersBox;
+        private GameObject controlsPanel;
+        private Text controlsText;
+        private float controlsRefreshTimer;
         private Image writtenFill, memoryFill, suspicionFill;
         private Text writtenLabel, writtenSubLabel, memoryLabel, suspicionLabel;
 
@@ -150,6 +154,8 @@ namespace ExamPanic.Gameplay
 
             prepFavorsBox.SetActive(phase == GamePhase.PrepPhase || phase == GamePhase.BellRush);
             examMetersBox.SetActive(phase == GamePhase.ExamPhase);
+            if (controlsPanel != null) controlsPanel.SetActive(false);
+            controlsRefreshTimer = 0f;
             RefreshLoungeHintCard();
 
             if (phase == GamePhase.PrepPhase)
@@ -347,6 +353,15 @@ namespace ExamPanic.Gameplay
             ExamPhaseController ex = ExamPhaseController.Instance;
             InvigilatorAI ai = InvigilatorAI.Instance;
 
+            // Rebuilt a few times a second rather than every frame: cooldowns and favour counts
+            // change often enough to matter, not often enough to justify the string work per frame.
+            controlsRefreshTimer -= Time.deltaTime;
+            if (controlsRefreshTimer <= 0f)
+            {
+                controlsRefreshTimer = 0.2f;
+                RefreshDeskControls(ex);
+            }
+
             // 1. Three compact monotonic meters immediately right of bottom-left minimap!
             float written = ex.ExamScorePercent;
             float memPct = ex.MemoryBuffer;
@@ -408,6 +423,62 @@ namespace ExamPanic.Gameplay
                 float pulse = 0.55f + 0.45f * Mathf.Sin(Time.time * Mathf.Lerp(4f, 11f, intensity));
                 dangerVignette.color = new Color(th.lightRed.r, th.lightRed.g, th.lightRed.b, intensity * 0.34f * pulse);
             }
+        }
+
+        /// <summary>
+        /// Rebuilds the desk controls card. Only lists what is actually usable this instant, so the
+        /// card shrinks as favours are spent and grows when a prep reward unlocks something.
+        /// </summary>
+        private void RefreshDeskControls(ExamPhaseController ex)
+        {
+            if (controlsPanel == null) return;
+
+            GameFlowManager flow = GameFlowManager.Instance;
+            bool seated = flow != null && flow.CurrentExamSubstate == ExamSubstate.Seated;
+            controlsPanel.SetActive(seated);
+            if (!seated) return;
+
+            CheatInventory inv = CheatInventory.Instance;
+            InvigilatorAI ai = InvigilatorAI.Instance;
+            List<string> rows = new List<string>();
+
+            rows.Add("[P]  Question paper — tick answers");
+            if (ex.PendingWriteCount > 0)
+                rows.Add($"[SPACE]  Ink {ex.PendingWriteCount} ticked answer(s)");
+            rows.Add("[TAB]  Next unanswered question");
+
+            if (inv != null && !string.IsNullOrEmpty(inv.BribedAnswerSeat) && !inv.BribedTargetBetrayed)
+            {
+                string who = inv.BribedAnswerName;
+                if (inv.BribedAnswerUsesLeft <= 0)
+                    rows.Add($"[G]/[T]  {who} is out of favours");
+                else if (ex.BribeRequestCooldown > 0f)
+                    rows.Add($"[G]/[T]  {who} — wait {Mathf.CeilToInt(ex.BribeRequestCooldown)}s ({inv.BribedAnswerUsesLeft} left)");
+                else
+                {
+                    rows.Add($"[G]  {who} angles their paper ({inv.BribedAnswerUsesLeft} left)");
+                    if (inv.TapCodeEnabled)
+                        rows.Add($"[T]  Tap code — {(inv.TapCodeInverted ? "1=C 2=B 3=A" : "1=A 2=B 3=C")}");
+                }
+            }
+
+            if (inv != null && inv.HasUnderDeskBook) rows.Add("[B]  Textbook under the desk");
+            if (inv != null && inv.PlacedMirrorSeats.Count > 0) rows.Add($"[M]  Compact mirror ({inv.PlacedMirrorSeats.Count} placed)");
+            if (inv != null && inv.Has(CheatTool.LibraryRippedPage)) rows.Add("[1]  Hold — crib sheet");
+            if (inv != null && inv.Has(CheatTool.ScienceLabUVInk)) rows.Add("[2]  Hold — UV penlight");
+            if (inv != null && inv.Has(CheatTool.Class102WaterBottle)) rows.Add("[4]  Hold — bottle label");
+            if (inv != null && inv.DistractionCharges > 0) rows.Add($"[3]  Prank remote ({inv.DistractionCharges})");
+            if (ex.KaiState == KaiFavorState.FavorReady) rows.Add("[F]  Kai's pencil-case scene");
+            if (ai != null && ai.IsDistracted) rows.Add("[K]  Hold — read her answer key!");
+
+            if (!ex.PassAlreadyUsed && flow != null && flow.ExamTimeRemaining >= 40f)
+                rows.Add("[H]  Raise hand — washroom pass");
+
+            rows.Add("[A]/[D]  Lean left / right    [S]  Act innocent");
+            if (ExamPaperDeal.IsPassingScore(ex.ExamScorePercent))
+                rows.Add("[ENTER]  Hand in and leave early");
+
+            controlsText.text = string.Join("\n", rows);
         }
 
         private void UpdatePriorityExamActionPrompt(ExamPhaseController ex, InvigilatorAI ai, ExamPanicUITheme th)
@@ -721,6 +792,33 @@ namespace ExamPanic.Gameplay
             (writtenFill, writtenLabel, writtenSubLabel) = CreateMeterRow(examMetersBox.transform, th, "Written",   0.66f, 0.94f, AcademyUIArt.SageGreen, 0.60f, true);
             (memoryFill,  memoryLabel,  _)               = CreateMeterRow(examMetersBox.transform, th, "Memory",    0.35f, 0.62f, AcademyUIArt.PostItYellow, -1f, false);
             (suspicionFill, suspicionLabel, _)           = CreateMeterRow(examMetersBox.transform, th, "Suspicion", 0.05f, 0.32f, AcademyUIArt.AlertRed, 0.50f, false);
+
+            // 2B. BOTTOM-RIGHT "AT YOUR DESK" CONTROLS CARD
+            // Everything you can do right now, and only that. A bribed classmate is worthless if
+            // nothing ever tells you [G] exists, and the list shifts constantly — favours run out,
+            // the mirror gets confiscated, the pass is spent.
+            controlsPanel = new GameObject("DeskControlsCard");
+            controlsPanel.transform.SetParent(go.transform, false);
+            RectTransform ccRt = controlsPanel.AddComponent<RectTransform>();
+            ccRt.anchorMin = new Vector2(1f, 0f); ccRt.anchorMax = new Vector2(1f, 0f);
+            ccRt.pivot = new Vector2(1f, 0f);
+            ccRt.anchoredPosition = new Vector2(-inset, inset + 16f);
+            ccRt.sizeDelta = new Vector2(340f, 300f);
+            Image ccBg = controlsPanel.AddComponent<Image>();
+            ccBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 14, 1);
+            ccBg.type = Image.Type.Sliced;
+            ccBg.raycastTarget = false;
+
+            MakeText(controlsPanel.transform, "Title", th.uiFont, 14, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleLeft, new Vector2(0.06f, 0.915f), new Vector2(0.94f, 0.97f))
+                .text = "AT YOUR DESK";
+
+            controlsText = MakeText(controlsPanel.transform, "Keys", th.uiFont, 15, FontStyle.Bold,
+                AcademyUIArt.PaperCream, TextAnchor.UpperLeft, new Vector2(0.06f, 0.03f), new Vector2(0.94f, 0.90f));
+            controlsText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            controlsText.verticalOverflow = VerticalWrapMode.Truncate;
+            controlsText.lineSpacing = 1.12f;
+            controlsPanel.SetActive(false);
 
             // 3. TOP-LEFT COMPACT EXAM QUESTION NOTE
             questionNoteBox = new GameObject("TopLeftQuestionNote");
