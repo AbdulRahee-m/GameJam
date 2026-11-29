@@ -528,20 +528,58 @@ namespace ExamPanic.Gameplay
             );
         }
 
+        private static void ShuffleIndices(List<int> list, System.Random rng)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(0, i + 1);
+                (list[i], list[j]) = (list[j], list[i]);
+            }
+        }
+
         private void DoFinishLoungeHints()
         {
             ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
             if (deal == null) return;
 
+            CheatInventory inv = CheatInventory.Instance;
+
+            // Questions you already have an answer for. Circling one of those spends the favour on
+            // nothing — most visibly with the Principal's peek, which fills blocks 0 and 1 outright
+            // at the bell, so a fixed Q1/Q2/Q3 hint was two thirds wasted for anyone who did both.
+            HashSet<int> alreadyCovered = new HashSet<int>();
+            if (inv != null)
+            {
+                if (inv.Has(CheatTool.PrincipalExamPeek)) { alreadyCovered.Add(0); alreadyCovered.Add(1); }
+                if (inv.BottleBlockIndex >= 0) alreadyCovered.Add(inv.BottleBlockIndex);
+                if (inv.LibraryBlockIndex1 >= 0) alreadyCovered.Add(inv.LibraryBlockIndex1);
+                if (inv.LibraryBlockIndex2 >= 0) alreadyCovered.Add(inv.LibraryBlockIndex2);
+            }
+
+            // Seeded off the paper, so a Retry circles the same three rather than re-rolling.
+            System.Random rng = new System.Random(deal.Seed ^ 0x10FE);
+
+            List<int> open = new List<int>();
+            List<int> spent = new List<int>();
+            for (int i = 0; i < ExamPaperDeal.BlockCount; i++)
+                (alreadyCovered.Contains(i) ? spent : open).Add(i);
+
+            ShuffleIndices(open, rng);
+            ShuffleIndices(spent, rng);
+            open.AddRange(spent); // Only reached if fewer than three questions are still open.
+
+            List<int> chosen = open.GetRange(0, Mathf.Min(3, open.Count));
+            chosen.Sort(); // Read back in paper order, so "Q2" means the second question.
+
             List<string> hints = new List<string>();
             List<string> ids = new List<string>();
-            for (int i = 0; i < Mathf.Min(3, ExamPaperDeal.BlockCount); i++)
+            foreach (int idx in chosen)
             {
-                ExamQuestionItem q = deal.Blocks[i].question;
-                hints.Add($"Q{i + 1} · {q.shapeWordTab} — \"{q.shortPrompt}\"");
+                ExamQuestionItem q = deal.Blocks[idx].question;
+                hints.Add($"Q{idx + 1} · {q.shapeWordTab} — \"{q.shortPrompt}\"");
                 ids.Add(q.id);
             }
-            CheatInventory.Instance?.AddLoungeHints(hints, ids);
+            inv?.AddLoungeHints(hints, ids);
             AudioManager.Instance?.PlayPickupSuccess();
             SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.8f);
             DialogueUI.Instance?.ShowInnerThought(
