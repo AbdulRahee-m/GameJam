@@ -1483,7 +1483,7 @@ namespace ExamPanic.Gameplay
 
         // ==================== CAUGHT / COMPLETE & ANIMATED 3D PROPS ====================
 
-        private IEnumerator RunCaughtDramaticRoutine(bool caughtWithMirrorNote)
+        private IEnumerator RunCaughtDramaticRoutine(bool caughtWithMirrorNote, string customBark = null)
         {
             caughtSequenceRunning = true;
             IsHoldingExposedMirrorNote = false;
@@ -1492,9 +1492,11 @@ namespace ExamPanic.Gameplay
             TriggerCameraShake(0.65f, 0.22f);
             InvigilatorAI.Instance?.TriggerCaughtSequence();
 
-            string bark = caughtWithMirrorNote
-                ? "CAUGHT WITH THE MIRROR NOTE!! HAND THAT ANSWER KEY OVER RIGHT NOW!!"
-                : "CAUGHT RED-HANDED!! HAND OVER THAT EXAM PAPER RIGHT NOW!!";
+            string bark = !string.IsNullOrEmpty(customBark)
+                ? customBark
+                : caughtWithMirrorNote
+                    ? "CAUGHT WITH THE MIRROR NOTE!! HAND THAT ANSWER KEY OVER RIGHT NOW!!"
+                    : "CAUGHT RED-HANDED!! HAND OVER THAT EXAM PAPER RIGHT NOW!!";
             DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", bark, 2.2f);
 
             float t = 0f;
@@ -1539,6 +1541,7 @@ namespace ExamPanic.Gameplay
             {
                 Passed = passed,
                 CaughtRedHanded = caught,
+                ReportedByClassmate = led.BetrayedByBribedClassmate,
                 CaughtWithMirrorNote = caughtWithMirror,
                 MissedLateBell = false,
                 AbsentAtBell = absentAtBell,
@@ -1949,6 +1952,9 @@ namespace ExamPanic.Gameplay
             }
             if (CurrentBlock == null) return;
 
+            // Asking is the risk. They may turn you in instead of answering.
+            if (BribedTargetBetraysOnRequest()) return;
+
             StudentProfile sp = StudentRegistry.Instance?.GetBySeat(inv.BribedAnswerSeat);
             TriggerSeatNpcReaction(inv.BribedAnswerSeat, StudentReactionPose.AnglePaperShow, 3.0f);
 
@@ -1979,6 +1985,9 @@ namespace ExamPanic.Gameplay
             }
             if (CurrentBlock == null || tapCodeListening) return;
 
+            // Tapping at them is asking them, so it carries the same betrayal roll as [G].
+            if (BribedTargetBetraysOnRequest()) return;
+
             DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
             float noiseMult = cfg != null ? cfg.NoiseRadiusMultiplier : 1f;
 
@@ -2004,18 +2013,50 @@ namespace ExamPanic.Gameplay
 
             betrayalCooldown = 25f;
             if (Random.value < sp.BetrayalRisk)
-            {
-                inv.MarkBribedTargetBetrayed();
-                SuspicionPercent = Mathf.Clamp(SuspicionPercent + 32f, 0f, 100f);
-                AudioManager.Instance?.PlayTeacherAlert();
-                SchoolAtmosphereAndVFX.Instance?.BurstAngerSteam(StudentRegistry.GetDeskWorldPos(inv.BribedAnswerSeat) + Vector3.up * 1.3f);
-                DialogueUI.Instance?.ShowInnerThought(
-                    $"{sp.Name.ToUpperInvariant()} (BETRAYAL!)",
-                    $"{sp.Name} (Disciplinary {sp.DisciplinaryRating}/10) FOLDED under {triggerReason} and pointed right at YOU! (+32% Suspicion!)",
-                    4.8f,
-                    sp.VrmModelKey
-                );
-            }
+                FailRunToBetrayal(sp, $"FOLDED under {triggerReason}");
+        }
+
+        /// <summary>
+        /// Rolled every time you lean on a bribed classmate, by paper or by tap.
+        /// Returns true when they turned you in, in which case the run is already ending.
+        /// </summary>
+        private bool BribedTargetBetraysOnRequest()
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            if (inv == null || string.IsNullOrEmpty(inv.BribedAnswerSeat) || inv.BribedTargetBetrayed) return false;
+
+            StudentProfile sp = StudentRegistry.Instance?.GetBySeat(inv.BribedAnswerSeat);
+            if (sp == null) return false;
+
+            if (Random.value >= sp.RequestBetrayalRisk) return false;
+
+            FailRunToBetrayal(sp, "PANICKED the moment you leaned on them");
+            return true;
+        }
+
+        /// <summary>A betrayal is not a suspicion penalty. They point at you and the run is over.</summary>
+        private void FailRunToBetrayal(StudentProfile sp, string how)
+        {
+            if (caughtSequenceRunning) return;
+
+            CheatInventory.Instance?.MarkBribedTargetBetrayed();
+            SuspicionPercent = 100f;
+            peakSuspicion = 100f;
+            if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.BetrayedByBribedClassmate = true;
+
+            AudioManager.Instance?.PlayTeacherAlert();
+            SchoolAtmosphereAndVFX.Instance?.BurstAngerSteam(
+                StudentRegistry.GetDeskWorldPos(sp.SeatCode) + Vector3.up * 1.3f);
+            DialogueUI.Instance?.ShowInnerThought(
+                $"{sp.Name.ToUpperInvariant()} (BETRAYAL!)",
+                $"{sp.Name} (Disciplinary {sp.DisciplinaryRating}/10) {how} and pointed RIGHT AT YOU!",
+                3.2f,
+                sp.VrmModelKey
+            );
+
+            StartCoroutine(RunCaughtDramaticRoutine(
+                caughtWithMirrorNote: false,
+                customBark: $"{sp.Name.ToUpperInvariant()} JUST TOLD ME EVERYTHING. STAND UP. YOUR EXAM IS OVER."));
         }
 
         private void TriggerSeatNpcReaction(string seatCode, StudentReactionPose pose, float dur)

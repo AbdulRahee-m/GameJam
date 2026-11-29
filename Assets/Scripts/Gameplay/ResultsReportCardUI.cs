@@ -54,7 +54,8 @@ namespace ExamPanic.Gameplay
             string grade;
             string headline;
 
-            if (s.MissedLateBell)           { grade = "F"; headline = "LOCKED OUT AT THE LATE BELL"; }
+            if (s.ReportedByClassmate)      { grade = "F"; headline = "SOLD OUT BY A CLASSMATE"; }
+            else if (s.MissedLateBell)      { grade = "F"; headline = "LOCKED OUT AT THE LATE BELL"; }
             else if (s.AbsentAtBell)        { grade = "F"; headline = "ABSENT WHEN PAPERS WERE COLLECTED"; }
             else if (s.CaughtWithMirrorNote){ grade = "F"; headline = "CAUGHT WITH THE MIRROR NOTE"; }
             else if (s.CaughtRedHanded)     { grade = "F"; headline = "CAUGHT RED-HANDED"; }

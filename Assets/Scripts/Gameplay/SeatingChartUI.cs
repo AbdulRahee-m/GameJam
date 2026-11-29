@@ -221,6 +221,14 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
+            // The handshake itself is a gamble. Some of them pocket the money and walk to the office.
+            if (UnityEngine.Random.value < sel.HandshakeBetrayalRisk)
+            {
+                Close();
+                GameFlowManager.Instance?.FailRunReportedDuringPrep(sel.Name, sel.DisciplinaryRating);
+                return;
+            }
+
             inv.SetBribedAnswerTarget(sel.SeatCode, sel.Name);
             inv.SetTapCode(false);
             AudioManager.Instance?.PlayPickupSuccess();
@@ -258,6 +266,14 @@ namespace ExamPanic.Gameplay
             if (!inv.SpendMoney(sel.DistractionBribeCost))
             {
                 SetFeedback($"Need ${sel.DistractionBribeCost} lunch money (you have ${inv.LunchMoney}).", true);
+                return;
+            }
+
+            // Paying anyone to break the rules is the same gamble as paying for answers.
+            if (UnityEngine.Random.value < sel.HandshakeBetrayalRisk)
+            {
+                Close();
+                GameFlowManager.Instance?.FailRunReportedDuringPrep(sel.Name, sel.DisciplinaryRating);
                 return;
             }
 
@@ -410,16 +426,18 @@ namespace ExamPanic.Gameplay
             int riskPct = Mathf.RoundToInt(sel.BetrayalRisk * 100f);
             riskStatText.text = sel.IsPlayerSeat ? "Safe"
                 : !sel.WillAcceptAnswerBribe ? "Refuses Bribes"
-                : riskPct <= 30 ? $"Low ({riskPct}%)"
-                : riskPct <= 60 ? $"Medium ({riskPct}%)"
-                : $"High ({riskPct}%)";
+                : riskPct <= 30 ? $"Betrays {riskPct}%"
+                : riskPct <= 60 ? $"Betrays {riskPct}% — risky"
+                : $"Betrays {riskPct}% — RUN ENDS";
             riskStatText.color = !sel.WillAcceptAnswerBribe || riskPct >= 60 ? AcademyUIArt.AlertRed : new Color(0.14f, 0.48f, 0.28f);
 
             // Button 1: Bribe for Answers
             bool alreadyBribed = inv != null && inv.BribedAnswerSeat == sel.SeatCode;
             btnBribeAnswer.interactable = !sel.IsPlayerSeat && !alreadyBribed;
             btnBribeTitle.text = alreadyBribed ? $"1. BRIBED ({inv.BribedAnswerUsesLeft} uses left)" : "1. BRIBE FOR ANSWERS";
-            btnBribeSub.text = alreadyBribed ? "Press [G] in the exam to angle their paper!" : "Classmate angles paper on [G] (3 uses) + Tap Code [T]";
+            btnBribeSub.text = alreadyBribed
+                ? "Press [G] in the exam to angle their paper!"
+                : $"[G] x3 + Tap Code [T]  —  {riskPct}% they report you on the spot";
             btnBribeCost.text = alreadyBribed ? "READY" : $"${sel.AnswerBribeCost}";
 
             // Clean inline Tap Code flip (ONLY visible when you have bribed this classmate!)

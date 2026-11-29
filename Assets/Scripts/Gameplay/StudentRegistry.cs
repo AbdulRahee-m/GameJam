@@ -44,6 +44,28 @@ namespace ExamPanic.Gameplay
 
         /// <summary>Probability (0..1) of folding & pointing at the player if pressured by the Invigilator.</summary>
         public float BetrayalRisk => DisciplinaryRating <= 4 ? 0.05f : Mathf.Clamp01((DisciplinaryRating - 3) / 8f);
+
+        // ==================== BETRAYAL MOMENTS ====================
+        // A bribed classmate can sell you out the instant the deal is struck, or any time you lean
+        // on them in the exam. Either one ends the run, so the disciplinary rating is the whole
+        // decision: corruptible enough to say yes, loyal enough to keep saying it.
+        //
+        // The handshake is rolled at full risk, once. Every later request is rolled at a fraction,
+        // because rolling the full number on each of three [G] uses plus any number of [T] taps
+        // would make anyone above a 6 a guaranteed loss rather than a gamble.
+        //
+        //   Rating  4: handshake  5%   per request  1.8%
+        //   Rating  6: handshake 38%   per request 13%
+        //   Rating  8: handshake 63%   per request 22%
+        //   Rating 10: handshake 88%   per request 31%
+
+        private const float PerRequestRiskScale = 0.35f;
+
+        /// <summary>Rolled once, the moment you pay them.</summary>
+        public float HandshakeBetrayalRisk => BetrayalRisk;
+
+        /// <summary>Rolled every time you ask them for an answer, by paper or by tap.</summary>
+        public float RequestBetrayalRisk => BetrayalRisk * PerRequestRiskScale;
     }
 
     /// <summary>

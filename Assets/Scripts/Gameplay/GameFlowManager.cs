@@ -31,6 +31,9 @@ namespace ExamPanic.Gameplay
     {
         public bool Passed;
         public bool CaughtRedHanded;
+
+        /// <summary>A bribed classmate turned you in — possibly before the exam even started.</summary>
+        public bool ReportedByClassmate;
         public bool CaughtWithMirrorNote;
         public bool MissedLateBell;
         public bool AbsentAtBell;
@@ -486,7 +489,8 @@ namespace ExamPanic.Gameplay
 
         public static string ComputeGradeLetter(ExamRunSummary s)
         {
-            if (s.MissedLateBell || s.AbsentAtBell || s.CaughtWithMirrorNote || s.CaughtRedHanded || !s.Passed) return "F";
+            if (s.MissedLateBell || s.AbsentAtBell || s.CaughtWithMirrorNote || s.CaughtRedHanded ||
+                s.ReportedByClassmate || !s.Passed) return "F";
             return ExamPaperDeal.GradeLetterForScore(s.FinalScorePercent, s.TeacherWarnings);
         }
 
@@ -526,6 +530,37 @@ namespace ExamPanic.Gameplay
             ExamPhaseController.Instance?.CleanupExamState();
             PermanentRecord.AdvanceToNextExamDay();
             StartSchoolRun(rollFreshSeed: true);
+        }
+
+        /// <summary>
+        /// A classmate sold you out during Prep, before you ever sat down. There is no exam to
+        /// finish, so the run ends here and the report card explains why.
+        /// </summary>
+        public void FailRunReportedDuringPrep(string classmateName, int disciplinaryRating)
+        {
+            if (CurrentPhase == GamePhase.GameOver) return;
+
+            Ledger.BetrayedByBribedClassmate = true;
+            AudioManager.Instance?.PlayTeacherAlert();
+            DialogueUI.Instance?.ShowInnerThought(
+                "PRINCIPAL HALE",
+                $"{classmateName} came straight to my office about your little offer. You will not be sitting this paper.",
+                4.4f);
+
+            FinishExam(new ExamRunSummary
+            {
+                Passed = false,
+                CaughtRedHanded = true,
+                ReportedByClassmate = true,
+                FinalScorePercent = 0f,
+                ExamTimeLeft = 0f,
+                ScenarioName = CurrentDeal != null ? CurrentDeal.ScenarioDisplayName : "MIXED PAPERS",
+                TheoryName = CurrentDeal != null ? CurrentDeal.TheoryDisplayName : "UNKNOWN PAPER",
+                QuestionsBlank = ExamPaperDeal.BlockCount,
+                PeakSuspicion = 100f,
+                TrueIncidentLine = $"{classmateName} (Disciplinary {disciplinaryRating}/10) took your money and reported you before the bell.",
+                RunSeed = CurrentSeed
+            });
         }
 
         /// <summary>A fresh paper code. Retry deliberately does not call this, so it re-deals the same paper.</summary>

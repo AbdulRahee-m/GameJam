@@ -176,6 +176,9 @@ namespace ExamPanic.Gameplay
         public bool UsedKaiDistraction;
         public bool UsedSneezeDistraction;
         public bool UsedGeniusAnswer;
+
+        /// <summary>A bribed classmate turned you in. Ends the run wherever it happens.</summary>
+        public bool BetrayedByBribedClassmate;
         public bool TookWashroomPass;
         public bool ReadMirrorSlip1;
         public bool ReadMirrorSlip2;
