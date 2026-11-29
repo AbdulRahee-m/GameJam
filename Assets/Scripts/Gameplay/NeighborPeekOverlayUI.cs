@@ -108,23 +108,32 @@ namespace ExamPanic.Gameplay
             ExamQuestionItem q = blk.question;
 
             string seatCode = CheatInventory.Instance != null ? CheatInventory.Instance.AssignedSeatCode : "B2";
+            StudentProfile neighbor = StudentRegistry.Instance != null
+                ? (rightSide ? StudentRegistry.Instance.GetRightNeighbor(seatCode) : StudentRegistry.Instance.GetLeftNeighbor(seatCode))
+                : null;
+            bool isWallSide = neighbor == null && (seatCode == "A1" || seatCode == "B1" || seatCode == "C1" || seatCode == "A4" || seatCode == "B4" || seatCode == "C4");
             bool isSeatA1 = seatCode == "A1";
 
-            string nName = rightSide ? (isSeatA1 ? "Sam" : "Maya") : (isSeatA1 ? "Wall" : "Kai");
-            string nSeat = rightSide ? (isSeatA1 ? "A2" : "B3") : (isSeatA1 ? "" : "B1");
+            string nName = neighbor != null ? neighbor.Name : (rightSide ? (isSeatA1 ? "Tessa" : "Maya") : (isSeatA1 ? "Wall" : "Kai"));
+            string nSeat = neighbor != null ? neighbor.SeatCode : (rightSide ? (isSeatA1 ? "A2" : "B3") : (isSeatA1 ? "" : "B1"));
+            string nModelKey = neighbor != null ? neighbor.VrmModelKey : "";
 
             if (neighborPortrait != null)
-                neighborPortrait.sprite = AcademyUIArt.GetSpeakerPortraitSprite(nName == "Wall" ? "NOTICE" : nName);
+                neighborPortrait.sprite = AcademyUIArt.GetSpeakerPortraitSprite(
+                    (isWallSide || nName == "Wall") ? "NOTICE" : nName,
+                    (isWallSide || nName == "Wall") ? "" : nModelKey);
 
-            // Case 1: Solid left wall at Seat A1
-            if (!rightSide && isSeatA1)
+            // Case 1: Solid left/right wall at edge seats (e.g. A1 left wall)
+            if ((!rightSide && isSeatA1) || isWallSide)
             {
-                neighborTitleTxt.text = "CLASSROOM WALL (SEAT A1)";
+                neighborTitleTxt.text = $"CLASSROOM WALL (SEAT {seatCode})";
                 matchPillBg.color = AcademyUIArt.AlertRed;
                 matchPillTxt.text = "NO NEIGHBOR";
                 focusPctTxt.text = "--";
                 armCoverObj.SetActive(true);
-                armCoverTxt.text = "Solid classroom wall on your left!\nHold [D] to peek right at Sam, or use a Cheat Tool.";
+                armCoverTxt.text = rightSide
+                    ? "Solid classroom wall on your right!\nHold [A] to peek left, or use a Cheat Tool."
+                    : "Solid classroom wall on your left!\nHold [D] to peek right, or use a Cheat Tool.";
                 squintVeilImg.color = new Color(0.95f, 0.92f, 0.84f, 0f);
                 return;
             }
@@ -262,12 +271,15 @@ namespace ExamPanic.Gameplay
             sh.effectColor = new Color(0.03f, 0.06f, 0.12f, 0.65f);
             sh.effectDistance = new Vector2(-8f, -10f);
 
-            // Header with Neighbor Portrait + Title + Focus Badge
+            // Header with Neighbor Portrait (locked 1:1 square) + Title + Focus Badge
             GameObject pFrame = new GameObject("PortraitFrame");
             pFrame.transform.SetParent(sheet.transform, false);
             RectTransform pfRt = pFrame.AddComponent<RectTransform>();
             pfRt.anchorMin = new Vector2(0.04f, 0.77f); pfRt.anchorMax = new Vector2(0.17f, 0.95f);
             pfRt.offsetMin = pfRt.offsetMax = Vector2.zero;
+            AspectRatioFitter pfArf = pFrame.AddComponent<AspectRatioFitter>();
+            pfArf.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            pfArf.aspectRatio = 1.0f;
             Image pfBg = pFrame.AddComponent<Image>();
             pfBg.color = AcademyUIArt.Navy;
             pfBg.raycastTarget = false;

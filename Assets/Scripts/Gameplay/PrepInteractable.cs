@@ -116,19 +116,20 @@ namespace ExamPanic.Gameplay
 
             if (voiceProximityCooldown <= 0f && playerTr != null && IsAvailable() &&
                 GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase &&
-                (PrepPuzzleUI.Instance == null || !PrepPuzzleUI.Instance.IsOpen))
+                (PrepPuzzleUI.Instance == null || !PrepPuzzleUI.Instance.IsOpen) &&
+                (AudioManager.Instance == null || !AudioManager.Instance.IsVoiceBusy))
             {
-                if (kind == PrepInteractionKind.CopyClass102Bottle && Vector3.Distance(playerTr.position, transform.position) <= 3.6f)
+                if (kind == PrepInteractionKind.CopyClass102Bottle && Vector3.Distance(playerTr.position, transform.position) <= 3.2f)
                 {
-                    voiceProximityCooldown = 20f;
-                    AudioManager.Instance?.PlayVoiceKaiBottleAsk();
+                    voiceProximityCooldown = 22f;
+                    AudioManager.Instance?.PlayVoiceAt(AudioManager.Instance.voiceKaiBottleAsk, transform, VoicePriority.AmbientStare);
                 }
                 else if (kind == PrepInteractionKind.RipLibraryPage &&
                          (CheatInventory.Instance == null || !CheatInventory.Instance.Has(CheatTool.LibraryRippedPage)) &&
-                         Vector3.Distance(playerTr.position, transform.position) <= 3.6f)
+                         Vector3.Distance(playerTr.position, transform.position) <= 3.2f)
                 {
-                    voiceProximityCooldown = 20f;
-                    AudioManager.Instance?.PlayVoiceLibraryAsk();
+                    voiceProximityCooldown = 22f;
+                    AudioManager.Instance?.PlayVoiceAt(AudioManager.Instance.voiceLibraryAsk, transform, VoicePriority.AmbientStare);
                 }
             }
         }

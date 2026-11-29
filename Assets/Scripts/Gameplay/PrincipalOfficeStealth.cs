@@ -29,12 +29,15 @@ namespace ExamPanic.Gameplay
         private enum MovePhase
         {
             AtDesk,
+            StandingUp,
             WalkingOut,
             WaitingOutside,
-            WalkingBack
+            WalkingBack,
+            SittingDown
         }
 
         private MovePhase movePhase = MovePhase.AtDesk;
+        private float transitionTimer;
         private Transform principalTr;
         private AmbientNPCAnimator principalAnim;
         private NPCVoiceReactor principalVoice;
@@ -43,12 +46,16 @@ namespace ExamPanic.Gameplay
         private Quaternion deskHomeRot;
         private bool homeCaptured;
 
+        // 100% Collision-free North lane routing cleanly around ExecDesk (7.45, 26.0), Guest2 (5.41, 26.98),
+        // MidTable (4.35, 26.0), Plant2 (2.97, 28.31), and passing DEAD-CENTER through doorway (Jamb_S 25.39..Jamb_N 26.61 -> center z=26.00)!
         private readonly Vector3[] walkOutRoute =
         {
-            new Vector3(6.40f, 0f, 24.15f), // Step clear around desk
-            new Vector3(3.05f, 0f, 25.41f), // Inside office doorway
-            new Vector3(0.35f, 0f, 25.41f), // Step into corridor
-            new Vector3(0.00f, 0f, 20.80f)  // Inspect down the main corridor
+            new Vector3(8.45f, 0f, 27.65f), // Step north clear of ExecChair & ExecDesk (zero WickerBasket clip!)
+            new Vector3(6.40f, 0f, 27.95f), // Wide open North lane clear of Guest2 & Bookcase
+            new Vector3(3.75f, 0f, 27.55f), // Clear of MidTable (4.35, 26.0) & Plant2 (2.97, 28.31)
+            new Vector3(2.95f, 0f, 26.00f), // Squarely aligned with open doorway center (z = 26.00)
+            new Vector3(1.05f, 0f, 26.00f), // Walks cleanly through doorway center into Corridor (ZERO wall clip!)
+            new Vector3(0.00f, 0f, 21.20f)  // Inspects down the center of the Main Corridor
         };
         private int wpIndex;
 
@@ -167,7 +174,7 @@ namespace ExamPanic.Gameplay
             {
                 principalTr.position = deskHomePos;
                 principalTr.rotation = deskHomeRot;
-                principalAnim?.SetInvigilatorPose(InvigilatorPose.IdlePodium);
+                principalAnim?.SetSeatedAndActivity(true, NPCActivity.PrincipalReview);
             }
             ObjectiveHUD.Instance?.SetPrincipalOutsideTimer(false, 0f);
             RefreshAllPrepBeacons();
@@ -258,15 +265,19 @@ namespace ExamPanic.Gameplay
             FindSceneRefs();
             IsPrincipalOutside = true;
             OutsideTimeRemaining = 45.0f;
-            movePhase = MovePhase.WalkingOut;
+            movePhase = MovePhase.StandingUp;
+            transitionTimer = 0.68f;
             wpIndex = 0;
+
+            // Smoothly rise from executive chair BEFORE walking!
+            principalAnim?.SetSeatedAndActivity(false, NPCActivity.StandingIdle);
 
             officeDoor?.ForceOpen();
             AudioManager.Instance?.PlayPickupSuccess();
             if (AudioManager.Instance != null)
-                AudioManager.Instance.PlayNamedVoice("principal_warn");
+                AudioManager.Instance.PlayNamedVoiceAt("principal_warn", principalTr, VoicePriority.NpcInteract);
 
-            DialogueUI.Instance?.ShowInnerThought("PRINCIPAL MARGARET HALE", PrincipalReplies[idx], 4.2f);
+            DialogueUI.Instance?.ShowInnerThought("PRINCIPAL MARGARET HALE", PrincipalReplies[idx], 4.2f, "Victoria_Rubin");
             ObjectiveHUD.Instance?.ShowToast("Principal Hale stepped outside — 45s to use her laptop!", 3.6f);
             ObjectiveHUD.Instance?.SetPrincipalOutsideTimer(true, OutsideTimeRemaining);
             RefreshAllPrepBeacons();
@@ -323,17 +334,34 @@ namespace ExamPanic.Gameplay
 
             switch (movePhase)
             {
+                case MovePhase.StandingUp:
+                {
+                    // Smoothly stand up from chair and turn slightly toward the desk exit lane
+                    principalAnim?.SetSeatedAndActivity(false, NPCActivity.StandingIdle);
+                    transitionTimer -= dt;
+                    Vector3 firstDir = (walkOutRoute[0] - principalTr.position);
+                    firstDir.y = 0f;
+                    if (firstDir.sqrMagnitude > 0.001f)
+                        principalTr.rotation = Quaternion.Slerp(principalTr.rotation, Quaternion.LookRotation(firstDir.normalized, Vector3.up), dt * 4.5f);
+                    if (transitionTimer <= 0f)
+                    {
+                        movePhase = MovePhase.WalkingOut;
+                        principalAnim?.SetSeatedAndActivity(false, NPCActivity.NaturalWalk);
+                    }
+                    break;
+                }
+
                 case MovePhase.WalkingOut:
                 {
-                    principalAnim?.SetInvigilatorPose(InvigilatorPose.PatrolWalking);
-                    if (wpIndex == 1) officeDoor?.ForceOpen();
-                    if (MovePrincipalToward(walkOutRoute[wpIndex], 2.45f, dt))
+                    principalAnim?.SetSeatedAndActivity(false, NPCActivity.NaturalWalk);
+                    if (wpIndex >= 2) officeDoor?.ForceOpen();
+                    if (MovePrincipalToward(walkOutRoute[wpIndex], 2.25f, dt))
                     {
                         wpIndex++;
                         if (wpIndex >= walkOutRoute.Length)
                         {
                             movePhase = MovePhase.WaitingOutside;
-                            principalAnim?.SetInvigilatorPose(InvigilatorPose.IdlePodium);
+                            principalAnim?.SetSeatedAndActivity(false, NPCActivity.StandingIdle);
                         }
                     }
                     break;
@@ -341,6 +369,7 @@ namespace ExamPanic.Gameplay
 
                 case MovePhase.WaitingOutside:
                 {
+                    principalAnim?.SetSeatedAndActivity(false, NPCActivity.StandingIdle);
                     // Look around curiously down the hallway
                     float look = 180f + Mathf.Sin(Time.time * 1.1f) * 35f;
                     principalTr.rotation = Quaternion.Slerp(principalTr.rotation, Quaternion.Euler(0f, look, 0f), dt * 3f);
@@ -349,9 +378,9 @@ namespace ExamPanic.Gameplay
 
                 case MovePhase.WalkingBack:
                 {
-                    principalAnim?.SetInvigilatorPose(InvigilatorPose.PatrolWalking);
+                    principalAnim?.SetSeatedAndActivity(false, NPCActivity.NaturalWalk);
                     Vector3 target = wpIndex >= 0 ? walkOutRoute[wpIndex] : deskHomePos;
-                    if (wpIndex <= 2) officeDoor?.ForceOpen();
+                    if (wpIndex <= 4) officeDoor?.ForceOpen();
 
                     // As soon as she re-enters her office doorway (X > 3.1), lock the laptop again!
                     if (IsPrincipalOutside && principalTr.position.x > 3.15f)
@@ -366,19 +395,34 @@ namespace ExamPanic.Gameplay
                         }
                     }
 
-                    if (MovePrincipalToward(target, 2.55f, dt))
+                    if (MovePrincipalToward(target, 2.35f, dt))
                     {
                         wpIndex--;
                         if (wpIndex < -1)
                         {
                             principalTr.position = deskHomePos;
-                            principalTr.rotation = deskHomeRot;
-                            movePhase = MovePhase.AtDesk;
-                            IsPrincipalOutside = false;
-                            principalAnim?.SetInvigilatorPose(InvigilatorPose.IdlePodium);
-                            ObjectiveHUD.Instance?.SetPrincipalOutsideTimer(false, 0f);
-                            RefreshAllPrepBeacons();
+                            movePhase = MovePhase.SittingDown;
+                            transitionTimer = 0.68f;
+                            principalAnim?.SetSeatedAndActivity(true, NPCActivity.PrincipalReview);
                         }
+                    }
+                    break;
+                }
+
+                case MovePhase.SittingDown:
+                {
+                    principalTr.position = Vector3.Lerp(principalTr.position, deskHomePos, dt * 6f);
+                    principalTr.rotation = Quaternion.Slerp(principalTr.rotation, deskHomeRot, dt * 6f);
+                    transitionTimer -= dt;
+                    if (transitionTimer <= 0f)
+                    {
+                        principalTr.position = deskHomePos;
+                        principalTr.rotation = deskHomeRot;
+                        movePhase = MovePhase.AtDesk;
+                        IsPrincipalOutside = false;
+                        principalAnim?.SetSeatedAndActivity(true, NPCActivity.PrincipalReview);
+                        ObjectiveHUD.Instance?.SetPrincipalOutsideTimer(false, 0f);
+                        RefreshAllPrepBeacons();
                     }
                     break;
                 }

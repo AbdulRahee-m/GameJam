@@ -324,29 +324,29 @@ namespace ExamPanic.UI
             arrowImg.texture = CreateIvoryTriangleArrow(th.ivory, th.ink);
             arrowImg.raycastTarget = false;
 
-            // Double Brass-Gold Circular Bezel Ring (Reference Image #3!)
-            GameObject ringGO = new GameObject("BrassGoldDoubleRing");
+            // Sleek Frosted Alabaster Circular Ring (Westwood Atelier Panel 02)
+            GameObject ringGO = new GameObject("AtelierMinimapRing");
             ringGO.transform.SetParent(root.transform, false);
             RectTransform ringRt = ringGO.AddComponent<RectTransform>();
             ringRt.anchorMin = new Vector2(0.5f, 1f);
             ringRt.anchorMax = new Vector2(0.5f, 1f);
             ringRt.pivot = new Vector2(0.5f, 1f);
             ringRt.anchoredPosition = Vector2.zero;
-            ringRt.sizeDelta = new Vector2(diam + 12f, diam + 12f);
+            ringRt.sizeDelta = new Vector2(diam + 8f, diam + 8f);
             Image ringImg = ringGO.AddComponent<Image>();
             ringImg.sprite = AcademyUIArt.GetDoubleGoldMinimapRing(256);
             ringImg.raycastTarget = false;
 
-            // North Compass Badge ("N") at 12 o'clock on the Brass Ring!
+            // Minimal North Compass Pill ("N") at 12 o'clock
             GameObject northBadge = new GameObject("NorthCompassBadge");
             northBadge.transform.SetParent(ringGO.transform, false);
             RectTransform nRt = northBadge.AddComponent<RectTransform>();
             nRt.anchorMin = new Vector2(0.5f, 1f); nRt.anchorMax = new Vector2(0.5f, 1f);
             nRt.pivot = new Vector2(0.5f, 0.5f);
-            nRt.anchoredPosition = new Vector2(0f, 4f);
-            nRt.sizeDelta = new Vector2(36f, 28f);
+            nRt.anchoredPosition = new Vector2(0f, 2f);
+            nRt.sizeDelta = new Vector2(28f, 22f);
             Image nBg = northBadge.AddComponent<Image>();
-            nBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 6, 2);
+            nBg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.Navy, AcademyUIArt.HairlineDark, 10, 1);
             nBg.type = Image.Type.Sliced;
             nBg.raycastTarget = false;
             GameObject nTxtGO = new GameObject("NTxt");
@@ -355,11 +355,11 @@ namespace ExamPanic.UI
             ntRt.anchorMin = Vector2.zero; ntRt.anchorMax = Vector2.one;
             ntRt.offsetMin = Vector2.zero; ntRt.offsetMax = Vector2.zero;
             Text nTxt = nTxtGO.AddComponent<Text>();
-            nTxt.font = th.displayFont; nTxt.text = "N"; nTxt.fontSize = 16; nTxt.fontStyle = FontStyle.Bold;
+            nTxt.font = th.displayFont; nTxt.text = "N"; nTxt.fontSize = 13; nTxt.fontStyle = FontStyle.Bold;
             nTxt.color = AcademyUIArt.PostItYellow; nTxt.alignment = TextAnchor.MiddleCenter;
             nTxt.raycastTarget = false;
 
-            // Warm Cream Ribbon Room Label overlapping bottom of Brass Ring!
+            // Sleek Frosted Slate Room Label Pill overlapping bottom of Ring
             GameObject pillGO = new GameObject("RoomNameRibbon");
             pillGO.transform.SetParent(root.transform, false);
             RectTransform pRt = pillGO.AddComponent<RectTransform>();
@@ -367,9 +367,9 @@ namespace ExamPanic.UI
             pRt.anchorMax = new Vector2(0.5f, 0f);
             pRt.pivot = new Vector2(0.5f, 0f);
             pRt.anchoredPosition = new Vector2(0f, 6f);
-            pRt.sizeDelta = new Vector2(diam - 36f, 32f);
+            pRt.sizeDelta = new Vector2(diam - 42f, 28f);
             Image pillBg = pillGO.AddComponent<Image>();
-            pillBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 6, 2);
+            pillBg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 14, 1);
             pillBg.type = Image.Type.Sliced;
             pillBg.raycastTarget = false;
 
@@ -381,9 +381,9 @@ namespace ExamPanic.UI
             roomNameText = lblGO.AddComponent<Text>();
             roomNameText.font = th.uiFont;
             roomNameText.text = "Corridor";
-            roomNameText.fontSize = 16;
+            roomNameText.fontSize = 14;
             roomNameText.fontStyle = FontStyle.Bold;
-            roomNameText.color = AcademyUIArt.InkDark;
+            roomNameText.color = AcademyUIArt.PaperCream;
             roomNameText.alignment = TextAnchor.MiddleCenter;
             roomNameText.raycastTarget = false;
         }

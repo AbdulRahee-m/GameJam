@@ -172,6 +172,8 @@ namespace ExamPanic.Gameplay
 
         private GameObject swappedOutNpc;
         private Vector3 swappedNpcOrigPos;
+        private GameObject swappedOutB2Npc;
+        private Vector3 swappedB2OrigPos;
 
         private void Awake()
         {
@@ -259,7 +261,21 @@ namespace ExamPanic.Gameplay
             BuildFirstPersonDeskAndCheatProps();
             StartInvigilatorAI();
 
+            // During Exam Phase, Chloe (NPC_Washroom_Sink) is taking the exam — hide her from the Washroom
+            // so Mirror 2 & Washroom pass animations NEVER overlap or block the player's view!
+            SetWashroomNpcVisible(false);
+
             examRunning = true;
+        }
+
+        private GameObject cachedWashroomNpc;
+
+        private void SetWashroomNpcVisible(bool visible)
+        {
+            if (cachedWashroomNpc == null)
+                cachedWashroomNpc = GameObject.Find("NPC_Washroom_Sink");
+            if (cachedWashroomNpc != null)
+                cachedWashroomNpc.SetActive(visible);
         }
 
         private void SeatPlayerAtDeskTransform()
@@ -297,10 +313,16 @@ namespace ExamPanic.Gameplay
             if (mirrorNoteHandProp != null) Destroy(mirrorNoteHandProp);
             if (examPaperTex != null) Destroy(examPaperTex);
             if (InvigilatorAI.Instance != null) InvigilatorAI.Instance.StopExamPatrol();
+            SetWashroomNpcVisible(true);
             if (swappedOutNpc != null)
             {
                 swappedOutNpc.transform.position = swappedNpcOrigPos;
                 swappedOutNpc = null;
+            }
+            if (swappedOutB2Npc != null)
+            {
+                swappedOutB2Npc.transform.position = swappedB2OrigPos;
+                swappedOutB2Npc = null;
             }
             if (mainCam != null) mainCam.fieldOfView = 60f;
             if (playerCC != null) playerCC.enabled = true;
@@ -637,7 +659,9 @@ namespace ExamPanic.Gameplay
                         float rate = sittingNextToMaya ? 8.8f : 6.8f;
                         AddUnwrittenMemory(ActiveBlockIndex, dt * rate);
                         bool focused = CurrentBlock.IsAnswerKnown;
-                        string who = sittingNextToMaya ? "Maya" : "Sam";
+                        string seatNow = CheatInventory.Instance != null ? CheatInventory.Instance.AssignedSeatCode : "B2";
+                        StudentProfile rightNbr = StudentRegistry.Instance != null ? StudentRegistry.Instance.GetRightNeighbor(seatNow) : null;
+                        string who = rightNbr != null ? rightNbr.Name : (sittingNextToMaya ? "Maya" : "Tessa");
                         NeighborFeedbackText = focused
                             ? $"Peeked {who}: \"{CurrentBlock.question.correctValue}\" logged! Open [P] to tick it."
                             : $"Focusing on {who}'s exam sheet...";
@@ -1158,8 +1182,10 @@ namespace ExamPanic.Gameplay
             // Stand player up in the aisle beside their desk with full WASD + Door control!
             if (examPropsRoot != null) examPropsRoot.SetActive(false);
             float standX = sittingNextToMaya ? -0.15f : -2.85f;
-            playerTransform.position = new Vector3(standX, 0.05f, assignedDeskPos.z - 0.55f);
+            Vector3 standPos = new Vector3(standX, 0.05f, assignedDeskPos.z - 0.55f);
+            playerTransform.position = standPos;
             playerTransform.rotation = Quaternion.Euler(0f, 180f, 0f); // Facing South toward Exam Hall Exit!
+            InvigilatorAI.Instance?.ClearPlayerExitAisle(standPos);
             if (mainCam != null)
             {
                 mainCam.transform.localPosition = new Vector3(0f, 1.62f, 0f);
@@ -1406,8 +1432,8 @@ namespace ExamPanic.Gameplay
                     GameFlowManager.Instance.SetExamSubstate(ExamSubstate.ReturningToSeat);
                 }
                 AudioManager.Instance?.PlayDeskSlam();
-                AudioManager.Instance?.PlayVoiceTeacherOverdue();
-                DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "Your 30 seconds are UP! Back to your desk. NOW! (Warning recorded — mirror slip unavailable)", 4.6f);
+                // (InvigilatorAI already played PlayVoiceTeacherOverdue spatially when clicking the washroom door!)
+                DialogueUI.Instance?.ShowInnerThought("INVIGILATOR", "Your 30 seconds are UP! Back to your desk. NOW! (Warning recorded — mirror slip unavailable)", 4.6f, "AvatarSample_C");
             }
         }
 
@@ -1471,6 +1497,20 @@ namespace ExamPanic.Gameplay
 
             float t = 0f;
             Quaternion startRot = mainCam != null ? mainCam.transform.rotation : Quaternion.identity;
+            // Ensure minimum 1.65m separation from teacher so the caught close-up NEVER clips into the teacher's mesh!
+            if (mainCam != null && InvigilatorAI.Instance != null && playerTransform != null)
+            {
+                Vector3 toPlayer = playerTransform.position - InvigilatorAI.Instance.transform.position;
+                toPlayer.y = 0f;
+                float dist = toPlayer.magnitude;
+                if (dist < 1.65f)
+                {
+                    Vector3 dir = dist > 0.05f ? toPlayer.normalized : -InvigilatorAI.Instance.transform.forward;
+                    if (playerCC != null) playerCC.enabled = false;
+                    playerTransform.position = InvigilatorAI.Instance.transform.position + dir * 1.65f;
+                    if (playerCC != null) playerCC.enabled = true;
+                }
+            }
             while (t < 1.25f)
             {
                 t += Time.deltaTime;
@@ -1479,7 +1519,7 @@ namespace ExamPanic.Gameplay
                     Vector3 facePos = InvigilatorAI.Instance.transform.position + Vector3.up * 1.48f;
                     Quaternion targetRot = Quaternion.LookRotation((facePos - mainCam.transform.position).normalized, Vector3.up);
                     mainCam.transform.rotation = Quaternion.Slerp(startRot, targetRot, Mathf.Clamp01(t * 2.8f));
-                    mainCam.fieldOfView = Mathf.Lerp(mainCam.fieldOfView, 36f, Time.deltaTime * 4f);
+                    mainCam.fieldOfView = Mathf.Lerp(mainCam.fieldOfView, 42f, Time.deltaTime * 4f);
                 }
                 yield return null;
             }
@@ -1968,9 +2008,10 @@ namespace ExamPanic.Gameplay
                 AudioManager.Instance?.PlayTeacherAlert();
                 SchoolAtmosphereAndVFX.Instance?.BurstAngerSteam(StudentRegistry.GetDeskWorldPos(inv.BribedAnswerSeat) + Vector3.up * 1.3f);
                 DialogueUI.Instance?.ShowInnerThought(
-                    "BETRAYAL!!",
+                    $"{sp.Name.ToUpperInvariant()} (BETRAYAL!)",
                     $"{sp.Name} (Disciplinary {sp.DisciplinaryRating}/10) FOLDED under {triggerReason} and pointed right at YOU! (+32% Suspicion!)",
-                    4.8f
+                    4.8f,
+                    sp.VrmModelKey
                 );
             }
         }
@@ -1984,13 +2025,39 @@ namespace ExamPanic.Gameplay
 
         private void SwapSeatNpcForCode(string seatCode)
         {
-            if (seatCode == "A1") return; // A1 is natively empty
+            // A1 is natively empty in the scene; B2 holds Nadia (NPC_ExamStudent_B2) in the scene.
+            // - If player stays at B2: move NPC_ExamStudent_B2 -> A1 (matches StudentRegistry: A1=Nadia, B2=Player).
+            // - If player swaps to A1: keep NPC_ExamStudent_B2 at B2 (matches StudentRegistry: A1=Player, B2=Nadia).
+            // - If player swaps to another seat X: move NPC_ExamStudent_B2 -> A1, and move NPC_ExamStudent_X -> B2!
+            if (seatCode == "A1") return;
+
+            GameObject b2Npc = GameObject.Find("NPC_ExamStudent_B2");
+            Vector3 a1Pos = new Vector3(-4.2f, 0f, 42.16f);
+
+            if (seatCode == "B2")
+            {
+                if (b2Npc != null)
+                {
+                    swappedOutNpc = b2Npc;
+                    swappedNpcOrigPos = b2Npc.transform.position;
+                    b2Npc.transform.position = a1Pos;
+                }
+                return;
+            }
+
+            if (b2Npc != null)
+            {
+                swappedOutB2Npc = b2Npc;
+                swappedB2OrigPos = b2Npc.transform.position;
+                b2Npc.transform.position = a1Pos;
+            }
+
             GameObject occupant = GameObject.Find($"NPC_ExamStudent_{seatCode}");
             if (occupant != null)
             {
                 swappedOutNpc = occupant;
                 swappedNpcOrigPos = occupant.transform.position;
-                occupant.transform.position = new Vector3(-4.2f, 0f, 42.16f);
+                occupant.transform.position = swappedOutB2Npc != null ? swappedB2OrigPos : new Vector3(-1.4f, 0f, 39.76f);
             }
         }
 

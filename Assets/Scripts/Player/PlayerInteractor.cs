@@ -198,8 +198,10 @@ namespace ExamPanic.Player
             if (show)
             {
                 ExamPanicUITheme th = ExamPanicUITheme.Current;
-                promptText.text = msg;
-                promptText.color = isLocked ? th.lightRed : th.ivory;
+                // Strip redundant leading "[E] " since the tactile raised [E] keycap badge sits right beside it!
+                string cleanMsg = msg.StartsWith("[E] ") ? msg.Substring(4) : msg;
+                promptText.text = cleanMsg;
+                promptText.color = isLocked ? AcademyUIArt.AlertRed : AcademyUIArt.PaperCream;
                 if (holdBarBg != null && holdBarFill != null)
                 {
                     holdBarBg.SetActive(progress > 0.01f);
@@ -221,64 +223,81 @@ namespace ExamPanic.Player
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
 
-            // Subtle ivory center crosshair dot
+            // Subtle ivory center crosshair dot with tiny dark outline
             crosshairDot = new GameObject("CrosshairDot");
             crosshairDot.transform.SetParent(canvasGO.transform, false);
             RectTransform dRt = crosshairDot.AddComponent<RectTransform>();
             dRt.anchorMin = new Vector2(0.5f, 0.5f);
             dRt.anchorMax = new Vector2(0.5f, 0.5f);
-            dRt.sizeDelta = new Vector2(5, 5);
+            dRt.sizeDelta = new Vector2(6, 6);
             Image dImg = crosshairDot.AddComponent<Image>();
-            dImg.color = th.WithAlpha(th.ivory, 0.85f);
+            dImg.color = th.WithAlpha(AcademyUIArt.PaperCream, 0.90f);
             dImg.raycastTarget = false;
+            Outline dOut = crosshairDot.AddComponent<Outline>();
+            dOut.effectColor = new Color(0f, 0f, 0f, 0.35f);
+            dOut.effectDistance = new Vector2(1.5f, -1.5f);
 
-            // Chamfered Academy Navy + Brass-Gold Interaction Prompt Pill (matches Image #3!)
+            // Westwood Atelier Frosted Slate Interaction Prompt Pill + Raised Alabaster [E] Keycap!
             promptBox = new GameObject("DoorPromptPill");
             promptBox.transform.SetParent(canvasGO.transform, false);
             RectTransform pRt = promptBox.AddComponent<RectTransform>();
             pRt.anchorMin = new Vector2(1f, 0f);
             pRt.anchorMax = new Vector2(1f, 0f);
             pRt.pivot = new Vector2(1f, 0f);
-            pRt.anchoredPosition = new Vector2(-36f, 132f);
-            pRt.sizeDelta = new Vector2(580, 60);
+            pRt.anchoredPosition = new Vector2(-36f, 118f);
+            pRt.sizeDelta = new Vector2(560, 56);
             Image pBg = promptBox.AddComponent<Image>();
-            pBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 10, 3);
+            pBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 12, 1);
             pBg.type = Image.Type.Sliced;
             pBg.raycastTarget = false;
+            Shadow pSh = promptBox.AddComponent<Shadow>();
+            pSh.effectColor = new Color(0.03f, 0.05f, 0.09f, 0.38f);
+            pSh.effectDistance = new Vector2(0f, -5f);
 
-            // Yellow left accent chip
-            GameObject acc = new GameObject("OchreBar");
-            acc.transform.SetParent(promptBox.transform, false);
-            RectTransform aRt = acc.AddComponent<RectTransform>();
-            aRt.anchorMin = new Vector2(0.018f, 0.18f); aRt.anchorMax = new Vector2(0.032f, 0.82f);
-            aRt.offsetMin = Vector2.zero; aRt.offsetMax = Vector2.zero;
-            Image aImg = acc.AddComponent<Image>();
-            aImg.color = AcademyUIArt.PostItYellow;
-            aImg.raycastTarget = false;
+            // Tactile Matte Keycap Badge on left ([E])
+            GameObject keyCap = new GameObject("KeycapBadge");
+            keyCap.transform.SetParent(promptBox.transform, false);
+            RectTransform kRt = keyCap.AddComponent<RectTransform>();
+            kRt.anchorMin = new Vector2(0.025f, 0.18f); kRt.anchorMax = new Vector2(0.095f, 0.84f);
+            kRt.offsetMin = Vector2.zero; kRt.offsetMax = Vector2.zero;
+            Image kImg = keyCap.AddComponent<Image>();
+            kImg.sprite = AcademyUIArt.GetKeycapSprite();
+            kImg.type = Image.Type.Sliced;
+            kImg.raycastTarget = false;
+
+            GameObject kTxtGO = new GameObject("KeyTxt");
+            kTxtGO.transform.SetParent(keyCap.transform, false);
+            RectTransform ktRt = kTxtGO.AddComponent<RectTransform>();
+            ktRt.anchorMin = Vector2.zero; ktRt.anchorMax = Vector2.one;
+            ktRt.offsetMin = new Vector2(0, 2); ktRt.offsetMax = Vector2.zero;
+            Text kTxt = kTxtGO.AddComponent<Text>();
+            kTxt.font = th.displayFont; kTxt.fontSize = 18; kTxt.fontStyle = FontStyle.Bold;
+            kTxt.color = AcademyUIArt.InkDark; kTxt.alignment = TextAnchor.MiddleCenter;
+            kTxt.text = "E"; kTxt.raycastTarget = false;
 
             GameObject txtGO = new GameObject("PromptText");
             txtGO.transform.SetParent(promptBox.transform, false);
             RectTransform tRt = txtGO.AddComponent<RectTransform>();
-            tRt.anchorMin = new Vector2(0.04f, 0.18f);
-            tRt.anchorMax = new Vector2(0.95f, 0.96f);
+            tRt.anchorMin = new Vector2(0.115f, 0.16f);
+            tRt.anchorMax = new Vector2(0.96f, 0.94f);
             tRt.offsetMin = Vector2.zero;
             tRt.offsetMax = Vector2.zero;
             promptText = txtGO.AddComponent<Text>();
             promptText.font = th.uiFont;
-            promptText.fontSize = 24;
+            promptText.fontSize = 21;
             promptText.fontStyle = FontStyle.Bold;
-            promptText.alignment = TextAnchor.MiddleRight;
+            promptText.alignment = TextAnchor.MiddleLeft;
             promptText.raycastTarget = false;
 
             holdBarBg = new GameObject("HoldBarBG");
             holdBarBg.transform.SetParent(promptBox.transform, false);
             RectTransform hbRt = holdBarBg.AddComponent<RectTransform>();
-            hbRt.anchorMin = new Vector2(0.04f, 0.06f);
-            hbRt.anchorMax = new Vector2(0.95f, 0.16f);
+            hbRt.anchorMin = new Vector2(0.03f, 0.05f);
+            hbRt.anchorMax = new Vector2(0.97f, 0.13f);
             hbRt.offsetMin = Vector2.zero;
             hbRt.offsetMax = Vector2.zero;
             Image hbImg = holdBarBg.AddComponent<Image>();
-            hbImg.color = th.WithAlpha(th.teal, 0.45f);
+            hbImg.color = new Color(1f, 1f, 1f, 0.12f);
             hbImg.raycastTarget = false;
 
             GameObject fillGO = new GameObject("Fill");
@@ -288,7 +307,7 @@ namespace ExamPanic.Player
             fRt.offsetMin = Vector2.zero; fRt.offsetMax = Vector2.zero;
             holdBarFill = fillGO.AddComponent<Image>();
             holdBarFill.sprite = ExamPanicUITheme.WhiteSprite;
-            holdBarFill.color = th.ochre;
+            holdBarFill.color = AcademyUIArt.PostItYellow;
             holdBarFill.type = Image.Type.Filled;
             holdBarFill.fillMethod = Image.FillMethod.Horizontal;
             holdBarFill.raycastTarget = false;

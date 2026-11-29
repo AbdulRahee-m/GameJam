@@ -87,6 +87,7 @@ namespace ExamPanic.Gameplay
             int ts = Mathf.FloorToInt(s.ExamTimeLeft % 60f);
 
             statsLeftText.text =
+                "Student Candidate\n" +
                 "Exam Day\n" +
                 "Subject Paper\n" +
                 "Answers Correct\n" +
@@ -98,6 +99,7 @@ namespace ExamPanic.Gameplay
             string bonusStr = s.BellBonusMarks > 0.05f ? $" (includes +{s.BellBonusMarks:0.0} early bell bonus)" : "";
             string catStr = s.CatsFedCount >= 3 ? "All 3 Pets Befriended!" : $"{s.CatsFedCount} of 3";
             statsRightText.text =
+                $"{PlayerProfileManager.PlayerName}\n" +
                 $"Day {Mathf.Max(1, s.ExamDayNumber)} — {(string.IsNullOrEmpty(s.DailyNoticeHeadline) ? s.ScenarioName : s.DailyNoticeHeadline)}\n" +
                 $"{(string.IsNullOrEmpty(s.TheoryName) ? s.ScenarioName : s.TheoryName)}\n" +
                 $"{s.QuestionsCorrect} of {s.QuestionsWritten} written ({s.QuestionsBlank} blank)\n" +
@@ -222,15 +224,19 @@ namespace ExamPanic.Gameplay
             bgImg.color = th.WithAlpha(th.ink, 0.78f);
             bgImg.raycastTarget = false;
 
-            // Modest printed Ivory (#F5EBD7) Report Card paper sheet!
+            // Westwood Atelier Alabaster Printed Transcript Sheet
             GameObject sheet = new GameObject("IvoryReportSheet");
             sheet.transform.SetParent(go.transform, false);
             RectTransform cRt = sheet.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(780f, 640f);
+            cRt.sizeDelta = new Vector2(820f, 660f);
             Image sheetImg = sheet.AddComponent<Image>();
-            sheetImg.color = th.ivory;
+            sheetImg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PaperCream, AcademyUIArt.Hairline, 16, 2);
+            sheetImg.type = Image.Type.Sliced;
             sheetImg.raycastTarget = false;
+            Shadow sh = sheet.AddComponent<Shadow>();
+            sh.effectColor = new Color(0.03f, 0.05f, 0.09f, 0.48f);
+            sh.effectDistance = new Vector2(0f, -10f);
 
             // Crisp top Teal rule + Official Westwood Crest Seal
             MakeRule(sheet.transform, th.teal, new Vector2(0.06f, 0.855f), new Vector2(0.94f, 0.862f));

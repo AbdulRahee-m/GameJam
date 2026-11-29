@@ -12,11 +12,17 @@ namespace ExamPanic.Gameplay
     {
         public string speaker;
         public string text;
+        public string voiceKey;
+        public bool isPlayerVoice;
+        public string vrmModelKey;
 
-        public DialogueLine(string speaker, string text)
+        public DialogueLine(string speaker, string text, string voiceKey = "", bool isPlayerVoice = false, string vrmModelKey = "")
         {
             this.speaker = speaker;
             this.text = text;
+            this.voiceKey = voiceKey;
+            this.isPlayerVoice = isPlayerVoice;
+            this.vrmModelKey = vrmModelKey;
         }
     }
 
@@ -32,11 +38,14 @@ namespace ExamPanic.Gameplay
         public static DialogueUI Instance { get; private set; }
 
         public bool IsModalActive { get; private set; }
+        public bool IsAnyDialogueVisible => canvas != null && canvas.gameObject.activeSelf;
 
         private Canvas canvas;
         private CanvasGroup group;
         private GameObject topBannerRoot;
         private Text topStatusPillText;
+        private Image cardBgImg;
+        private Image cardTopAccentImg;
         private Text speakerText;
         private Text bodyText;
         private Image portraitFrameImg;
@@ -90,12 +99,23 @@ namespace ExamPanic.Gameplay
             activeRoutine = StartCoroutine(RunSequenceRoutine(lines, onComplete));
         }
 
-        public void ShowInnerThought(string speaker, string text, float duration = 3.6f)
+        public void ShowInnerThought(string speaker, string text, float duration = 3.6f, string portraitModelKey = "")
         {
             if (IsModalActive) return;
             if (activeRoutine != null) StopCoroutine(activeRoutine);
             isShowingInnerThought = true;
-            activeRoutine = StartCoroutine(RunInnerThoughtRoutine(speaker, text, duration));
+            activeRoutine = StartCoroutine(RunInnerThoughtRoutine(speaker, text, duration, portraitModelKey, false));
+        }
+
+        /// <summary>
+        /// Dramatic Pitch-Dark Crimson Dialogue Card exclusively for Principal Margaret Hale's sinister blackout smirk!
+        /// </summary>
+        public void ShowDramaticBlackoutDialogue(string speaker, string text, float duration = 5.4f)
+        {
+            if (IsModalActive) return;
+            if (activeRoutine != null) StopCoroutine(activeRoutine);
+            isShowingInnerThought = true;
+            activeRoutine = StartCoroutine(RunInnerThoughtRoutine(speaker, text, duration, "", true));
         }
 
         public void HideImmediate()
@@ -111,33 +131,60 @@ namespace ExamPanic.Gameplay
         {
             if (topBannerRoot != null) topBannerRoot.SetActive(show);
             if (show && topStatusPillText != null)
-                topStatusPillText.text = $"Exam Day {PermanentRecord.ExamDayNumber}   |   Best Grade: {PermanentRecord.BestGrade}   |   Streak: {PermanentRecord.WinStreak}";
+                topStatusPillText.text = $"Exam Day {PermanentRecord.ExamDayNumber}   ·   Best Grade: {PermanentRecord.BestGrade}   ·   Streak: {PermanentRecord.WinStreak}";
         }
 
-        private void SetSpeakerBadge(string speaker)
+        private void SetSpeakerBadge(string speaker, string portraitModelKey = "", bool evilBlackout = false)
         {
-            speakerText.text = speaker;
-            bool warn = AcademyUIArt.IsWarningSpeaker(speaker);
+            string resolved = PlayerProfileManager.ResolveSpeakerName(speaker);
+            speakerText.text = resolved;
+            bool warn = evilBlackout || AcademyUIArt.IsWarningSpeaker(resolved);
+
+            if (cardBgImg != null)
+            {
+                cardBgImg.sprite = evilBlackout
+                    ? AcademyUIArt.GetRoundedCard(AcademyUIArt.EvilDarkBg, new Color(0.851f, 0.294f, 0.263f, 0.72f), 14, 2)
+                    : AcademyUIArt.GetRoundedCard(AcademyUIArt.PaperCream, AcademyUIArt.Hairline, 14, 2);
+                cardBgImg.type = Image.Type.Sliced;
+            }
+            if (cardTopAccentImg != null)
+            {
+                cardTopAccentImg.color = warn ? AcademyUIArt.AlertRed : AcademyUIArt.Navy;
+            }
+            if (bodyText != null)
+            {
+                bodyText.color = evilBlackout ? new Color(0.97f, 0.91f, 0.91f, 1f) : AcademyUIArt.InkDark;
+                bodyText.fontStyle = evilBlackout ? FontStyle.BoldAndItalic : FontStyle.Bold;
+            }
             if (portraitFaceImg != null)
             {
-                Sprite sp = AcademyUIArt.GetSpeakerPortraitSprite(speaker);
+                Sprite sp = evilBlackout
+                    ? AcademyUIArt.GetEvilPrincipalPortraitSprite()
+                    : AcademyUIArt.GetSpeakerPortraitSprite(speaker, portraitModelKey);
                 portraitFaceImg.sprite = sp;
                 portraitFaceImg.enabled = sp != null;
                 portraitFaceImg.color = Color.white;
+                portraitFaceImg.preserveAspect = true;
             }
             if (portraitFrameImg != null)
             {
-                portraitFrameImg.sprite = AcademyUIArt.GetChamferedPanel(
-                    AcademyUIArt.Navy,
-                    warn ? AcademyUIArt.AlertRed : AcademyUIArt.BrassGold,
-                    8, 3);
+                portraitFrameImg.sprite = AcademyUIArt.GetRoundedCard(
+                    evilBlackout ? new Color(0.14f, 0.05f, 0.07f, 1f) : AcademyUIArt.PaperMuted,
+                    warn ? AcademyUIArt.AlertRed : AcademyUIArt.Hairline,
+                    12, 2);
+                portraitFrameImg.type = Image.Type.Sliced;
             }
             if (speakerTagBgImg != null)
             {
-                speakerTagBgImg.sprite = AcademyUIArt.GetChamferedPanel(
-                    warn ? AcademyUIArt.AlertRed : AcademyUIArt.PostItYellow,
-                    AcademyUIArt.InkDark, 8, 2);
-                speakerText.color = warn ? Color.white : AcademyUIArt.InkDark;
+                speakerTagBgImg.sprite = AcademyUIArt.GetRoundedPill(
+                    evilBlackout ? new Color(0.851f, 0.294f, 0.263f, 0.22f)
+                        : warn ? AcademyUIArt.AlertRed
+                        : AcademyUIArt.PaperMuted,
+                    evilBlackout ? AcademyUIArt.AlertRed : (warn ? AcademyUIArt.AlertRed : AcademyUIArt.Hairline),
+                    12, 1);
+                speakerText.color = evilBlackout ? new Color(1.0f, 0.48f, 0.45f)
+                    : warn ? Color.white
+                    : AcademyUIArt.InkDark;
             }
         }
 
@@ -158,10 +205,20 @@ namespace ExamPanic.Gameplay
 
             foreach (DialogueLine line in lines)
             {
-                SetSpeakerBadge(line.speaker);
+                AudioManager.Instance?.StopAllVoices();
+                SetSpeakerBadge(line.speaker, line.vrmModelKey);
                 bodyText.text = "";
                 continueHintText.text = "▼";
                 advanceRequested = false;
+
+                bool hasVoiceClip = !string.IsNullOrEmpty(line.voiceKey);
+                if (hasVoiceClip)
+                {
+                    if (line.isPlayerVoice)
+                        AudioManager.Instance?.PlayPlayerVoice(line.voiceKey, VoicePriority.StoryAndEasterEgg);
+                    else
+                        AudioManager.Instance?.PlayNamedVoice(line.voiceKey, VoicePriority.StoryAndEasterEgg);
+                }
 
                 yield return new WaitForSecondsRealtime(0.10f);
                 advanceRequested = false;
@@ -184,7 +241,7 @@ namespace ExamPanic.Gameplay
                     {
                         visible = next;
                         bodyText.text = line.text.Substring(0, visible);
-                        if (visible % 3 == 0) AudioManager.Instance?.PlayDialogueBlip();
+                        if (!hasVoiceClip && visible % 3 == 0) AudioManager.Instance?.PlayDialogueBlip();
                     }
                     yield return null;
                 }
@@ -193,6 +250,8 @@ namespace ExamPanic.Gameplay
                 while (!advanceRequested) yield return null;
                 advanceRequested = false;
             }
+
+            AudioManager.Instance?.StopAllVoices();
 
             ft = 0f;
             while (ft < 0.20f)
@@ -208,12 +267,12 @@ namespace ExamPanic.Gameplay
             onComplete?.Invoke();
         }
 
-        private IEnumerator RunInnerThoughtRoutine(string speaker, string text, float duration)
+        private IEnumerator RunInnerThoughtRoutine(string speaker, string text, float duration, string portraitModelKey = "", bool evilBlackout = false)
         {
             canvas.gameObject.SetActive(true);
             RefreshTopStatus(false);
             continueHintText.gameObject.SetActive(false);
-            SetSpeakerBadge(speaker);
+            SetSpeakerBadge(speaker, portraitModelKey, evilBlackout);
             bodyText.text = "";
             group.alpha = 0f;
 
@@ -227,15 +286,16 @@ namespace ExamPanic.Gameplay
 
             float charTimer = 0f;
             int visible = 0;
+            float speed = evilBlackout ? 44f : 82f;
             while (visible < text.Length)
             {
-                charTimer += Time.unscaledDeltaTime * 82f;
+                charTimer += Time.unscaledDeltaTime * speed;
                 int next = Mathf.Min(text.Length, Mathf.FloorToInt(charTimer));
                 if (next > visible)
                 {
                     visible = next;
                     bodyText.text = text.Substring(0, visible);
-                    if (visible % 4 == 0) AudioManager.Instance?.PlayDialogueBlip();
+                    if (!evilBlackout && visible % 4 == 0) AudioManager.Instance?.PlayDialogueBlip();
                 }
                 yield return null;
             }
@@ -274,128 +334,102 @@ namespace ExamPanic.Gameplay
             cs.matchWidthOrHeight = 0.5f;
             group = go.AddComponent<CanvasGroup>();
 
-            // Top-left Mini Logo + Status Pill (shown during opening story dialogue, matching Image #2!)
+            // Top-left Sleek Frosted Status Pill (shown during opening story dialogue)
             topBannerRoot = new GameObject("TopDialogueHeader");
             topBannerRoot.transform.SetParent(go.transform, false);
             RectTransform tbRt = topBannerRoot.AddComponent<RectTransform>();
             tbRt.anchorMin = new Vector2(0f, 1f); tbRt.anchorMax = new Vector2(0f, 1f);
             tbRt.pivot = new Vector2(0f, 1f);
-            tbRt.anchoredPosition = new Vector2(32f, -24f);
-            tbRt.sizeDelta = new Vector2(980f, 76f);
+            tbRt.anchoredPosition = new Vector2(36f, -28f);
+            tbRt.sizeDelta = new Vector2(660f, 52f);
 
-            GameObject miniBadge = new GameObject("MiniLogo");
-            miniBadge.transform.SetParent(topBannerRoot.transform, false);
-            RectTransform mbRt = miniBadge.AddComponent<RectTransform>();
-            mbRt.anchorMin = new Vector2(0f, -0.08f); mbRt.anchorMax = new Vector2(0.19f, 1.06f);
-            mbRt.offsetMin = Vector2.zero; mbRt.offsetMax = Vector2.zero;
-            Image mbImg = miniBadge.AddComponent<Image>();
-            Sprite logoSp = AcademyUIArt.GetOfficialLogoSprite();
-            if (logoSp != null)
-            {
-                mbImg.sprite = logoSp;
-                mbImg.preserveAspect = true;
-                mbImg.color = Color.white;
-            }
-            else
-            {
-                mbImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PostItYellow, AcademyUIArt.BrassGold, 19);
-                MakeTxt(miniBadge.transform, "LogoTxt", th.displayFont, 24, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "EXAM\nPANIC";
-            }
-            mbImg.raycastTarget = false;
-
-            GameObject pill = new GameObject("TopStatusPill");
-            pill.transform.SetParent(topBannerRoot.transform, false);
-            RectTransform plRt = pill.AddComponent<RectTransform>();
-            plRt.anchorMin = new Vector2(0.19f, 0.14f); plRt.anchorMax = new Vector2(0.98f, 0.86f);
-            plRt.offsetMin = Vector2.zero; plRt.offsetMax = Vector2.zero;
-            Image plImg = pill.AddComponent<Image>();
-            plImg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.08f, 0.14f, 0.22f, 0.90f), new Color(0.75f, 0.80f, 0.86f, 0.55f), 22, 2);
+            Image plImg = topBannerRoot.AddComponent<Image>();
+            plImg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 14, 1);
             plImg.type = Image.Type.Sliced;
             plImg.raycastTarget = false;
-            topStatusPillText = MakeTxt(pill.transform, "PillTxt", th.uiFont, 18, FontStyle.Bold, AcademyUIArt.PaperCream,
-                TextAnchor.MiddleCenter, new Vector2(0.03f, 0f), new Vector2(0.97f, 1f));
+            topStatusPillText = MakeTxt(topBannerRoot.transform, "PillTxt", th.uiFont, 17, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
 
-            // Bottom-Center Torn Cream Paper Scrap Dialogue Card (strictly clear of bottom-left minimap & bottom-right prompt!)
-            GameObject card = new GameObject("PaperScrapCard");
+            // Bottom-Center Westwood Atelier Alabaster Stationery Dialogue Card (strictly clear of minimap & prompt!)
+            GameObject card = new GameObject("AtelierDialogueCard");
             card.transform.SetParent(go.transform, false);
             RectTransform cRt = card.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0f); cRt.anchorMax = new Vector2(0.5f, 0f);
             cRt.pivot = new Vector2(0.5f, 0f);
-            cRt.anchoredPosition = new Vector2(0f, 24f);
-            cRt.sizeDelta = new Vector2(820f, 152f);
-            Image cImg = card.AddComponent<Image>();
-            cImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PaperCream, new Color(0.84f, 0.79f, 0.69f), 31);
-            cImg.raycastTarget = false;
+            cRt.anchoredPosition = new Vector2(0f, 28f);
+            cRt.sizeDelta = new Vector2(860f, 152f);
+            cardBgImg = card.AddComponent<Image>();
+            cardBgImg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PaperCream, AcademyUIArt.Hairline, 14, 2);
+            cardBgImg.type = Image.Type.Sliced;
+            cardBgImg.raycastTarget = false;
             Shadow csSh = card.AddComponent<Shadow>();
-            csSh.effectColor = new Color(0.04f, 0.07f, 0.12f, 0.55f);
-            csSh.effectDistance = new Vector2(0f, -6f);
+            csSh.effectColor = new Color(0.04f, 0.06f, 0.11f, 0.42f);
+            csSh.effectDistance = new Vector2(0f, -8f);
 
-            // Brass Paperclip on Top-Left of Paper Card
-            GameObject clip = new GameObject("Paperclip");
-            clip.transform.SetParent(card.transform, false);
-            RectTransform cpRt = clip.AddComponent<RectTransform>();
-            cpRt.anchorMin = new Vector2(0.01f, 0.56f); cpRt.anchorMax = new Vector2(0.07f, 1.06f);
-            cpRt.offsetMin = Vector2.zero; cpRt.offsetMax = Vector2.zero;
-            cpRt.localRotation = Quaternion.Euler(0f, 0f, -24f);
-            Image cpImg = clip.AddComponent<Image>();
-            cpImg.sprite = AcademyUIArt.GetPaperclipSprite();
-            cpImg.preserveAspect = true;
-            cpImg.raycastTarget = false;
+            // Clean 4px Top Accent Strip (Ink Slate normally, Crimson for Warnings & Evil Principal Blackout!)
+            GameObject accent = new GameObject("TopAccentStrip");
+            accent.transform.SetParent(card.transform, false);
+            RectTransform acRt = accent.AddComponent<RectTransform>();
+            acRt.anchorMin = new Vector2(0.015f, 0.965f); acRt.anchorMax = new Vector2(0.985f, 1.00f);
+            acRt.offsetMin = Vector2.zero; acRt.offsetMax = Vector2.zero;
+            cardTopAccentImg = accent.AddComponent<Image>();
+            cardTopAccentImg.color = AcademyUIArt.Navy;
+            cardTopAccentImg.raycastTarget = false;
 
-            // Framed Character Portrait Polaroid on Left (replaces empty emoji square!)
+            // Clean Rounded-Square 1:1 Character Portrait on Left (zero tilt, zero stretch!)
             GameObject iconBox = new GameObject("SpeakerPortraitFrame");
             iconBox.transform.SetParent(card.transform, false);
             RectTransform ibRt = iconBox.AddComponent<RectTransform>();
-            ibRt.anchorMin = new Vector2(0.032f, 0.14f); ibRt.anchorMax = new Vector2(0.162f, 0.88f);
+            ibRt.anchorMin = new Vector2(0.028f, 0.14f); ibRt.anchorMax = new Vector2(0.160f, 0.86f);
             ibRt.offsetMin = Vector2.zero; ibRt.offsetMax = Vector2.zero;
-            ibRt.localRotation = Quaternion.Euler(0f, 0f, -2.0f);
+            AspectRatioFitter ibArf = iconBox.AddComponent<AspectRatioFitter>();
+            ibArf.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            ibArf.aspectRatio = 1.0f;
             portraitFrameImg = iconBox.AddComponent<Image>();
-            portraitFrameImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 8, 3);
+            portraitFrameImg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PaperMuted, AcademyUIArt.Hairline, 12, 2);
             portraitFrameImg.type = Image.Type.Sliced;
             portraitFrameImg.raycastTarget = false;
 
             GameObject faceGO = new GameObject("PortraitFace");
             faceGO.transform.SetParent(iconBox.transform, false);
             RectTransform fRt = faceGO.AddComponent<RectTransform>();
-            fRt.anchorMin = new Vector2(0.07f, 0.07f); fRt.anchorMax = new Vector2(0.93f, 0.93f);
+            fRt.anchorMin = new Vector2(0.05f, 0.05f); fRt.anchorMax = new Vector2(0.95f, 0.95f);
             fRt.offsetMin = Vector2.zero; fRt.offsetMax = Vector2.zero;
             portraitFaceImg = faceGO.AddComponent<Image>();
             portraitFaceImg.preserveAspect = true;
             portraitFaceImg.raycastTarget = false;
 
-            // Overlapping Chamfered Speaker Nameplate centered at Top Edge!
-            GameObject tag = new GameObject("YellowSpeakerTag");
+            // Clean Inline Speaker Name Pill (top-left of text column, matching Westwood Atelier Board Panel 03!)
+            GameObject tag = new GameObject("SpeakerTagPill");
             tag.transform.SetParent(card.transform, false);
             RectTransform tgRt = tag.AddComponent<RectTransform>();
-            tgRt.anchorMin = new Vector2(0.52f, 1f); tgRt.anchorMax = new Vector2(0.52f, 1f);
-            tgRt.pivot = new Vector2(0.5f, 0.5f);
-            tgRt.anchoredPosition = new Vector2(0f, 6f);
-            tgRt.sizeDelta = new Vector2(360f, 44f);
+            tgRt.anchorMin = new Vector2(0.185f, 0.68f); tgRt.anchorMax = new Vector2(0.60f, 0.89f);
+            tgRt.offsetMin = Vector2.zero; tgRt.offsetMax = Vector2.zero;
             speakerTagBgImg = tag.AddComponent<Image>();
-            speakerTagBgImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PostItYellow, AcademyUIArt.InkDark, 8, 2);
+            speakerTagBgImg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.PaperMuted, AcademyUIArt.Hairline, 12, 1);
             speakerTagBgImg.type = Image.Type.Sliced;
             speakerTagBgImg.raycastTarget = false;
 
-            speakerText = MakeTxt(tag.transform, "SpeakerName", th.displayFont, 25, FontStyle.Bold, AcademyUIArt.InkDark,
-                TextAnchor.MiddleCenter, new Vector2(0.05f, 0f), new Vector2(0.95f, 1f));
+            speakerText = MakeTxt(tag.transform, "SpeakerName", th.displayFont, 19, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleLeft, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
 
-            // Crisp Dark-Navy Dialogue Body
-            bodyText = MakeTxt(card.transform, "DialogueBody", th.uiFont, 22, FontStyle.Bold, AcademyUIArt.InkDark,
-                TextAnchor.MiddleLeft, new Vector2(0.185f, 0.16f), new Vector2(0.955f, 0.82f));
-            bodyText.lineSpacing = 1.15f;
+            // Generous Crisp Dialogue Body Copy
+            bodyText = MakeTxt(card.transform, "DialogueBody", th.uiFont, 21, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.UpperLeft, new Vector2(0.185f, 0.12f), new Vector2(0.955f, 0.64f));
+            bodyText.lineSpacing = 1.18f;
 
-            // Bouncing dark-navy ▼ chevron at bottom center
+            // Subtle corner advance chevron
             GameObject contGO = new GameObject("ContinueArrow");
             contGO.transform.SetParent(card.transform, false);
             continueRt = contGO.AddComponent<RectTransform>();
-            continueRt.anchorMin = new Vector2(0.5f, 0f); continueRt.anchorMax = new Vector2(0.5f, 0f);
-            continueRt.anchoredPosition = new Vector2(0f, 12f);
-            continueRt.sizeDelta = new Vector2(60f, 24f);
+            continueRt.anchorMin = new Vector2(0.95f, 0f); continueRt.anchorMax = new Vector2(0.95f, 0f);
+            continueRt.anchoredPosition = new Vector2(0f, 14f);
+            continueRt.sizeDelta = new Vector2(40f, 24f);
             continueHintText = contGO.AddComponent<Text>();
             continueHintText.font = th.uiFont;
-            continueHintText.fontSize = 18;
+            continueHintText.fontSize = 17;
             continueHintText.fontStyle = FontStyle.Bold;
-            continueHintText.color = AcademyUIArt.InkDark;
+            continueHintText.color = AcademyUIArt.MutedSlate;
             continueHintText.alignment = TextAnchor.MiddleCenter;
             continueHintText.raycastTarget = false;
 

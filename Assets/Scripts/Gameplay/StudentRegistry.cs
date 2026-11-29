@@ -18,6 +18,7 @@ namespace ExamPanic.Gameplay
         public int Row;                // 0..2 (A, B, C)
         public int Col;                // 0..3 (1..4)
         public string Name;
+        public string VrmModelKey;     // Exact 3D VRM model key sitting in this seat (100% portrait match!)
         public int AveragePercent;     // 54..99
         public int DisciplinaryRating; // 1 (spotless) .. 10 (suspended twice)
         public string TheoryId;        // Usually today's theory; may differ on Mixed Papers!
@@ -75,11 +76,22 @@ namespace ExamPanic.Gameplay
             0.28f, 0.48f, 0.48f, 0.22f  // Row C (back corners are coldest)
         };
 
+        // 1:1 EXACT match to the 12 Exam Hall 3D VRM seats in SchoolGame.unity (after B1=Kai, B2->A1=Nadia swap):
+        // A1(Nadia/Darkness_Shibu)  A2(Tessa/AvatarSample_A)  A3(Yuki/AvatarSample_B)   A4(Leo/AvatarSample_C)
+        // B1(Kai/Sakurada_Fumiriya) B2(Player)                B3(Maya/Sendagaya_Shibu)  B4(Chloe/Sendagaya_Shino)
+        // C1(Sophie/Victoria_Rubin) C2(Rina/Vita)             C3(Eva/Vivi)              C4(Claire/AvatarSample_A)
         private static readonly string[] StudentNames =
         {
-            "Alex", "Sam", "Leo", "Mia",
-            "Kai", "Dev", "Maya", "Zoe",
-            "Noah", "Eva", "Liam", "Chloe"
+            "Nadia", "Tessa", "Yuki", "Leo",
+            "Kai",   "Jordan","Maya", "Chloe",
+            "Sophie","Rina",  "Eva",  "Claire"
+        };
+
+        private static readonly string[] SeatVrmModels =
+        {
+            "Darkness_Shibu", "AvatarSample_A", "AvatarSample_B",  "AvatarSample_C",
+            "Sakurada_Fumiriya", "",            "Sendagaya_Shibu", "Sendagaya_Shino",
+            "Victoria_Rubin", "Vita",           "Vivi",            "AvatarSample_A"
         };
 
         public List<StudentProfile> Roster { get; private set; } = new List<StudentProfile>();
@@ -101,9 +113,6 @@ namespace ExamPanic.Gameplay
             System.Random rng = new System.Random(seed ^ 0x51A7);
             PlayerSeatCode = defaultPlayerSeat;
 
-            // Shuffle non-core names slightly each day so the roster feels genuinely re-rolled
-            List<string> pool = new List<string>(StudentNames);
-            // Keep Maya, Kai, Dev always present in the class!
             for (int i = 0; i < 12; i++)
             {
                 string code = SeatCodes[i];
@@ -111,7 +120,8 @@ namespace ExamPanic.Gameplay
                 int c = i % 4;
                 bool isPlayer = code == PlayerSeatCode;
 
-                string name = pool[i];
+                string name = StudentNames[i];
+                string modelKey = isPlayer ? "" : SeatVrmModels[i];
                 int avg;
                 int disc;
 
@@ -120,7 +130,7 @@ namespace ExamPanic.Gameplay
                     avg = rng.Next(94, 100);
                     disc = rng.Next(1, 3); // Spotless — brilliant, never takes bribes
                 }
-                else if (name == "Dev")
+                else if (name == "Nadia")
                 {
                     avg = rng.Next(88, 97);
                     disc = rng.Next(8, 11); // Brilliant AND corruptible — highest betrayal risk!
@@ -136,7 +146,6 @@ namespace ExamPanic.Gameplay
                     disc = rng.Next(1, 10);
                 }
 
-                // Re-roll slightly on subsequent seeds so Maya/Dev/Kai aren't statically frozen in one seat every run
                 string theory = todaysTheoryId;
                 if (mixedPapers && !isPlayer && rng.NextDouble() < 0.35 && ExamTheoryBank.All.Count > 1)
                 {
@@ -149,7 +158,8 @@ namespace ExamPanic.Gameplay
                     SeatCode = code,
                     Row = r,
                     Col = c,
-                    Name = isPlayer ? "YOU" : name,
+                    Name = isPlayer ? PlayerProfileManager.PlayerName : name,
+                    VrmModelKey = modelKey,
                     AveragePercent = isPlayer ? 58 : avg,
                     DisciplinaryRating = isPlayer ? 6 : disc,
                     TheoryId = theory,
@@ -157,11 +167,11 @@ namespace ExamPanic.Gameplay
                 });
             }
 
-            // Guarantee at least one brilliant corruptible student (Avg >= 85, Disc >= 5) and one loud distractor (Disc >= 7)
+            // Guarantee our brilliant corruptible wildcard always shares today's paper!
             if (Roster.Count >= 12)
             {
-                StudentProfile dev = Roster.Find(s => s.Name == "Dev");
-                if (dev != null) dev.TheoryId = todaysTheoryId;
+                StudentProfile nadia = Roster.Find(s => s.Name == "Nadia");
+                if (nadia != null) nadia.TheoryId = todaysTheoryId;
             }
         }
 
@@ -171,18 +181,21 @@ namespace ExamPanic.Gameplay
             StudentProfile dst = GetBySeat(targetSeatCode);
             if (cur == null || dst == null || cur == dst) return false;
 
-            // Swap occupant info cleanly
+            // Swap occupant info + exact VRM model key cleanly
             string dstName = dst.Name;
+            string dstModel = dst.VrmModelKey;
             int dstAvg = dst.AveragePercent;
             int dstDisc = dst.DisciplinaryRating;
             string dstTheory = dst.TheoryId;
 
-            dst.Name = "YOU";
+            dst.Name = PlayerProfileManager.PlayerName;
+            dst.VrmModelKey = "";
             dst.AveragePercent = 58;
             dst.DisciplinaryRating = 6;
             dst.IsPlayerSeat = true;
 
             cur.Name = dstName;
+            cur.VrmModelKey = dstModel;
             cur.AveragePercent = dstAvg;
             cur.DisciplinaryRating = dstDisc;
             cur.TheoryId = dstTheory;

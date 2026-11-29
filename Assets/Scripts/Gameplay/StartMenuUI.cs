@@ -25,6 +25,11 @@ namespace ExamPanic.Gameplay
         private Text recordDayText;
         private Text recordStatsText;
         private Text ctaLabel;
+        private InputField nameInputField;
+        private Image boyBorderImg;
+        private Image girlBorderImg;
+        private Text boyBadgeTxt;
+        private Text girlBadgeTxt;
 
         private void Awake()
         {
@@ -50,7 +55,9 @@ namespace ExamPanic.Gameplay
             if (recordDayText != null) recordDayText.text = $"EXAM DAY {day}";
             if (recordStatsText != null)
                 recordStatsText.text = $"Best Grade: {PermanentRecord.BestGrade}   |   Streak: {PermanentRecord.WinStreak}   |   Pets Fed: {PermanentRecord.CatsFedTotal}";
-            if (ctaLabel != null) ctaLabel.text = $"▶   START EXAM DAY {day}";
+            if (ctaLabel != null) ctaLabel.text = $"START EXAM DAY {day}";
+            if (nameInputField != null) nameInputField.SetTextWithoutNotify(PlayerProfileManager.PlayerName);
+            RefreshAvatarSelectionVisuals();
 
             canvas.gameObject.SetActive(true);
         }
@@ -66,14 +73,43 @@ namespace ExamPanic.Gameplay
             if (!IsOpen || activatedThisOpen) return;
             if (openGuardTimer > 0f) { openGuardTimer -= Time.unscaledDeltaTime; return; }
 
+            // Do not hijack Space/Enter while the player is actively typing their student name!
+            bool editingName = nameInputField != null && nameInputField.isFocused;
+            if (editingName) return;
+
             Keyboard kb = Keyboard.current;
             if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
                 ActivateStart();
         }
 
+        private void SelectAvatar(PlayerAvatarGender gender)
+        {
+            string curName = nameInputField != null ? nameInputField.text : PlayerProfileManager.PlayerName;
+            PlayerProfileManager.SetProfile(curName, gender);
+            RefreshAvatarSelectionVisuals();
+            AudioManager.Instance?.PlayDialogueBlip();
+        }
+
+        private void RefreshAvatarSelectionVisuals()
+        {
+            bool isGirl = PlayerProfileManager.IsGirl;
+            if (boyBorderImg != null)
+                boyBorderImg.sprite = AcademyUIArt.GetRoundedCard(
+                    !isGirl ? AcademyUIArt.PostItYellow : AcademyUIArt.PaperMuted,
+                    !isGirl ? AcademyUIArt.PostItYellow : AcademyUIArt.Hairline, 10, !isGirl ? 3 : 1);
+            if (girlBorderImg != null)
+                girlBorderImg.sprite = AcademyUIArt.GetRoundedCard(
+                    isGirl ? AcademyUIArt.PostItYellow : AcademyUIArt.PaperMuted,
+                    isGirl ? AcademyUIArt.PostItYellow : AcademyUIArt.Hairline, 10, isGirl ? 3 : 1);
+            if (boyBadgeTxt != null) boyBadgeTxt.color = !isGirl ? AcademyUIArt.InkDark : AcademyUIArt.MutedSlate;
+            if (girlBadgeTxt != null) girlBadgeTxt.color = isGirl ? AcademyUIArt.InkDark : AcademyUIArt.MutedSlate;
+        }
+
         private void ActivateStart()
         {
             if (!IsOpen || activatedThisOpen || openGuardTimer > 0f) return;
+            if (nameInputField != null)
+                PlayerProfileManager.SetName(nameInputField.text);
             activatedThisOpen = true;
             AudioManager.Instance?.PlayDialogueBlip();
             GameFlowManager.Instance?.StartSchoolRun();
@@ -95,120 +131,181 @@ namespace ExamPanic.Gameplay
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
 
-            // Left-edge matte navy gradient scrim so the live 3D corridor stays bright on the right
+            // Soft left vignette scrim so the live sunlit 3D corridor shines on the right
             GameObject scrim = new GameObject("LeftScrim");
             scrim.transform.SetParent(go.transform, false);
             RectTransform scRt = scrim.AddComponent<RectTransform>();
-            scRt.anchorMin = new Vector2(0f, 0f); scRt.anchorMax = new Vector2(0.46f, 1f);
+            scRt.anchorMin = new Vector2(0f, 0f); scRt.anchorMax = new Vector2(0.52f, 1f);
             scRt.offsetMin = Vector2.zero; scRt.offsetMax = Vector2.zero;
             RawImage scImg = scrim.AddComponent<RawImage>();
             scImg.texture = CreateLeftFadeTexture(AcademyUIArt.NavyDeep);
             scImg.raycastTarget = false;
 
-            // Left content column
-            GameObject col = new GameObject("MenuColumn");
+            // Westwood Atelier Frosted Ink Glass Left Card (matches Approved Design Board Panel 01!)
+            GameObject col = new GameObject("AtelierStartCard");
             col.transform.SetParent(go.transform, false);
             RectTransform cRt = col.AddComponent<RectTransform>();
-            cRt.anchorMin = new Vector2(0.035f, 0.06f); cRt.anchorMax = new Vector2(0.42f, 0.90f);
+            cRt.anchorMin = new Vector2(0.042f, 0.075f); cRt.anchorMax = new Vector2(0.415f, 0.925f);
             cRt.offsetMin = Vector2.zero; cRt.offsetMax = Vector2.zero;
+            Image cardBg = col.AddComponent<Image>();
+            cardBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 16, 1);
+            cardBg.type = Image.Type.Sliced;
+            AddDropShadow(col);
 
-            // 1. Official Illustrated EXAM PANIC Game Logo (replaces raw patches & missing alarm emoji!)
-            Sprite officialLogo = AcademyUIArt.GetOfficialLogoSprite();
-            if (officialLogo != null)
-            {
-                GameObject logoGO = new GameObject("OfficialExamPanicLogo");
-                logoGO.transform.SetParent(col.transform, false);
-                RectTransform lRt = logoGO.AddComponent<RectTransform>();
-                lRt.anchorMin = new Vector2(-0.02f, 0.54f); lRt.anchorMax = new Vector2(0.95f, 0.96f);
-                lRt.offsetMin = Vector2.zero; lRt.offsetMax = Vector2.zero;
-                Image lImg = logoGO.AddComponent<Image>();
-                lImg.sprite = officialLogo;
-                lImg.preserveAspect = true;
-                lImg.color = Color.white;
-                lImg.raycastTarget = false;
-            }
-            else
-            {
-                GameObject examPatch = new GameObject("ExamPaperPatch");
-                examPatch.transform.SetParent(col.transform, false);
-                RectTransform epRt = examPatch.AddComponent<RectTransform>();
-                epRt.anchorMin = new Vector2(0.02f, 0.69f); epRt.anchorMax = new Vector2(0.62f, 0.93f);
-                epRt.offsetMin = Vector2.zero; epRt.offsetMax = Vector2.zero;
-                epRt.localRotation = Quaternion.Euler(0f, 0f, 3.5f);
-                Image epImg = examPatch.AddComponent<Image>();
-                epImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PaperCream, new Color(0.84f, 0.80f, 0.72f), 7);
-                epImg.raycastTarget = false;
-                AddDropShadow(examPatch);
-                MakeTxt(examPatch.transform, "ExamTxt", th.displayFont, 106, FontStyle.Bold, AcademyUIArt.Navy,
-                    TextAnchor.MiddleCenter, new Vector2(0.04f, 0.08f), new Vector2(0.96f, 0.94f)).text = "EXAM";
+            // 1. Clean Editorial Brand Kicker & Two-Tone EXAM PANIC Wordmark (zero clip-art clutter!)
+            MakeTxt(col.transform, "BrandKicker", th.uiFont, 14, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleLeft, new Vector2(0.07f, 0.88f), new Vector2(0.93f, 0.94f)).text = "●   WESTWOOD ACADEMY FINALS";
 
-                GameObject panicPatch = new GameObject("PanicTapePatch");
-                panicPatch.transform.SetParent(col.transform, false);
-                RectTransform ppRt = panicPatch.AddComponent<RectTransform>();
-                ppRt.anchorMin = new Vector2(0.14f, 0.56f); ppRt.anchorMax = new Vector2(0.70f, 0.73f);
-                ppRt.offsetMin = Vector2.zero; ppRt.offsetMax = Vector2.zero;
-                ppRt.localRotation = Quaternion.Euler(0f, 0f, 1.5f);
-                Image ppImg = panicPatch.AddComponent<Image>();
-                ppImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PostItYellow, AcademyUIArt.BrassGold, 23);
-                ppImg.raycastTarget = false;
-                AddDropShadow(panicPatch);
-                MakeTxt(panicPatch.transform, "PanicTxt", th.displayFont, 88, FontStyle.Bold, AcademyUIArt.InkDark,
-                    TextAnchor.MiddleCenter, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.96f)).text = "PANIC";
-            }
+            Text titleTxt = MakeTxt(col.transform, "BrandTitle", th.displayFont, 74, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleLeft, new Vector2(0.07f, 0.72f), new Vector2(0.93f, 0.88f));
+            titleTxt.supportRichText = true;
+            titleTxt.text = "EXAM <color=#E5A93B>PANIC</color>";
 
-            // 3. Tagline + Short Yellow Rule
-            Text tag = MakeTxt(col.transform, "Tagline", th.uiFont, 26, FontStyle.Bold, AcademyUIArt.PaperCream,
-                TextAnchor.UpperLeft, new Vector2(0.03f, 0.42f), new Vector2(0.92f, 0.53f));
+            Text tag = MakeTxt(col.transform, "Tagline", th.uiFont, 19, FontStyle.Normal, new Color(0.76f, 0.80f, 0.87f),
+                TextAnchor.UpperLeft, new Vector2(0.07f, 0.62f), new Vector2(0.93f, 0.72f));
             tag.text = "You had 12 years to study.\nYou chose 5 minutes to prepare.";
-            tag.lineSpacing = 1.15f;
+            tag.lineSpacing = 1.24f;
 
-            GameObject rule = new GameObject("YellowRule");
-            rule.transform.SetParent(col.transform, false);
-            RectTransform rlRt = rule.AddComponent<RectTransform>();
-            rlRt.anchorMin = new Vector2(0.03f, 0.405f); rlRt.anchorMax = new Vector2(0.16f, 0.412f);
-            rlRt.offsetMin = Vector2.zero; rlRt.offsetMax = Vector2.zero;
-            rule.AddComponent<Image>().color = AcademyUIArt.PostItYellow;
-
-            // 4. Rounded Dark-Navy Permanent Record Pill
+            // 2. Clean Translucent Permanent Record Strip
             GameObject pill = new GameObject("RecordPill");
             pill.transform.SetParent(col.transform, false);
             RectTransform pRt = pill.AddComponent<RectTransform>();
-            pRt.anchorMin = new Vector2(0.02f, 0.30f); pRt.anchorMax = new Vector2(0.94f, 0.38f);
+            pRt.anchorMin = new Vector2(0.07f, 0.535f); pRt.anchorMax = new Vector2(0.93f, 0.600f);
             pRt.offsetMin = Vector2.zero; pRt.offsetMax = Vector2.zero;
             Image pBg = pill.AddComponent<Image>();
-            pBg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.07f, 0.12f, 0.20f, 0.90f), new Color(0.78f, 0.82f, 0.86f, 0.55f), 26, 2);
+            pBg.sprite = AcademyUIArt.GetRoundedCard(new Color(1f, 1f, 1f, 0.06f), AcademyUIArt.HairlineDark, 10, 1);
             pBg.type = Image.Type.Sliced;
             pBg.raycastTarget = false;
 
-            recordDayText = MakeTxt(pill.transform, "DayNum", th.uiFont, 20, FontStyle.Bold, AcademyUIArt.PaperCream,
-                TextAnchor.MiddleLeft, new Vector2(0.04f, 0f), new Vector2(0.35f, 1f));
-            recordStatsText = MakeTxt(pill.transform, "Stats", th.uiFont, 17, FontStyle.Normal, new Color(0.84f, 0.88f, 0.92f),
-                TextAnchor.MiddleRight, new Vector2(0.35f, 0f), new Vector2(0.96f, 1f));
+            recordDayText = MakeTxt(pill.transform, "DayNum", th.uiFont, 16, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleLeft, new Vector2(0.045f, 0f), new Vector2(0.35f, 1f));
+            recordStatsText = MakeTxt(pill.transform, "Stats", th.uiFont, 14, FontStyle.Normal, new Color(0.80f, 0.84f, 0.90f),
+                TextAnchor.MiddleRight, new Vector2(0.34f, 0f), new Vector2(0.955f, 1f));
 
-            // 5. Bold Yellow Ribbon CTA Button ("▶ START EXAM DAY #N")
-            GameObject cta = new GameObject("StartCTA_Ribbon");
+            // 3. Clean Warm Alabaster Student ID Card (Name Input + Boy/Girl 1:1 Avatar Picker!)
+            GameObject idCard = new GameObject("StudentIDCard");
+            idCard.transform.SetParent(col.transform, false);
+            RectTransform idRt = idCard.AddComponent<RectTransform>();
+            idRt.anchorMin = new Vector2(0.07f, 0.275f); idRt.anchorMax = new Vector2(0.93f, 0.505f);
+            idRt.offsetMin = Vector2.zero; idRt.offsetMax = Vector2.zero;
+            Image idBg = idCard.AddComponent<Image>();
+            idBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PaperCream, AcademyUIArt.Hairline, 12, 1);
+            idBg.type = Image.Type.Sliced;
+
+            MakeTxt(idCard.transform, "IdHdr", th.uiFont, 13, FontStyle.Bold, AcademyUIArt.MutedSlate,
+                TextAnchor.MiddleLeft, new Vector2(0.05f, 0.77f), new Vector2(0.56f, 0.93f)).text = "STUDENT ID CARD";
+
+            // Clean White Name Input Box
+            GameObject inputGO = new GameObject("PlayerNameInput");
+            inputGO.transform.SetParent(idCard.transform, false);
+            RectTransform inRt = inputGO.AddComponent<RectTransform>();
+            inRt.anchorMin = new Vector2(0.05f, 0.28f); inRt.anchorMax = new Vector2(0.56f, 0.72f);
+            inRt.offsetMin = Vector2.zero; inRt.offsetMax = Vector2.zero;
+            Image inBg = inputGO.AddComponent<Image>();
+            inBg.sprite = AcademyUIArt.GetRoundedCard(Color.white, AcademyUIArt.Hairline, 8, 2);
+            inBg.type = Image.Type.Sliced;
+
+            Text inPlaceholder = MakeTxt(inputGO.transform, "Placeholder", th.uiFont, 19, FontStyle.Italic, new Color(0.55f, 0.58f, 0.64f),
+                TextAnchor.MiddleLeft, new Vector2(0.07f, 0.08f), new Vector2(0.93f, 0.92f));
+            inPlaceholder.text = "Enter your name...";
+
+            Text inText = MakeTxt(inputGO.transform, "Text", th.uiFont, 21, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleLeft, new Vector2(0.07f, 0.08f), new Vector2(0.93f, 0.92f));
+            inText.supportRichText = false;
+
+            nameInputField = inputGO.AddComponent<InputField>();
+            nameInputField.targetGraphic = inBg;
+            nameInputField.textComponent = inText;
+            nameInputField.placeholder = inPlaceholder;
+            nameInputField.characterLimit = 16;
+            nameInputField.contentType = InputField.ContentType.Standard;
+            nameInputField.text = PlayerProfileManager.PlayerName;
+            nameInputField.onValueChanged.AddListener(v => PlayerProfileManager.SetName(v));
+            nameInputField.onEndEdit.AddListener(v => {
+                PlayerProfileManager.SetName(v);
+                if (nameInputField != null) nameInputField.SetTextWithoutNotify(PlayerProfileManager.PlayerName);
+            });
+
+            MakeTxt(idCard.transform, "NameTip", th.uiFont, 12, FontStyle.Normal, AcademyUIArt.MutedSlate,
+                TextAnchor.MiddleLeft, new Vector2(0.05f, 0.06f), new Vector2(0.56f, 0.24f)).text = "Shown on dialogues & exam paper";
+
+            // Boy & Girl Avatar Selector Cards on Right Half
+            MakeTxt(idCard.transform, "AvHdr", th.uiFont, 13, FontStyle.Bold, AcademyUIArt.MutedSlate,
+                TextAnchor.MiddleCenter, new Vector2(0.58f, 0.77f), new Vector2(0.96f, 0.93f)).text = "CHOOSE AVATAR";
+
+            BuildAvatarChoiceButton(idCard.transform, th, "BoyAvatarBtn", "BOY",
+                PlayerAvatarGender.Boy, new Vector2(0.59f, 0.08f), new Vector2(0.765f, 0.75f),
+                out boyBorderImg, out boyBadgeTxt);
+            BuildAvatarChoiceButton(idCard.transform, th, "GirlAvatarBtn", "GIRL",
+                PlayerAvatarGender.Girl, new Vector2(0.785f, 0.08f), new Vector2(0.96f, 0.75f),
+                out girlBorderImg, out girlBadgeTxt);
+
+            // 4. Clean Elevated Warm Amber Primary CTA Button
+            GameObject cta = new GameObject("StartCTA_Button");
             cta.transform.SetParent(col.transform, false);
             RectTransform ctaRt = cta.AddComponent<RectTransform>();
-            ctaRt.anchorMin = new Vector2(0.02f, 0.14f); ctaRt.anchorMax = new Vector2(0.80f, 0.26f);
+            ctaRt.anchorMin = new Vector2(0.07f, 0.130f); ctaRt.anchorMax = new Vector2(0.93f, 0.238f);
             ctaRt.offsetMin = Vector2.zero; ctaRt.offsetMax = Vector2.zero;
             Image ctaImg = cta.AddComponent<Image>();
-            ctaImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PostItYellow, AcademyUIArt.BrassGold, 41);
-            AddDropShadow(cta);
+            ctaImg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PostItYellow, new Color(0.78f, 0.56f, 0.16f, 1f), 12, 2);
+            ctaImg.type = Image.Type.Sliced;
 
             Button btn = cta.AddComponent<Button>();
             btn.targetGraphic = ctaImg;
             btn.onClick.AddListener(ActivateStart);
 
-            ctaLabel = MakeTxt(cta.transform, "CtaTxt", th.displayFont, 38, FontStyle.Bold, AcademyUIArt.InkDark,
-                TextAnchor.MiddleCenter, new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.92f));
-            ctaLabel.text = "▶   START EXAM DAY #1";
+            ctaLabel = MakeTxt(cta.transform, "CtaTxt", th.displayFont, 30, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleCenter, new Vector2(0.05f, 0.06f), new Vector2(0.95f, 0.94f));
+            ctaLabel.text = "START EXAM DAY 1";
 
-            // 6. Bottom Keycap Bar
-            Text keys = MakeTxt(col.transform, "KeycapHint", th.uiFont, 17, FontStyle.Bold, new Color(0.88f, 0.90f, 0.92f, 0.85f),
-                TextAnchor.MiddleLeft, new Vector2(0.02f, 0.01f), new Vector2(1f, 0.08f));
-            keys.text = "[Enter] Start   |   [Space] Cutscene   |   [R] Early Bell   |   [E] Interact";
+            // 5. Crisp Bottom Controls Hint Strip
+            Text keys = MakeTxt(col.transform, "KeycapHint", th.uiFont, 14, FontStyle.Bold, new Color(0.66f, 0.71f, 0.80f),
+                TextAnchor.MiddleCenter, new Vector2(0.05f, 0.035f), new Vector2(0.95f, 0.105f));
+            keys.text = "Enter · Start     E · Interact     R · Ring Bell     Space · Skip";
 
             go.SetActive(false);
+        }
+
+        private void BuildAvatarChoiceButton(Transform parent, ExamPanicUITheme th, string name, string label,
+            PlayerAvatarGender gender, Vector2 aMin, Vector2 aMax, out Image borderImg, out Text labelTxt)
+        {
+            GameObject slot = new GameObject(name);
+            slot.transform.SetParent(parent, false);
+            RectTransform sRt = slot.AddComponent<RectTransform>();
+            sRt.anchorMin = aMin; sRt.anchorMax = aMax;
+            sRt.offsetMin = Vector2.zero; sRt.offsetMax = Vector2.zero;
+
+            GameObject frame = new GameObject("PortraitFrame");
+            frame.transform.SetParent(slot.transform, false);
+            RectTransform fRt = frame.AddComponent<RectTransform>();
+            fRt.anchorMin = new Vector2(0.08f, 0.22f); fRt.anchorMax = new Vector2(0.92f, 0.98f);
+            fRt.offsetMin = Vector2.zero; fRt.offsetMax = Vector2.zero;
+            AspectRatioFitter arf = frame.AddComponent<AspectRatioFitter>();
+            arf.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            arf.aspectRatio = 1.0f;
+
+            borderImg = frame.AddComponent<Image>();
+            borderImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 8, 3);
+            borderImg.type = Image.Type.Sliced;
+
+            GameObject face = new GameObject("Face");
+            face.transform.SetParent(frame.transform, false);
+            RectTransform fcRt = face.AddComponent<RectTransform>();
+            fcRt.anchorMin = new Vector2(0.07f, 0.07f); fcRt.anchorMax = new Vector2(0.93f, 0.93f);
+            fcRt.offsetMin = Vector2.zero; fcRt.offsetMax = Vector2.zero;
+            Image fcImg = face.AddComponent<Image>();
+            fcImg.sprite = AcademyUIArt.GetPlayerAvatarSprite(gender);
+            fcImg.preserveAspect = true;
+            fcImg.raycastTarget = false;
+
+            labelTxt = MakeTxt(slot.transform, "Label", th.uiFont, 13, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleCenter, new Vector2(0f, 0f), new Vector2(1f, 0.22f));
+            labelTxt.text = label;
+
+            Button b = slot.AddComponent<Button>();
+            b.targetGraphic = borderImg;
+            PlayerAvatarGender captured = gender;
+            b.onClick.AddListener(() => SelectAvatar(captured));
         }
 
         private static void AddDropShadow(GameObject go)

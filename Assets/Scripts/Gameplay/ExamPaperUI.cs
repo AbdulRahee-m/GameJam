@@ -37,12 +37,12 @@ namespace ExamPanic.Gameplay
         private readonly Image[,] optBgs = new Image[ExamPaperDeal.BlockCount, 3];
         private readonly Text[,] optTexts = new Text[ExamPaperDeal.BlockCount, 3];
 
-        private static readonly Color ColIdle      = new Color(0.94f, 0.90f, 0.80f, 1f);
-        private static readonly Color ColHover     = new Color(0.98f, 0.94f, 0.84f, 1f);
-        private static readonly Color ColPicked    = new Color(0.96f, 0.81f, 0.34f, 1f); // Highlighter yellow pencil circle
-        private static readonly Color ColInked     = new Color(0.12f, 0.25f, 0.44f, 1f); // Blue exam ink stamp
-        private static readonly Color ColConfirmed = new Color(0.74f, 0.90f, 0.78f, 1f); // Soft sage confirmed highlight
-        private static readonly Color ColLocked    = new Color(0.89f, 0.86f, 0.78f, 0.72f);
+        private static readonly Color ColIdle      = Color.white;
+        private static readonly Color ColHover     = new Color(0.98f, 0.96f, 0.91f, 1f);
+        private static readonly Color ColPicked    = new Color(0.95f, 0.77f, 0.34f, 1f); // Warm Amber pencil pick
+        private static readonly Color ColInked     = new Color(0.094f, 0.125f, 0.180f, 1f); // Atelier Ink stamp
+        private static readonly Color ColConfirmed = new Color(0.84f, 0.95f, 0.89f, 1f); // Soft Sage peeked confirm
+        private static readonly Color ColLocked    = new Color(0.93f, 0.91f, 0.87f, 0.78f);
 
         private void Awake()
         {
@@ -113,7 +113,7 @@ namespace ExamPanic.Gameplay
             ExamPaperDeal deal = ex != null ? ex.ActiveDeal : null;
             if (deal == null) return;
 
-            theoryText.text = $"{deal.TheoryDisplayName}  —  {deal.Theory.professor}  ({ExamPaperDeal.BlockCount} Questions)";
+            theoryText.text = $"Candidate: {PlayerProfileManager.PlayerName}   |   {deal.TheoryDisplayName}  —  {deal.Theory.professor}  ({ExamPaperDeal.BlockCount} Questions)";
 
             int ticked = 0, inked = 0, known = 0;
 

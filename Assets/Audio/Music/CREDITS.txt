@@ -1,12 +1,10 @@
-Royalty-Free Music Attribution (Creative Commons Attribution 4.0 International — CC BY 4.0)
-All four background music tracks are composed by Kevin MacLeod (incompetech.com):
+Music & Audio Attribution — Exam Panic (Westwood Academy)
 
-- bgm_corridor.mp3      : "Carefree" by Kevin MacLeod (incompetech.com)
-- bgm_room_prep.mp3     : "Sneaky Snitch" by Kevin MacLeod (incompetech.com)
-- bgm_exam_writing.mp3  : "Investigations" by Kevin MacLeod (incompetech.com)
-- bgm_exam_cheating.mp3 : "Hidden Agenda" by Kevin MacLeod (incompetech.com)
+Dynamic Looping Background Music (Assets/Audio/Music/):
+- bgm_corridor.mp3      : "Funky Hip Hop Lofi Jam" by omfgdude (OpenGameArt.org) — CC0 1.0 Public Domain
+- bgm_room_prep.mp3     : "Bossa Nova" by Joth (OpenGameArt.org) — CC0 1.0 Public Domain
+- bgm_exam_writing.mp3  : "Jazzy Vibes #36 - Loop - Smooth Jazz" by Ellary / Tri-Tachyon (OpenGameArt.org) — CC BY 4.0
+- bgm_exam_cheating.mp3 : "Cheerful 1 - Choro Bavario (Happy Loop)" by MSTR / Iwan Gabovitch (OpenGameArt.org) — CC BY-SA 3.0
 
-Licensed under Creative Commons: By Attribution 4.0 License
-http://creativecommons.org/licenses/by/4.0/
-
-NPC Voice Lines & Corridor Ambience: Generated with ElevenLabs.
+Voice Lines, Easter Egg Recordings & Corridor Ambience:
+- Generated using ElevenLabs (Text-to-Speech v4 Turbo).

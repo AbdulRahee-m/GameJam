@@ -233,49 +233,80 @@ namespace ExamPanic.Gameplay
             if (board == null)
             {
                 board = new GameObject("DailyNoticeBoard_HallDoor");
-                board.transform.position = new Vector3(1.85f, 1.65f, 35.85f);
-                board.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                // Mounted symmetrically on the unoccupied LEFT side of the Exam Hall double doors,
+                // facing South (-Z) directly toward approaching players (0° Y rotation so TextMesh is NEVER mirrored!).
+                board.transform.position = new Vector3(-1.65f, 1.60f, 35.82f);
+                board.transform.rotation = Quaternion.identity;
 
                 Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
 
+                // Brass outer trim frame
+                GameObject brass = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                brass.name = "BrassBorder";
+                brass.transform.SetParent(board.transform, false);
+                brass.transform.localScale = new Vector3(0.58f, 0.50f, 0.025f);
+                UnityEngine.Object.Destroy(brass.GetComponent<Collider>());
+                Material brm = new Material(lit);
+                brm.SetColor("_BaseColor", new Color(0.84f, 0.66f, 0.30f));
+                brass.GetComponent<Renderer>().sharedMaterial = brm;
+
+                // Westwood Navy inner header backing
                 GameObject backing = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 backing.name = "BoardBacking";
                 backing.transform.SetParent(board.transform, false);
-                backing.transform.localScale = new Vector3(0.95f, 0.72f, 0.04f);
+                backing.transform.localPosition = new Vector3(0f, 0f, -0.012f);
+                backing.transform.localScale = new Vector3(0.54f, 0.46f, 0.014f);
                 UnityEngine.Object.Destroy(backing.GetComponent<Collider>());
                 Material bm = new Material(lit);
-                bm.SetColor("_BaseColor", new Color(0.14f, 0.24f, 0.28f));
+                bm.SetColor("_BaseColor", new Color(0.09f, 0.17f, 0.28f));
                 backing.GetComponent<Renderer>().sharedMaterial = bm;
 
+                // Cream notice parchment body below navy top header strip
                 GameObject paper = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 paper.name = "NoticePaper";
                 paper.transform.SetParent(board.transform, false);
-                paper.transform.localPosition = new Vector3(0f, 0f, -0.025f);
-                paper.transform.localScale = new Vector3(0.84f, 0.62f, 0.01f);
+                paper.transform.localPosition = new Vector3(0f, -0.045f, -0.021f);
+                paper.transform.localScale = new Vector3(0.49f, 0.32f, 0.008f);
                 UnityEngine.Object.Destroy(paper.GetComponent<Collider>());
                 Material pm = new Material(lit);
                 pm.SetColor("_BaseColor", new Color(0.96f, 0.92f, 0.84f));
                 paper.GetComponent<Renderer>().sharedMaterial = pm;
 
+                // Gold header text
+                GameObject hdrGO = new GameObject("BoardHeaderText");
+                hdrGO.transform.SetParent(board.transform, false);
+                hdrGO.transform.localPosition = new Vector3(0f, 0.17f, -0.028f);
+                TextMesh htm = hdrGO.AddComponent<TextMesh>();
+                htm.fontSize = 36;
+                htm.characterSize = 0.0095f;
+                htm.fontStyle = FontStyle.Bold;
+                htm.anchor = TextAnchor.MiddleCenter;
+                htm.alignment = TextAlignment.Center;
+                htm.color = new Color(0.96f, 0.81f, 0.34f);
+
+                // Dark ink body text neatly inside parchment margins
                 GameObject txtGO = new GameObject("BoardText");
                 txtGO.transform.SetParent(board.transform, false);
-                txtGO.transform.localPosition = new Vector3(0f, 0.02f, -0.036f);
+                txtGO.transform.localPosition = new Vector3(0f, -0.045f, -0.028f);
                 TextMesh tm = txtGO.AddComponent<TextMesh>();
-                tm.fontSize = 36;
-                tm.characterSize = 0.015f;
+                tm.fontSize = 34;
+                tm.characterSize = 0.0092f;
                 tm.anchor = TextAnchor.MiddleCenter;
                 tm.alignment = TextAlignment.Center;
-                tm.color = new Color(0.10f, 0.18f, 0.22f);
+                tm.color = new Color(0.10f, 0.17f, 0.26f);
             }
 
-            TextMesh textMesh = board.GetComponentInChildren<TextMesh>();
+            Transform hdrTr = board.transform.Find("BoardHeaderText");
+            if (hdrTr != null && hdrTr.TryGetComponent<TextMesh>(out var hdrMesh))
+                hdrMesh.text = $"DAILY NOTICE · DAY {ExamDay}";
+
+            Transform bodyTr = board.transform.Find("BoardText");
+            TextMesh textMesh = bodyTr != null ? bodyTr.GetComponent<TextMesh>() : board.GetComponentInChildren<TextMesh>();
             if (textMesh != null)
             {
-                textMesh.text =
-                    $"DAILY EXAM NOTICE · DAY #{ExamDay}\n" +
-                    $"────────────────────\n" +
-                    $"{GetNoticeHeadline()}\n\n" +
-                    $"{GetClosureSummaryLine()}";
+                string closure = GetClosureSummaryLine();
+                if (closure.Length > 30) closure = closure.Replace(" — ", "\n").Replace(", ", "\n");
+                textMesh.text = $"{GetNoticeHeadline()}\n──────────\n{closure}";
             }
         }
     }

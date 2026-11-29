@@ -1,6 +1,8 @@
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using ExamPanic.Gameplay;
 using ExamPanic.UI;
 
@@ -11,13 +13,14 @@ namespace ExamPanic.EditorTools
     {
         static ExamPanicGameplaySetup()
         {
-            // Automatically apply World Polish v4 (relocated Barnaby, 41 redesigned boards/plaques/chalkboards,
-            // 30 cast voices, 16 NPCVoiceReactors, 40 interactive world props, and solid collisions) once cleanly!
+            // Automatically apply World Polish v9 (brighter warm morning lighting, lush ambient particles,
+            // Washroom zero-overlap voices, Principal doorway pathing, Evil Principal Blackout voice & smirk,
+            // 19 hand-painted minigame sprites, and Westwood Atelier UI) once cleanly!
             EditorApplication.delayCall += () =>
             {
                 if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
                 if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ithappy/Animals_FREE/Prefabs/Kitty_001.prefab") == null) return;
-                if (GameObject.Find("WorldPolishV6_Applied") != null) return;
+                if (GameObject.Find("WorldPolishV9_Applied") != null) return;
 
                 WireGameplayIntoActiveScene();
             };
@@ -52,6 +55,8 @@ namespace ExamPanic.EditorTools
             EnsureComp<FirstPersonCarryRig>(mgr);
             EnsureComp<PrincipalOfficeStealth>(mgr);
             EnsureComp<NeighborPeekOverlayUI>(mgr);
+            EnsureComp<CampusEasterEggs>(mgr);
+            EnsureComp<VRMFaceLightingTuner>(mgr);
             EnsureComp<ExamPhaseController>(mgr);
             GameFlowManager flow = EnsureComp<GameFlowManager>(mgr);
             // Explicitly stamp solo-plan durations onto serialized scene component!
@@ -117,11 +122,26 @@ namespace ExamPanic.EditorTools
             AttachCrookedCornerSlip("MirrorFrame_2", "Mirror2_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
             AttachCrookedCornerSlip("MirrorFrame_3", "Mirror3_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
 
-            // Stamp version marker so InitializeOnLoad knows World Polish v6 is baked into the scene cleanly
-            if (GameObject.Find("WorldPolishV6_Applied") == null)
+            // Apply World Polish v7 + v8 fixes: zero overlapping boards, true 3D sign aspects, ACES lighting, grounded Barnaby,
+            // Washroom First-Mirror Pep Talk vs right-hand 3rd-mirror Chloe, and 100% exact 27-NPC VRM seat/portrait alignment!
+            ApplyWorldPolishV7SceneFixes();
+            ApplyWorldPolishV8SceneFixes();
+
+            // Stamp version markers cleanly
+            if (GameObject.Find("WorldPolishV7_Applied") == null)
             {
-                GameObject marker = new GameObject("WorldPolishV6_Applied");
-                marker.transform.SetParent(mgr.transform, false);
+                GameObject marker7 = new GameObject("WorldPolishV7_Applied");
+                marker7.transform.SetParent(mgr.transform, false);
+            }
+            if (GameObject.Find("WorldPolishV8_Applied") == null)
+            {
+                GameObject marker8 = new GameObject("WorldPolishV8_Applied");
+                marker8.transform.SetParent(mgr.transform, false);
+            }
+            if (GameObject.Find("WorldPolishV9_Applied") == null)
+            {
+                GameObject marker9 = new GameObject("WorldPolishV9_Applied");
+                marker9.transform.SetParent(mgr.transform, false);
             }
 
             // Ensure all new Resources/UI sprites have WebGL-optimal compression & itch.io settings ready!
@@ -202,6 +222,25 @@ namespace ExamPanic.EditorTools
                 ("eva_class102",     "voice_eva_class102.mp3"),
                 ("maya_whisper",     "voice_maya_whisper.mp3"),
                 ("sterling_rush",    "voice_sterling_rush.mp3"),
+                ("player_peptalk_boy",        "voice_player_peptalk_boy.mp3"),
+                ("player_peptalk_girl",       "voice_player_peptalk_girl.mp3"),
+                ("player_blackout_boy",       "voice_player_blackout_boy.mp3"),
+                ("player_blackout_girl",      "voice_player_blackout_girl.mp3"),
+                ("player_blackout_after_boy", "voice_player_blackout_after_boy.mp3"),
+                ("player_blackout_after_girl","voice_player_blackout_after_girl.mp3"),
+                ("player_day1_a_boy",         "voice_player_day1_a_boy.mp3"),
+                ("player_day1_a_girl",        "voice_player_day1_a_girl.mp3"),
+                ("player_day1_b_boy",         "voice_player_day1_b_boy.mp3"),
+                ("player_day1_b_girl",        "voice_player_day1_b_girl.mp3"),
+                ("player_day2_boy",           "voice_player_day2_boy.mp3"),
+                ("player_day2_girl",          "voice_player_day2_girl.mp3"),
+                ("player_day3_boy",           "voice_player_day3_boy.mp3"),
+                ("player_day3_girl",          "voice_player_day3_girl.mp3"),
+                ("player_alarm_warn_boy",     "voice_player_alarm_warn_boy.mp3"),
+                ("player_alarm_warn_girl",    "voice_player_alarm_warn_girl.mp3"),
+                ("pa_blackout",               "voice_pa_blackout.mp3"),
+                ("pa_firealarm",              "voice_pa_firealarm.mp3"),
+                ("principal_evil_blackout",   "voice_principal_evil_blackout.mp3"),
             };
 
             int castLoaded = 0;
@@ -409,9 +448,9 @@ namespace ExamPanic.EditorTools
 
             var specs = new[]
             {
-                ("Mochi",   false, kittyPrefab, kittyCtrl, new Vector3( 5.10f, 0f,  4.95f), -135f, 0.42f, 0.72f), // Cat 1: Student Lounge carpet
-                ("Shadow",  false, kittyPrefab, kittyCtrl, new Vector3(-7.45f, 0f,  7.60f),   35f, 0.42f, 0.65f), // Cat 2: Library cozy corner
-                ("Barnaby", true,  dogPrefab,   dogCtrl,   new Vector3( 6.25f, 0f, 24.15f), -140f, 0.60f, 0.42f)  // Dog 1: Clear center of Principal Hale's rug!
+                ("Mochi",   false, kittyPrefab, kittyCtrl, new Vector3( 5.10f, 0.000f,  4.95f), -135f, 0.42f, 0.72f), // Cat 1: Student Lounge carpet
+                ("Shadow",  false, kittyPrefab, kittyCtrl, new Vector3(-7.45f, 0.000f,  7.60f),   35f, 0.42f, 0.65f), // Cat 2: Library cozy corner
+                ("Barnaby", true,  dogPrefab,   dogCtrl,   new Vector3( 6.25f, 0.022f, 24.15f), -140f, 0.58f, 0.42f)  // Dog 1: Grounded flush on Principal Hale's rug!
             };
 
             int made = 0;
@@ -425,10 +464,27 @@ namespace ExamPanic.EditorTools
                 if (prefab != null)
                 {
                     GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                    if (PrefabUtility.IsPartOfPrefabInstance(inst))
+                        PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.OutermostRoot, InteractionMode.AutomatedAction);
+
                     inst.name = $"{name}_AnimatedModel";
                     inst.transform.SetParent(petObj.transform, false);
                     inst.transform.localPosition = Vector3.zero;
                     inst.transform.localRotation = Quaternion.identity;
+
+                    // Permanently strip ithappy CharacterController / CreatureMover / MovePlayerInput / Rigidbody
+                    // so Dog_001 & Kitty_001 NEVER float or collide against the rug or parent BoxCollider!
+                    foreach (MonoBehaviour mb in inst.GetComponentsInChildren<MonoBehaviour>(true))
+                    {
+                        if (mb == null) continue;
+                        string tn = mb.GetType().Name;
+                        if (tn == "CreatureMover" || tn == "MovePlayerInput" || tn == "ThirdPersonCamera")
+                            Object.DestroyImmediate(mb);
+                    }
+                    foreach (CharacterController cc in inst.GetComponentsInChildren<CharacterController>(true))
+                        Object.DestroyImmediate(cc);
+                    foreach (Rigidbody rb in inst.GetComponentsInChildren<Rigidbody>(true))
+                        Object.DestroyImmediate(rb);
 
                     // Assign the native ithappy AnimatorController (Idle / Walk / Run BlendTree!)
                     Animator anim = inst.GetComponentInChildren<Animator>();
@@ -437,7 +493,7 @@ namespace ExamPanic.EditorTools
                     anim.applyRootMotion = false;
                     anim.enabled = true;
 
-                    // Normalize realistic animal scale & snap paws 100% flush onto floor Y = 0!
+                    // Normalize realistic animal scale & snap paws 100% flush onto floor/rug Y!
                     Renderer[] rends = inst.GetComponentsInChildren<Renderer>();
                     if (rends.Length > 0)
                     {
@@ -644,85 +700,85 @@ namespace ExamPanic.EditorTools
         {
             int count = 0;
 
-            // WASHROOM — Chloe (Pick(6) Sendagaya_Shino, FEMALE) — NO "Ew!"
-            count += WireNPCVoice("NPC_Washroom_Sink", "Chloe", "Classmate",
+            // WASHROOM — Chloe (Sendagaya_Shino, right-hand 3rd mirror at x=-6.15; tight 1.85m radius + LOS so Mirror 1 never conflicts!)
+            count += WireNPCVoice("NPC_Washroom_Sink", "Chloe", "Classmate", "Sendagaya_Shino",
                 "chloe_washroom_1", "Hey! Get lost! What is wrong with you?!",
                 "chloe_washroom_2", "Are you seriously still standing there?! Get out right now!",
-                enableStare: true, angry: true, allowDuringPass: true, stareDist: 3.9f, stareSecs: 0.90f);
+                enableStare: true, angry: true, allowDuringPass: false, stareDist: 1.85f, stareSecs: 0.85f);
 
-            // PRINCIPAL'S OFFICE — Principal Margaret Hale (Pick(7) Victoria_Rubin, FEMALE)
-            count += WireNPCVoice("NPC_Principal_Desk", "Principal Margaret Hale", "Head of Academy",
+            // PRINCIPAL'S OFFICE — Principal Margaret Hale (Victoria_Rubin)
+            count += WireNPCVoice("NPC_Principal_Desk", "Principal Margaret Hale", "Head of Academy", "Victoria_Rubin",
                 "principal_warn", "Excuse me! Students do not linger behind my desk. Get to the hall.",
                 "principal_talk", "Shouldn't you be preparing for Mr. Sterling's exam? Hands off my laptop!",
                 enableStare: true, angry: true, allowDuringPass: false, stareDist: 3.1f, stareSecs: 1.55f);
 
-            // TEACHER'S ROOM — 100% Visually Gender-Matched Westwood Faculty!
-            count += WireNPCVoice("NPC_Teachers_Typing1", "Ms. Priya Nair", "Room 102",
+            // TEACHER'S ROOM — 100% Exact VRM Face-Matched Westwood Faculty!
+            count += WireNPCVoice("NPC_Teachers_Typing1", "Ms. Priya Nair", "Room 102", "Sendagaya_Shibu",
                 "ms_nair", "Hey, staff only! Were you just trying to peek at my grading sheet?",
                 "", "", enableStare: true, angry: true, allowDuringPass: false, stareDist: 2.8f, stareSecs: 1.50f);
 
-            count += WireNPCVoice("NPC_Teachers_Typing2", "Dr. Elena Sato", "Science Lab",
+            count += WireNPCVoice("NPC_Teachers_Typing2", "Dr. Elena Sato", "Science Lab", "Vita",
                 "dr_takahashi", "Five minutes before finals and you're wandering into the faculty room?",
                 "", "", enableStare: false, angry: true, allowDuringPass: false, stareDist: 3.0f, stareSecs: 1.8f);
 
-            count += WireNPCVoice("NPC_Teachers_Coffee", "Ms. Evelyn Mercer", "Room 101",
+            count += WireNPCVoice("NPC_Teachers_Coffee", "Ms. Evelyn Mercer", "Room 101", "Darkness_Shibu",
                 "mr_pendelton", "Hands off my espresso. I have ninety essays to grade before noon.",
                 "", "", enableStare: false, angry: true, allowDuringPass: false, stareDist: 3.0f, stareSecs: 1.8f);
 
-            // MAIN LOBBY — Tessa (Pick(0) Female) & Nadia (Pick(3) Female!)
-            count += WireNPCVoice("NPC_Lobby_Chat1", "Tessa", "Classmate",
+            // MAIN LOBBY — Tessa (AvatarSample_A) & Nadia (Darkness_Shibu)
+            count += WireNPCVoice("NPC_Lobby_Chat1", "Tessa", "Classmate", "AvatarSample_A",
                 "tessa_lobby", "Wait, you didn't study at all?! Check Ms. Nair's desk in Room 102 before the bell!",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.2f, stareSecs: 2.0f);
 
-            count += WireNPCVoice("NPC_Lobby_Chat2", "Nadia", "Classmate",
+            count += WireNPCVoice("NPC_Lobby_Chat2", "Nadia", "Classmate", "Darkness_Shibu",
                 "devon_lobby", "I heard Mr. Sterling is in a terrible mood today. Don't get caught looking sideways.",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.2f, stareSecs: 2.0f);
 
-            // CORRIDOR — Yuki (Pick(1) Female) & Marcus (Pick(4) Male)
-            count += WireNPCVoice("NPC_Corridor_OpenLocker", "Yuki", "Classmate",
+            // CORRIDOR — Yuki (AvatarSample_B) & Marcus (Sakurada_Fumiriya)
+            count += WireNPCVoice("NPC_Corridor_OpenLocker", "Yuki", "Classmate", "AvatarSample_B",
                 "yuki_locker", "Ugh, my locker's stuck again! Wait—did someone drop a phone in here earlier?",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            count += WireNPCVoice("NPC_Corridor_Noticeboard", "Marcus", "Classmate",
+            count += WireNPCVoice("NPC_Corridor_Noticeboard", "Marcus", "Classmate", "Sakurada_Fumiriya",
                 "marcus_board", "Did you see the noticeboard? They actually locked off one of the rooms today.",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            // STUDENT LOUNGE — Leo (Pick(2) Male!) & Mina (Pick(6) Female!)
-            count += WireNPCVoice("NPC_Lounge_Phone", "Leo", "Classmate",
+            // STUDENT LOUNGE — Leo (AvatarSample_C) & Mina (Sendagaya_Shino)
+            count += WireNPCVoice("NPC_Lounge_Phone", "Leo", "Classmate", "AvatarSample_C",
                 "zoe_phone", "Hold on, I'm on a call... yeah, someone left free ice cream over on the snack table!",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            count += WireNPCVoice("NPC_Lounge_Sofa", "Mina", "Sleepy Classmate",
+            count += WireNPCVoice("NPC_Lounge_Sofa", "Mina", "Sleepy Classmate", "Sendagaya_Shino",
                 "noah_sofa", "Five minutes till finals? Just... give me ten more seconds on this sofa...",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            // LIBRARY — Hana (Pick(5) Female) & Sophie (Pick(7) Female!)
-            count += WireNPCVoice("NPC_Library_Studier", "Hana", "Classmate",
+            // LIBRARY — Hana (Sendagaya_Shibu) & Sophie (Victoria_Rubin)
+            count += WireNPCVoice("NPC_Library_Studier", "Hana", "Classmate", "Sendagaya_Shibu",
                 "hana_library", "Shhh! Mrs. Vance will kick us out if we talk. Grab the right textbook quietly!",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            count += WireNPCVoice("NPC_Library_Browser", "Sophie", "Classmate",
+            count += WireNPCVoice("NPC_Library_Browser", "Sophie", "Classmate", "Victoria_Rubin",
                 "liam_library", "All five textbooks look the same from the spine. Make sure you know today's topic first!",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            // SCIENCE LAB — Rina (Pick(8) Vita, Female!)
-            count += WireNPCVoice("NPC_ScienceLab_Student", "Rina", "Lab Partner",
+            // SCIENCE LAB — Rina (Vita)
+            count += WireNPCVoice("NPC_ScienceLab_Student", "Rina", "Lab Partner", "Vita",
                 "dev_sciencelab", "Careful with that beaker! The invisible ink only glows under the penlight.",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            // ROOM 102 — Eva (Pick(9) Female) & Kai (Pick(4) Male)
-            count += WireNPCVoice("NPC_Class102_Cram2", "Eva", "Classmate",
+            // ROOM 102 — Eva (Vivi) & Kai (Sakurada_Fumiriya)
+            count += WireNPCVoice("NPC_Class102_Cram2", "Eva", "Classmate", "Vivi",
                 "eva_class102", "Don't talk to me right now, I'm trying to memorize twelve chapters in four minutes!",
                 "", "", enableStare: false, angry: true, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
-            count += WireNPCVoice("NPC_Class102_Cram1", "Kai", "Best Friend",
+            count += WireNPCVoice("NPC_Class102_Cram1", "Kai", "Best Friend", "Sakurada_Fumiriya",
                 "", "Thanks again for opening my bottle! Look for my bonus slip behind Washroom Mirror 3.",
                 "", "", enableStare: false, angry: false, allowDuringPass: false, stareDist: 3.0f, stareSecs: 2.0f);
 
             return count;
         }
 
-        private static int WireNPCVoice(string npcObjName, string charName, string role,
+        private static int WireNPCVoice(string npcObjName, string charName, string role, string vrmModelKey,
             string v1, string l1, string v2, string l2,
             bool enableStare, bool angry, bool allowDuringPass, float stareDist, float stareSecs)
         {
@@ -733,9 +789,14 @@ namespace ExamPanic.EditorTools
                 return 0;
             }
 
+            // Auto-verify actual VRM prefab asset name as authoritative fallback!
+            Object srcPrefab = PrefabUtility.GetCorrespondingObjectFromSource(go);
+            string resolvedModel = !string.IsNullOrEmpty(vrmModelKey) ? vrmModelKey : (srcPrefab != null ? srcPrefab.name : "");
+
             NPCVoiceReactor rx = EnsureComp<NPCVoiceReactor>(go);
             rx.characterName = charName;
             rx.roleTitle = role;
+            rx.vrmModelKey = resolvedModel;
             rx.primaryVoiceKey = v1;
             rx.primaryLine = l1;
             rx.secondaryVoiceKey = v2;
@@ -842,8 +903,10 @@ namespace ExamPanic.EditorTools
                 "STAFF MEMO: Remember to lock the Exam Hall doors 35 seconds after the Prep Bell! — Principal Margaret Hale", "");
 
             // --- WASHROOM ---
+            // Very First Mirror from the doorway (MirrorFrame_3 at x = -3.65) = Player Pep Talk (2.5m clear of Chloe at MirrorFrame_1 x = -6.15!)
+            n += WireWorldProp("MirrorFrame_3",          WorldPropActionKind.MirrorPepTalk,         "Look in First Mirror (Pep Talk)", "YOU", "", "");
             n += WireWorldProp("HandDryer_Body",         WorldPropActionKind.HandDryerBlast,        "Blast Chrome Hand Dryer",         "HAND DRYER", "", "");
-            n += WireWorldProp("Sink_1",                 WorldPropActionKind.WashroomSinkSplash,    "Splash Cold Water (-8% Stress)",  "WASHROOM SINK", "", "");
+            n += WireWorldProp("Sink_2",                 WorldPropActionKind.WashroomSinkSplash,    "Splash Cold Water (-8% Stress)",  "WASHROOM SINK", "", "");
             n += WireWorldProp("Sink_3",                 WorldPropActionKind.WashroomSinkSplash,    "Splash Cold Water (-8% Stress)",  "WASHROOM SINK", "", "");
             n += WireWorldProp("Wash_WetFloor",          WorldPropActionKind.InspectQuip,           "Inspect Wet Floor Sign",          "CAUTION SIGN",
                 "Freshly mopped! Don't slip during your 30-second Washroom Pass sprint!", "");
@@ -867,6 +930,271 @@ namespace ExamPanic.EditorTools
                 "Ticking down relentlessly... better take my assigned seat before Mr. Sterling locks the door!", "");
 
             return n;
+        }
+
+        private static void ApplyWorldPolishV7SceneFixes()
+        {
+            // 1. Eliminate East Corridor wall board overlap (Screenshot #1) & protruding partition seam
+            MoveSceneObject("Corr_Banner_Midterm", new Vector3(2.02f, 2.35f, 14.55f));
+            MoveSceneObject("Corr_Poster_Clubs",   new Vector3(2.02f, 1.92f, 30.80f));
+            MoveSceneObject("Corr_FireAlarm_2",    new Vector3(2.04f, 1.52f, 29.35f));
+            MoveSceneObject("Corr_Banner_Tigers",  new Vector3(-2.02f, 2.52f, 20.80f));
+
+            GameObject prinNorth = GameObject.Find("Wall_Principal_North");
+            if (prinNorth != null)
+            {
+                prinNorth.transform.position = new Vector3(6.26f, 1.80f, 30.00f);
+                prinNorth.transform.localScale = new Vector3(8.10f, 3.60f, 0.26f);
+            }
+
+            // 2. Remove any stale backwards DailyNoticeBoard_HallDoor so DailyNotice.cs builds the crisp symmetric left-side board
+            GameObject oldDaily = GameObject.Find("DailyNoticeBoard_HallDoor");
+            if (oldDaily != null) Object.DestroyImmediate(oldDaily);
+
+            // 3. Fix stretched 3D wall signs & greenboard faces to match true PNG texture aspect ratios
+            FixGraphicPlaqueAspect("Banner_Westwood",    2.24f, 0.92f); // 1024x420 (2.44:1)
+            FixGraphicPlaqueAspect("Sign_ExamHall",      1.48f, 0.37f); // 1024x256 (4.00:1)
+            FixGraphicPlaqueAspect("Sign_StudentLounge", 1.52f, 0.38f); // 1024x256 (4.00:1)
+
+            foreach (GameObject go in Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+            {
+                if (go.name == "AcademyNoticeFace")
+                {
+                    Vector3 s = go.transform.localScale;
+                    if (s.y > 0.1f && Mathf.Abs((s.x / s.y) - 1.60f) > 0.08f)
+                    {
+                        float targetW = Mathf.Min(s.x, s.y * 1.60f);
+                        go.transform.localScale = new Vector3(targetW, targetW / 1.60f, s.z);
+                    }
+                }
+            }
+
+            // 4. Move Washroom Chloe (NPC_Washroom_Sink) to Sink 1 (-6.70) so Mirror 2 (-4.90) is ALWAYS 100% clear!
+            GameObject chloe = GameObject.Find("NPC_Washroom_Sink");
+            if (chloe != null)
+            {
+                chloe.transform.position = new Vector3(-6.70f, 0f, 29.35f);
+                chloe.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            }
+
+            // 5. Ensure un-stretched 1536x512 chalkboards import at full crisp 2048px resolution
+            string[] chalks = {
+                "Assets/Materials/SchoolV5/Graphics/Chalk_Class102.png",
+                "Assets/Materials/SchoolV5/Graphics/Chalk_ExamHall.png",
+                "Assets/Materials/SchoolV5/Graphics/Chalk_ScienceLab.png"
+            };
+            foreach (string cp in chalks)
+            {
+                TextureImporter ti = AssetImporter.GetAtPath(cp) as TextureImporter;
+                if (ti != null && ti.maxTextureSize < 2048)
+                {
+                    ti.maxTextureSize = 2048;
+                    ti.SaveAndReimport();
+                }
+            }
+
+            Debug.Log("[ExamPanicGameplaySetup] Applied World Polish v7 fixes: zero overlapping boards, true 3D sign aspects, clear Mirror 2, and Easter eggs 1–3 wired!");
+        }
+
+        /// <summary>
+        /// World Polish v8 Ship-Ready Fixes:
+        /// 1. Balanced academic lighting (calibrated Ambient Trilight + all 37 lights + persistent ACES Global Volume)
+        /// 2. Restroom zero-conflict layout (Chloe at right-hand 3rd mirror MirrorFrame_1 x=-6.15, Pep Talk at 1st mirror MirrorFrame_3 x=-3.65)
+        /// 3. Ground all hovering NPCs cleanly to y = 0.00f
+        /// 4. Swap Exam Hall B1 (Darkness_Shibu) <-> B2 (Sakurada_Fumiriya) so Kai sits at B1 beside player and Nadia moves to A1!
+        /// </summary>
+        private static void ApplyWorldPolishV8SceneFixes()
+        {
+            // 1. Calibrate RenderSettings Ambient Trilight to bright warm anime-academy morning (never gloomy, never washed-out!)
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor     = new Color(0.55f, 0.54f, 0.50f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.45f, 0.43f, 0.40f, 1f);
+            RenderSettings.ambientGroundColor  = new Color(0.26f, 0.25f, 0.23f, 1f);
+            RenderSettings.ambientIntensity    = 1.0f;
+
+            // 2. Re-balance all 37 scene lights to warm bright morning daylight (idempotent across re-runs!)
+            int tunedLights = 0;
+            foreach (Light lt in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (lt == null) continue;
+                string ln = lt.gameObject.name;
+                Vector3 lp = lt.transform.position;
+
+                if (ln.IndexOf("SunSpot", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    lt.intensity = 8.2f;
+                    lt.range = 13.5f;
+                    lt.color = new Color(1.00f, 0.95f, 0.85f);
+                    lt.shadows = LightShadows.Soft;
+                    lt.shadowStrength = 0.65f;
+                    EditorUtility.SetDirty(lt);
+                    tunedLights++;
+                }
+                else if (ln.IndexOf("DeskLamp", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         ln.IndexOf("MidLampGlow", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    lt.intensity = 1.65f;
+                    lt.range = 4.6f;
+                    lt.color = new Color(1.00f, 0.90f, 0.74f);
+                    lt.shadows = LightShadows.None;
+                    EditorUtility.SetDirty(lt);
+                    tunedLights++;
+                }
+                else if (lt.type == LightType.Point && ln.IndexOf("UV", System.StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    bool inPrincipalOffice = lp.x > 2.2f && lp.z > 22.0f && lp.z < 30.2f;
+                    lt.intensity = inPrincipalOffice ? 4.10f : 4.85f;
+                    lt.range     = inPrincipalOffice ? 9.2f  : 10.2f;
+                    lt.color     = inPrincipalOffice
+                        ? new Color(1.00f, 0.95f, 0.88f)
+                        : new Color(0.99f, 0.97f, 0.93f);
+                    lt.shadows = LightShadows.None; // Eliminates 86-map URP shadow atlas crushing; SunSpots + ContactShadows give crisp depth!
+                    EditorUtility.SetDirty(lt);
+                    tunedLights++;
+                }
+            }
+
+            // 3. Create / refresh persistent ACES Tonemapping Global Volume asset so faces & paper never clip to white!
+            EnsureGlobalPostProcessingVolume();
+
+            // 4. Restroom zero-conflict placement: Chloe at right-hand 3rd mirror (MirrorFrame_1 at x = -6.15)
+            //    and strip stale WorldPropInteractable from MirrorFrame_1 & Sink_1 so ONLY Chloe occupies the 3rd mirror!
+            GameObject chloe = GameObject.Find("NPC_Washroom_Sink");
+            if (chloe != null)
+            {
+                chloe.transform.position = new Vector3(-6.15f, 0f, 29.32f);
+                chloe.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                EditorUtility.SetDirty(chloe.transform);
+            }
+            StripWorldProp("MirrorFrame_1");
+            StripWorldProp("Sink_1");
+
+            // 5. Ground hovering NPCs (NPC_Lobby_Chat1, NPC_ExamStudent_A2, NPC_ExamStudent_C4, etc.) cleanly to y = 0.00f!
+            int groundedNpcs = 0;
+            foreach (GameObject go in Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+            {
+                if (!go.name.StartsWith("NPC_")) continue;
+                Vector3 p = go.transform.position;
+                if (p.y > 0.004f && p.y < 0.25f)
+                {
+                    go.transform.position = new Vector3(p.x, 0f, p.z);
+                    EditorUtility.SetDirty(go.transform);
+                    groundedNpcs++;
+                }
+            }
+
+            // 6. Idempotent Exam Hall seat swap: place Kai (Sakurada_Fumiriya) at B1 (left of player B2)
+            //    and Nadia (Darkness_Shibu) at B2 (which shifts into empty A1 when player sits at B2!).
+            GameObject seatB1 = GameObject.Find("NPC_ExamStudent_B1");
+            GameObject seatB2 = GameObject.Find("NPC_ExamStudent_B2");
+            if (seatB1 != null && seatB2 != null)
+            {
+                Object srcB1 = PrefabUtility.GetCorrespondingObjectFromSource(seatB1);
+                Object srcB2 = PrefabUtility.GetCorrespondingObjectFromSource(seatB2);
+                string n1 = srcB1 != null ? srcB1.name : "";
+                string n2 = srcB2 != null ? srcB2.name : "";
+                if (n1.Contains("Darkness_Shibu") && n2.Contains("Sakurada_Fumiriya"))
+                {
+                    Vector3 pos1 = seatB1.transform.position;
+                    Quaternion rot1 = seatB1.transform.rotation;
+                    seatB1.transform.position = seatB2.transform.position;
+                    seatB1.transform.rotation = seatB2.transform.rotation;
+                    seatB2.transform.position = pos1;
+                    seatB2.transform.rotation = rot1;
+
+                    seatB1.name = "NPC_ExamStudent_B2";
+                    seatB2.name = "NPC_ExamStudent_B1";
+                    EditorUtility.SetDirty(seatB1);
+                    EditorUtility.SetDirty(seatB2);
+                    Debug.Log("[ExamPanicGameplaySetup] Swapped B1 (Sakurada_Fumiriya -> Kai) <-> B2 (Darkness_Shibu -> Nadia) for 100% seat-to-face match!");
+                }
+            }
+
+            Debug.Log($"[ExamPanicGameplaySetup] Applied World Polish v8: calibrated {tunedLights} lights + ACES Global Volume, grounded {groundedNpcs} hovering NPCs, separated Washroom Mirror 1 Pep Talk from Chloe at right-hand Mirror 3, and matched all 27 VRM portraits!");
+        }
+
+        private static void StripWorldProp(string objectName)
+        {
+            GameObject go = GameObject.Find(objectName);
+            if (go == null) return;
+            WorldPropInteractable wp = go.GetComponent<WorldPropInteractable>();
+            if (wp != null) Object.DestroyImmediate(wp);
+        }
+
+        private static void EnsureGlobalPostProcessingVolume()
+        {
+            const string profilePath = "Assets/Settings/WestwoodPostProfile.asset";
+            if (!AssetDatabase.IsValidFolder("Assets/Settings"))
+                AssetDatabase.CreateFolder("Assets", "Settings");
+
+            VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, profilePath);
+            }
+
+            if (!profile.TryGet<Tonemapping>(out var tone))
+                tone = profile.Add<Tonemapping>(true);
+            tone.active = true;
+            tone.mode.overrideState = true;
+            tone.mode.value = TonemappingMode.ACES;
+
+            if (!profile.TryGet<ColorAdjustments>(out var colorAdj))
+                colorAdj = profile.Add<ColorAdjustments>(true);
+            colorAdj.active = true;
+            colorAdj.postExposure.overrideState = true;
+            colorAdj.postExposure.value = 0.12f;
+            colorAdj.contrast.overrideState = true;
+            colorAdj.contrast.value = 8f;
+            colorAdj.saturation.overrideState = true;
+            colorAdj.saturation.value = 7f;
+
+            if (!profile.TryGet<Bloom>(out var bloom))
+                bloom = profile.Add<Bloom>(true);
+            bloom.active = true;
+            bloom.threshold.overrideState = true;
+            bloom.threshold.value = 1.35f;
+            bloom.intensity.overrideState = true;
+            bloom.intensity.value = 0.10f;
+            bloom.scatter.overrideState = true;
+            bloom.scatter.value = 0.48f;
+
+            if (!profile.TryGet<Vignette>(out var vig))
+                vig = profile.Add<Vignette>(true);
+            vig.active = true;
+            vig.intensity.overrideState = true;
+            vig.intensity.value = 0.10f;
+            vig.smoothness.overrideState = true;
+            vig.smoothness.value = 0.42f;
+
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+
+            GameObject volObj = GameObject.Find("Westwood_GlobalPostVolume");
+            if (volObj == null) volObj = new GameObject("Westwood_GlobalPostVolume");
+            Volume vol = EnsureComp<Volume>(volObj);
+            vol.isGlobal = true;
+            vol.priority = 10f;
+            vol.weight = 1f;
+            vol.sharedProfile = profile;
+            EditorUtility.SetDirty(vol);
+        }
+
+        private static void MoveSceneObject(string name, Vector3 pos)
+        {
+            GameObject go = GameObject.Find(name);
+            if (go != null) go.transform.position = pos;
+        }
+
+        private static void FixGraphicPlaqueAspect(string plaqueName, float w, float h)
+        {
+            GameObject root = GameObject.Find(plaqueName);
+            if (root == null) return;
+            Transform face = root.transform.Find("GraphicFace");
+            if (face != null) face.localScale = new Vector3(w, h, 1f);
+            Transform frame = root.transform.Find("FrameBody");
+            if (frame != null) frame.localScale = new Vector3(w + 0.04f, h + 0.04f, frame.localScale.z);
         }
 
         private static int WireWorldProp(string objectName, WorldPropActionKind kind, string prompt,

@@ -11,6 +11,14 @@ namespace ExamPanic.Gameplay
         ExamCheating
     }
 
+    public enum VoicePriority
+    {
+        AmbientStare = 0,
+        NpcInteract = 1,
+        StoryAndEasterEgg = 2,
+        ExamCritical = 3
+    }
+
     /// <summary>
     /// Full Dynamic Zone & State Audio Engine (WebGL-safe):
     /// - Smooth dual-deck music crossfader switching automatically between:
@@ -81,6 +89,13 @@ namespace ExamPanic.Gameplay
 
         private AudioSource sfxSource;
         private AudioSource voiceSource;
+        private AudioSource spatialVoiceSource;
+        private Transform spatialVoiceEmitterTr;
+        private Transform activeSpatialSpeakerTr;
+        private Vector3 activeSpatialFallbackPos;
+        private VoicePriority activeVoicePriority = VoicePriority.AmbientStare;
+        private float voiceGraceTimer;
+        private bool blackoutAudioMuted;
         private AudioSource ambienceSource;
         private AudioSource bgmSourceA;
         private AudioSource bgmSourceB;
@@ -97,6 +112,17 @@ namespace ExamPanic.Gameplay
 
         public MusicMood CurrentMood => currentMood;
         public bool IsPlayerInCorridorZone { get; private set; } = true;
+        public bool IsVoiceActuallyPlaying =>
+            (voiceSource != null && voiceSource.isPlaying) ||
+            (spatialVoiceSource != null && spatialVoiceSource.isPlaying);
+
+        /// <summary>True while any voice is playing OR during the 0.8s post-voice grace gap so Washroom/hallway voices NEVER overlap or back-to-back collide.</summary>
+        public bool IsVoiceBusy => IsVoiceActuallyPlaying || voiceGraceTimer > 0f;
+
+        public void SetBlackoutAudioSilence(bool silent)
+        {
+            blackoutAudioMuted = silent;
+        }
 
         private void Awake()
         {
@@ -112,6 +138,20 @@ namespace ExamPanic.Gameplay
             ambienceSource = CreateChannel(true);
             bgmSourceA     = CreateChannel(true);
             bgmSourceB     = CreateChannel(true);
+
+            // Dedicated 3D Spatial Voice Emitter for campus NPCs (distance + directional facing falloff!)
+            GameObject spGO = new GameObject("SpatialVoiceEmitter_3D");
+            spGO.transform.SetParent(transform, false);
+            spatialVoiceEmitterTr = spGO.transform;
+            spatialVoiceSource = spGO.AddComponent<AudioSource>();
+            spatialVoiceSource.playOnAwake = false;
+            spatialVoiceSource.loop = false;
+            spatialVoiceSource.spatialBlend = 1.0f;
+            spatialVoiceSource.rolloffMode = AudioRolloffMode.Linear;
+            spatialVoiceSource.minDistance = 1.8f;
+            spatialVoiceSource.maxDistance = 12.0f;
+            spatialVoiceSource.dopplerLevel = 0f;
+            spatialVoiceSource.spread = 35f;
 
             BuildProceduralFallbacks();
         }
@@ -139,9 +179,18 @@ namespace ExamPanic.Gameplay
 
             float dt = Time.unscaledDeltaTime;
 
-            // 1. Voice ducking: smoothly duck music & corridor chatter while an NPC speaks!
-            float targetDuck = (voiceSource != null && voiceSource.isPlaying) ? 0.45f : 1.0f;
-            voiceDuckFactor = Mathf.MoveTowards(voiceDuckFactor, targetDuck, dt * 3.5f);
+            // 1. Update live 3D spatial NPC voice emitter position, distance rolloff & facing attenuation!
+            UpdateSpatialVoiceAttenuation();
+
+            // 1a. Maintain 0.8s post-clip grace timer after any voice ends so nearby NPCs never pile onto the tail of a line
+            if (IsVoiceActuallyPlaying)
+                voiceGraceTimer = 0.80f;
+            else if (voiceGraceTimer > 0f)
+                voiceGraceTimer = Mathf.Max(0f, voiceGraceTimer - dt);
+
+            // 1b. Voice ducking: smoothly duck music & corridor chatter while ANY voice speaks!
+            float targetDuck = blackoutAudioMuted ? 0.04f : (IsVoiceActuallyPlaying ? 0.42f : 1.0f);
+            voiceDuckFactor = Mathf.MoveTowards(voiceDuckFactor, targetDuck, dt * (blackoutAudioMuted ? 8.5f : 3.5f));
 
             // 2. Determine live spatial zone (Corridor/Lobby vs Inside a Room!)
             bool inCorridor = IsPositionInCorridorOrLobby(playerTransform != null ? playerTransform.position : Vector3.zero);
@@ -264,43 +313,146 @@ namespace ExamPanic.Gameplay
         public void PlayBGM(bool isExamPhase) { /* Driven automatically by live zone & state in Update() */ }
         public void StopBGM() => SwitchMusicMood(MusicMood.None);
 
-        // ==================== SPOKEN NPC VOICE CLIPS ====================
+        // ==================== SPOKEN NPC & PLAYER VOICE CLIPS (3D SPATIAL + ZERO OVERLAP) ====================
 
-        public void PlayVoice(AudioClip clip)
+        private void UpdateSpatialVoiceAttenuation()
         {
-            if (clip == null || voiceSource == null) return;
-            voiceSource.Stop();
+            if (spatialVoiceSource == null || !spatialVoiceSource.isPlaying || spatialVoiceEmitterTr == null) return;
+
+            Vector3 worldPos = activeSpatialSpeakerTr != null
+                ? activeSpatialSpeakerTr.position + Vector3.up * 1.45f
+                : activeSpatialFallbackPos;
+            spatialVoiceEmitterTr.position = worldPos;
+
+            Transform listener = Camera.main != null ? Camera.main.transform : playerTransform;
+            if (listener == null)
+            {
+                spatialVoiceSource.volume = voiceVolume;
+                return;
+            }
+
+            Vector3 toSpeaker = worldPos - listener.position;
+            float dist = toSpeaker.magnitude;
+
+            // Smooth distance fade: 100% up to 1.8m, smoothly fades to 0% by 11.2m (identical on PC & WebGL!)
+            float normDist = Mathf.Clamp01((dist - 1.8f) / 9.4f);
+            float distGain = (1f - normDist) * (1f - normDist);
+
+            // Smooth directional facing fade: turning away or walking past softens the NPC's voice naturally!
+            float dirGain = 1.0f;
+            if (dist > 0.6f)
+            {
+                float dot = Vector3.Dot(listener.forward, toSpeaker / dist); // +1 facing speaker, -1 walking away
+                float facing01 = Mathf.InverseLerp(-0.6f, 0.45f, dot);
+                dirGain = Mathf.Lerp(0.46f, 1.0f, facing01);
+            }
+
+            spatialVoiceSource.volume = voiceVolume * distGain * dirGain;
+        }
+
+        public void StopAllVoices()
+        {
+            if (voiceSource != null && voiceSource.isPlaying) voiceSource.Stop();
+            if (spatialVoiceSource != null && spatialVoiceSource.isPlaying) spatialVoiceSource.Stop();
+            activeSpatialSpeakerTr = null;
+            voiceGraceTimer = 0f;
+        }
+
+        private bool CanPreemptActiveVoice(VoicePriority requested)
+        {
+            if (!IsVoiceActuallyPlaying)
+            {
+                // During the short post-clip grace window, block ambient stare lines while allowing explicit interactions/story
+                if (voiceGraceTimer > 0f && requested == VoicePriority.AmbientStare) return false;
+                return true;
+            }
+            // Ambient stare reactions NEVER cut off or overlap any active voice!
+            if (requested == VoicePriority.AmbientStare) return false;
+            // Normal NPC banter NEVER interrupts Story, Easter Eggs (Pep Talk / Blackout), or Exam Critical lines!
+            if (requested == VoicePriority.NpcInteract && activeVoicePriority >= VoicePriority.StoryAndEasterEgg) return false;
+            // Higher or equal priority cleanly replaces active voice
+            return requested >= activeVoicePriority;
+        }
+
+        public bool PlayVoice(AudioClip clip, VoicePriority priority = VoicePriority.NpcInteract)
+        {
+            if (clip == null || voiceSource == null) return false;
+            if (!CanPreemptActiveVoice(priority)) return false;
+
+            StopAllVoices();
+            activeVoicePriority = priority;
             voiceSource.clip = clip;
             voiceSource.volume = voiceVolume;
             voiceSource.Play();
+            return true;
         }
 
-        public bool PlayNamedVoice(string key)
+        public bool PlayVoiceAt(AudioClip clip, Transform speaker, VoicePriority priority = VoicePriority.NpcInteract)
         {
-            if (string.IsNullOrEmpty(key) || castVoices == null) return false;
+            if (clip == null) return false;
+            if (speaker == null || spatialVoiceSource == null) return PlayVoice(clip, priority);
+            if (!CanPreemptActiveVoice(priority)) return false;
+
+            StopAllVoices();
+            activeVoicePriority = priority;
+            activeSpatialSpeakerTr = speaker;
+            activeSpatialFallbackPos = speaker.position + Vector3.up * 1.45f;
+            spatialVoiceEmitterTr.position = activeSpatialFallbackPos;
+            spatialVoiceSource.clip = clip;
+            UpdateSpatialVoiceAttenuation();
+            spatialVoiceSource.Play();
+            return true;
+        }
+
+        private AudioClip FindNamedVoiceClip(string key)
+        {
+            if (string.IsNullOrEmpty(key) || castVoices == null) return null;
             for (int i = 0; i < castVoices.Count; i++)
             {
                 if (string.Equals(castVoices[i].key, key, System.StringComparison.OrdinalIgnoreCase) && castVoices[i].clip != null)
-                {
-                    PlayVoice(castVoices[i].clip);
-                    return true;
-                }
+                    return castVoices[i].clip;
             }
-            return false;
+            return null;
         }
 
-        public void PlayVoiceKaiBottleAsk()    => PlayVoice(voiceKaiBottleAsk);
-        public void PlayVoiceKaiBottleThanks() => PlayVoice(voiceKaiBottleThanks);
-        public void PlayVoiceKaiExamFavor()    => PlayVoice(voiceKaiExamFavor);
-        public void PlayVoiceLibraryAsk()      => PlayVoice(voiceLibraryAsk);
-        public void PlayVoiceLibraryThanks()   => PlayVoice(voiceLibraryThanks);
-        public void PlayVoiceTeacherStart()    => PlayVoice(voiceTeacherStart);
-        public void PlayVoiceTeacherPass()     => PlayVoice(voiceTeacherPass);
-        public void PlayVoiceTeacherWarning()  => PlayVoice(voiceTeacherWarning);
-        public void PlayVoiceTeacherOverdue()  => PlayVoice(voiceTeacherOverdue);
-        public void PlayVoiceTeacherCaught()   => PlayVoice(voiceTeacherCaught);
-        public void PlayVoiceSterlingRush()    => PlayNamedVoice("sterling_rush");
-        public void PlayVoiceMayaWhisper()     => PlayNamedVoice("maya_whisper");
+        public bool PlayNamedVoice(string key, VoicePriority priority = VoicePriority.NpcInteract)
+        {
+            AudioClip clip = FindNamedVoiceClip(key);
+            return clip != null && PlayVoice(clip, priority);
+        }
+
+        public bool PlayNamedVoiceAt(string key, Transform speaker, VoicePriority priority = VoicePriority.NpcInteract)
+        {
+            AudioClip clip = FindNamedVoiceClip(key);
+            return clip != null && PlayVoiceAt(clip, speaker, priority);
+        }
+
+        /// <summary>Plays a player-character ElevenLabs recording using the single consistent Boy (Liam) or Girl (Jessica) voice actor.</summary>
+        public bool PlayPlayerVoice(string baseKey, VoicePriority priority = VoicePriority.StoryAndEasterEgg)
+        {
+            if (string.IsNullOrEmpty(baseKey)) return false;
+            string suffix = PlayerProfileManager.IsGirl ? "_girl" : "_boy";
+            return PlayNamedVoice(baseKey + suffix, priority);
+        }
+
+        private Transform FindNamedNpcTransform(string npcName)
+        {
+            GameObject go = GameObject.Find(npcName);
+            return go != null ? go.transform : null;
+        }
+
+        public void PlayVoiceKaiBottleAsk(Transform speaker = null)    => PlayVoiceAt(voiceKaiBottleAsk,    speaker ?? FindNamedNpcTransform("NPC_Class102_Cram1"), VoicePriority.NpcInteract);
+        public void PlayVoiceKaiBottleThanks(Transform speaker = null) => PlayVoiceAt(voiceKaiBottleThanks, speaker ?? FindNamedNpcTransform("NPC_Class102_Cram1"), VoicePriority.NpcInteract);
+        public void PlayVoiceKaiExamFavor(Transform speaker = null)    => PlayVoiceAt(voiceKaiExamFavor,    speaker ?? FindNamedNpcTransform("NPC_ExamStudent_B1"), VoicePriority.NpcInteract);
+        public void PlayVoiceLibraryAsk(Transform speaker = null)      => PlayVoiceAt(voiceLibraryAsk,      speaker ?? FindNamedNpcTransform("NPC_Library_Studier"), VoicePriority.NpcInteract);
+        public void PlayVoiceLibraryThanks(Transform speaker = null)   => PlayVoiceAt(voiceLibraryThanks,   speaker ?? FindNamedNpcTransform("NPC_Library_Studier"), VoicePriority.NpcInteract);
+        public void PlayVoiceTeacherStart()    => PlayVoiceAt(voiceTeacherStart,   InvigilatorAI.Instance != null ? InvigilatorAI.Instance.transform : null, VoicePriority.ExamCritical);
+        public void PlayVoiceTeacherPass()     => PlayVoiceAt(voiceTeacherPass,    InvigilatorAI.Instance != null ? InvigilatorAI.Instance.transform : null, VoicePriority.ExamCritical);
+        public void PlayVoiceTeacherWarning()  => PlayVoiceAt(voiceTeacherWarning, InvigilatorAI.Instance != null ? InvigilatorAI.Instance.transform : null, VoicePriority.ExamCritical);
+        public void PlayVoiceTeacherOverdue()  => PlayVoiceAt(voiceTeacherOverdue, InvigilatorAI.Instance != null ? InvigilatorAI.Instance.transform : null, VoicePriority.ExamCritical);
+        public void PlayVoiceTeacherCaught()   => PlayVoiceAt(voiceTeacherCaught,  InvigilatorAI.Instance != null ? InvigilatorAI.Instance.transform : null, VoicePriority.ExamCritical);
+        public void PlayVoiceSterlingRush()    => PlayNamedVoice("sterling_rush", VoicePriority.StoryAndEasterEgg);
+        public void PlayVoiceMayaWhisper()     => PlayNamedVoiceAt("maya_whisper", FindNamedNpcTransform("NPC_ExamStudent_B3"), VoicePriority.NpcInteract);
 
         // ==================== SFX ====================
 

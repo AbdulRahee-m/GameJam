@@ -16,6 +16,8 @@ namespace ExamPanic.Gameplay
         [Header("Character Identity")]
         public string characterName = "Student";
         public string roleTitle = "Classmate";
+        [Tooltip("Exact 3D VRM model key (e.g. 'Sendagaya_Shibu') so dialogue portraits ALWAYS match this NPC's exact 3D face!")]
+        public string vrmModelKey = "";
 
         [Header("Voice Lines & Captions")]
         public string primaryVoiceKey = "";
@@ -138,9 +140,19 @@ namespace ExamPanic.Gameplay
             TriggerReaction(false);
         }
 
+        public void PauseAutoStare(float seconds)
+        {
+            stareTimer = 0f;
+            autoCooldown = Mathf.Max(autoCooldown, seconds);
+        }
+
         public void TriggerExternalReaction(string voiceKey, string captionLine, bool angry)
         {
-            autoCooldown = Mathf.Max(autoCooldown, 7f);
+            // Never interrupt or talk over an active Story/EasterEgg/Exam voice (e.g. Washroom Mirror Pep Talk!)
+            if (AudioManager.Instance != null && AudioManager.Instance.IsVoiceActuallyPlaying)
+                return;
+
+            autoCooldown = Mathf.Max(autoCooldown, 8.5f);
             facePlayerTimer = 3.2f;
             if (npcAnim != null)
                 npcAnim.TriggerStudentReaction(angry ? StudentReactionPose.AngryShout : StudentReactionPose.FriendlyWave, 2.8f);
@@ -151,10 +163,10 @@ namespace ExamPanic.Gameplay
             else
                 SchoolAtmosphereAndVFX.Instance?.BurstSparkles(vfxPos);
 
-            if (!AudioManager.Instance || !AudioManager.Instance.PlayNamedVoice(voiceKey))
+            if (AudioManager.Instance == null || !AudioManager.Instance.PlayNamedVoiceAt(voiceKey, transform, VoicePriority.NpcInteract))
                 AudioManager.Instance?.PlayDialogueBlip();
 
-            DialogueUI.Instance?.ShowInnerThought(characterName.ToUpperInvariant(), captionLine, 3.8f);
+            DialogueUI.Instance?.ShowInnerThought(characterName.ToUpperInvariant(), captionLine, 3.8f, vrmModelKey);
         }
 
         private void Update()
@@ -202,8 +214,14 @@ namespace ExamPanic.Gameplay
             if (mainCam == null) mainCam = Camera.main;
             if (playerTr == null || mainCam == null) return;
 
-            // Pause auto-stare triggers while a puzzle/UI owns focus
+            // Pause auto-stare triggers while a puzzle/UI owns focus OR another voice/dialogue is already active!
             if (GameFlowManager.Instance != null && !GameFlowManager.Instance.IsPlayerMovementAllowed())
+            {
+                stareTimer = 0f;
+                return;
+            }
+            if ((AudioManager.Instance != null && AudioManager.Instance.IsVoiceBusy) ||
+                (DialogueUI.Instance != null && DialogueUI.Instance.IsAnyDialogueVisible))
             {
                 stareTimer = 0f;
                 return;
@@ -216,8 +234,16 @@ namespace ExamPanic.Gameplay
             if (dist <= stareDistance)
             {
                 float dot = Vector3.Dot(mainCam.transform.forward, fromCam.normalized);
-                // Trigger either when staring directly at them (dot > 0.68) OR crowding super close (< 1.55m)!
-                if (dot >= 0.68f || dist <= 1.55f)
+                // Require direct eye-line focus (dot >= 0.80) AND clear line of sight (no wall/stall occlusion!)
+                bool hasSight = dot >= 0.80f;
+                if (hasSight && Physics.Linecast(mainCam.transform.position, npcChest, out RaycastHit blockHit, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (!blockHit.transform.IsChildOf(transform) && blockHit.transform != transform &&
+                        (playerTr == null || !blockHit.transform.IsChildOf(playerTr)))
+                        hasSight = false;
+                }
+
+                if (hasSight)
                 {
                     stareTimer += dt;
                     if (stareTimer >= stareSecondsRequired)
@@ -229,7 +255,7 @@ namespace ExamPanic.Gameplay
                 }
                 else
                 {
-                    stareTimer = Mathf.Max(0f, stareTimer - dt * 1.5f);
+                    stareTimer = Mathf.Max(0f, stareTimer - dt * 1.6f);
                 }
             }
             else
@@ -240,6 +266,9 @@ namespace ExamPanic.Gameplay
 
         private void TriggerReaction(bool fromStare)
         {
+            VoicePriority prio = fromStare ? VoicePriority.AmbientStare : VoicePriority.NpcInteract;
+            if (fromStare && AudioManager.Instance != null && AudioManager.Instance.IsVoiceBusy) return;
+
             interactionCount++;
             bool useSecond = interactionCount >= 2 && !string.IsNullOrEmpty(secondaryLine);
 
@@ -259,12 +288,12 @@ namespace ExamPanic.Gameplay
             else
                 SchoolAtmosphereAndVFX.Instance?.BurstSparkles(vfxPos);
 
-            bool played = AudioManager.Instance != null && AudioManager.Instance.PlayNamedVoice(vKey);
+            bool played = AudioManager.Instance != null && AudioManager.Instance.PlayNamedVoiceAt(vKey, transform, prio);
             if (!played)
                 AudioManager.Instance?.PlayDialogueBlip();
 
             string header = characterName.ToUpperInvariant();
-            DialogueUI.Instance?.ShowInnerThought(header, line, 4.1f);
+            DialogueUI.Instance?.ShowInnerThought(header, line, 4.1f, vrmModelKey);
 
             if (fromStare && isAngryReaction)
                 ObjectiveHUD.Instance?.ShowToast($"{characterName}: \"{line}\"", 3.0f);

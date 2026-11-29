@@ -128,6 +128,8 @@ namespace ExamPanic.Gameplay
             if (GetComponent<SchoolAtmosphereAndVFX>() == null) gameObject.AddComponent<SchoolAtmosphereAndVFX>();
             if (GetComponent<FirstPersonCarryRig>() == null) gameObject.AddComponent<FirstPersonCarryRig>();
             if (GetComponent<PrincipalOfficeStealth>() == null) gameObject.AddComponent<PrincipalOfficeStealth>();
+            if (GetComponent<CampusEasterEggs>() == null) gameObject.AddComponent<CampusEasterEggs>();
+            if (GetComponent<VRMFaceLightingTuner>() == null) gameObject.AddComponent<VRMFaceLightingTuner>();
             if (GetComponent<NeighborPeekOverlayUI>() == null) gameObject.AddComponent<NeighborPeekOverlayUI>();
             if (GetComponent<ExamPhaseController>() == null) gameObject.AddComponent<ExamPhaseController>();
         }
@@ -203,6 +205,7 @@ namespace ExamPanic.Gameplay
             TodayConfig.ApplyToSceneDoors();
             PrepPuzzleUI.Instance?.ResetForNewRun(CurrentDeal);
             PrincipalOfficeStealth.Instance?.ResetForNewRun();
+            CampusEasterEggs.Instance?.ResetForNewRun();
             PrepInteractable.ResetLibraryCartPlacements();
             FirstPersonCarryRig.Instance?.RefreshCarryVisuals();
 
@@ -317,27 +320,27 @@ namespace ExamPanic.Gameplay
             {
                 openingLines = new[]
                 {
-                    new DialogueLine("TESSA", "Hey, wake up! The first final exam starts in five minutes!"),
-                    new DialogueLine("YOU", "Five minutes?! I slept through the whole semester!"),
-                    new DialogueLine("YOU", "Wait... Ms. Nair leaves today's paper slip on her desk in Room 102. If I move fast, I might actually survive this.")
+                    new DialogueLine("TESSA", "Hey, wake up! The first final exam starts in five minutes!", "", false, "AvatarSample_A"),
+                    new DialogueLine("YOU", "Five minutes?! I slept through the whole semester!", "player_day1_a", true),
+                    new DialogueLine("YOU", "Wait... Ms. Nair leaves today's paper slip on her desk in Room 102. If I move fast, I might actually survive this.", "player_day1_b", true)
                 };
             }
             else if (day == 2)
             {
                 openingLines = new[]
                 {
-                    new DialogueLine("TESSA", $"Day two already, and Principal Hale tightened the rules: {noticeName}."),
-                    new DialogueLine("TESSA", closedStr),
-                    new DialogueLine("YOU", "Got it. Time to get creative before Mr. Sterling locks those exam doors.")
+                    new DialogueLine("TESSA", $"Day two already, and Principal Hale tightened the rules: {noticeName}.", "", false, "AvatarSample_A"),
+                    new DialogueLine("TESSA", closedStr, "", false, "AvatarSample_A"),
+                    new DialogueLine("YOU", "Got it. Time to get creative before Mr. Sterling locks those exam doors.", "player_day2", true)
                 };
             }
             else
             {
                 openingLines = new[]
                 {
-                    new DialogueLine("TESSA", $"Final day of exams! Today's notice is {noticeName}."),
-                    new DialogueLine("TESSA", closedStr),
-                    new DialogueLine("YOU", "Pass this last paper and I graduate from Westwood. Let's make these five minutes count!")
+                    new DialogueLine("TESSA", $"Final day of exams! Today's notice is {noticeName}.", "", false, "AvatarSample_A"),
+                    new DialogueLine("TESSA", closedStr, "", false, "AvatarSample_A"),
+                    new DialogueLine("YOU", "Pass this last paper and I graduate from Westwood. Let's make these five minutes count!", "player_day3", true)
                 };
             }
 

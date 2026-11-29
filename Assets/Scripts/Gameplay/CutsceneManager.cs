@@ -303,15 +303,18 @@ namespace ExamPanic.Gameplay
             storyboardRoot.transform.SetParent(go.transform, false);
             Stretch(storyboardRoot);
 
-            // Soft zoomed comic echo in background for cinematic atmosphere
+            // Soft zoomed comic echo in background (locked 16:9 EnvelopeParent so it never stretches!)
             GameObject echoGO = new GameObject("BackdropArtEcho");
             echoGO.transform.SetParent(storyboardRoot.transform, false);
             RectTransform eRt = echoGO.AddComponent<RectTransform>();
-            eRt.anchorMin = new Vector2(-0.08f, -0.08f);
-            eRt.anchorMax = new Vector2( 1.08f,  1.08f);
+            eRt.anchorMin = Vector2.zero;
+            eRt.anchorMax = Vector2.one;
             eRt.offsetMin = Vector2.zero; eRt.offsetMax = Vector2.zero;
             bgArtEcho = echoGO.AddComponent<RawImage>();
             bgArtEcho.color = new Color(0.24f, 0.34f, 0.52f, 0.30f);
+            AspectRatioFitter echoArf = echoGO.AddComponent<AspectRatioFitter>();
+            echoArf.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            echoArf.aspectRatio = 16f / 9f;
 
             // Subtle dark navy vignette wash over echo
             GameObject scrim = new GameObject("VignetteWash");
@@ -347,6 +350,9 @@ namespace ExamPanic.Gameplay
             aiRt.anchorMin = Vector2.zero; aiRt.anchorMax = Vector2.one;
             aiRt.offsetMin = new Vector2(4f, 4f); aiRt.offsetMax = new Vector2(-4f, -4f);
             comicArtDisplay = artImg.AddComponent<RawImage>();
+            AspectRatioFitter artArf = artImg.AddComponent<AspectRatioFitter>();
+            artArf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            artArf.aspectRatio = 16f / 9f;
 
             // Brass Paperclip pinned at Top-Left corner
             GameObject clip = new GameObject("BrassPaperclip");

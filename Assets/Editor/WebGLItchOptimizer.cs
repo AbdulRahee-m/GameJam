@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace ExamPanic.EditorTools
@@ -215,6 +216,15 @@ namespace ExamPanic.EditorTools
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 Debug.Log($"[WebGLItchOptimizer] Added {added} runtime shader(s) to GraphicsSettings.m_AlwaysIncludedShaders for WebGL.");
             }
+        }
+
+        [MenuItem("Exam Panic/Apply World Polish v9 & Build WebGL for itch.io")]
+        public static void ApplyV9AndBuildWebGL()
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            EditorSceneManager.OpenScene(MainScenePath, OpenSceneMode.Single);
+            ExamPanicGameplaySetup.WireGameplayIntoActiveScene();
+            BuildWebGLForItch();
         }
 
         [MenuItem("Exam Panic/Build WebGL for itch.io")]

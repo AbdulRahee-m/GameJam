@@ -118,6 +118,8 @@ namespace ExamPanic.Gameplay
             if (canvas != null) canvas.gameObject.SetActive(false);
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
+            // Arm Principal's Office return-path blackout scare now that the player actually snooped on the laptop!
+            CampusEasterEggs.Instance?.NotifyPrincipalLaptopUsed();
         }
 
         private void OnClickDesk(string seatCode)
@@ -278,7 +280,7 @@ namespace ExamPanic.Gameplay
             if (feedbackBannerText != null)
             {
                 feedbackBannerText.text = msg;
-                feedbackBannerText.color = error ? new Color(1f, 0.56f, 0.52f) : new Color(0.52f, 0.94f, 0.68f);
+                feedbackBannerText.color = error ? AcademyUIArt.AlertRed : AcademyUIArt.SageGreen;
             }
         }
 
@@ -309,37 +311,62 @@ namespace ExamPanic.Gameplay
                 float heat = StudentRegistry.SeatPatrolHeat[i];
 
                 Color fill;
+                Color border;
+                Color topCol;
+                Color nmCol;
                 if (sp.IsPlayerSeat)
-                    fill = new Color(0.14f, 0.42f, 0.68f, 1f); // Blue = You
+                {
+                    fill = new Color(0.114f, 0.302f, 0.478f, 1f); // Refined Academy Blue = You
+                    border = isSel ? AcademyUIArt.PostItYellow : new Color(0.114f, 0.302f, 0.478f, 1f);
+                    topCol = new Color(0.84f, 0.92f, 1f);
+                    nmCol = Color.white;
+                }
                 else if (isTop)
-                    fill = new Color(0.84f, 0.66f, 0.28f, 1f); // Gold = Top Student
+                {
+                    fill = new Color(1.00f, 0.961f, 0.867f, 1f); // Soft Warm Amber Tint = Top Student
+                    border = AcademyUIArt.PostItYellow;
+                    topCol = new Color(0.62f, 0.42f, 0.08f);
+                    nmCol = AcademyUIArt.InkDark;
+                }
                 else if (heat >= 0.72f)
-                    fill = new Color(0.42f, 0.16f, 0.18f, 1f); // Red = Front High Patrol
+                {
+                    fill = new Color(0.996f, 0.949f, 0.945f, 1f); // Soft Rose Tint = High Patrol
+                    border = isSel ? AcademyUIArt.PostItYellow : new Color(0.90f, 0.72f, 0.70f);
+                    topCol = AcademyUIArt.AlertRed;
+                    nmCol = AcademyUIArt.InkDark;
+                }
                 else if (heat <= 0.35f)
-                    fill = new Color(0.13f, 0.34f, 0.25f, 1f); // Green = Safe Back Corner
+                {
+                    fill = new Color(0.929f, 0.976f, 0.953f, 1f); // Soft Mint Tint = Safe Back Corner
+                    border = isSel ? AcademyUIArt.PostItYellow : new Color(0.66f, 0.84f, 0.75f);
+                    topCol = AcademyUIArt.SageGreen;
+                    nmCol = AcademyUIArt.InkDark;
+                }
                 else
-                    fill = new Color(0.13f, 0.23f, 0.36f, 1f); // Navy = Standard
+                {
+                    fill = Color.white; // Crisp White Seat Card
+                    border = isSel ? AcademyUIArt.PostItYellow : (hasMir ? AcademyUIArt.SageGreen : AcademyUIArt.Hairline);
+                    topCol = AcademyUIArt.MutedSlate;
+                    nmCol = AcademyUIArt.InkDark;
+                }
 
-                Color border = isSel ? AcademyUIArt.PostItYellow : (hasMir ? new Color(0.45f, 0.94f, 0.68f) : AcademyUIArt.BrassGold);
-                seatBgs[i].sprite = AcademyUIArt.GetChamferedPanel(fill, border, 8, isSel ? 4 : 2);
+                seatBgs[i].sprite = AcademyUIArt.GetRoundedCard(fill, border, 10, isSel ? 3 : 2);
 
-                string tag = sp.IsPlayerSeat ? "YOUR SEAT"
+                string tag = sp.IsPlayerSeat ? "YOU"
                     : hasMir ? "MIRROR"
-                    : isTop ? $"TOP {sp.AveragePercent}%"
-                    : heat >= 0.72f ? $"{sp.AveragePercent}% RISK"
-                    : heat <= 0.35f ? $"{sp.AveragePercent}% SAFE"
+                    : isTop ? $"{sp.AveragePercent}% ★"
                     : $"{sp.AveragePercent}%";
 
-                seatTopTxts[i].text = $"{sp.SeatCode}   •   {tag}";
-                seatTopTxts[i].color = isTop ? AcademyUIArt.InkDark : new Color(0.92f, 0.94f, 0.96f);
+                seatTopTxts[i].text = $"{sp.SeatCode}  ·  {tag}";
+                seatTopTxts[i].color = topCol;
 
                 string roleSuffix = "";
                 if (inv != null && inv.BribedAnswerSeat == sp.SeatCode) roleSuffix = " [BRIBED]";
                 else if (inv != null && inv.BribedDistractionSeat == sp.SeatCode) roleSuffix = " [SCENE]";
                 else if (inv != null && inv.SneezerSeat == sp.SeatCode) roleSuffix = " [SNEEZE]";
 
-                seatNameTxts[i].text = (sp.IsPlayerSeat ? "YOU" : sp.Name) + roleSuffix;
-                seatNameTxts[i].color = isTop ? AcademyUIArt.InkDark : Color.white;
+                seatNameTxts[i].text = (sp.IsPlayerSeat ? PlayerProfileManager.PlayerName : sp.Name) + roleSuffix;
+                seatNameTxts[i].color = nmCol;
             }
 
             // Refresh Selected Classmate Card (Right Half)
@@ -357,9 +384,16 @@ namespace ExamPanic.Gameplay
             btnToggleMirrorTxt.text = selHasMir ? $"REMOVE MIRROR ({sel.SeatCode})" : $"PLACE MIRROR ({mirrors}/2)";
 
             if (portraitImg != null)
-                portraitImg.sprite = AcademyUIArt.GetSpeakerPortraitSprite(sel.IsPlayerSeat ? "YOU" : sel.Name);
+            {
+                portraitImg.sprite = AcademyUIArt.GetSpeakerPortraitSprite(
+                    sel.IsPlayerSeat ? "YOU" : sel.Name,
+                    sel.IsPlayerSeat ? "" : sel.VrmModelKey);
+                portraitImg.preserveAspect = true;
+            }
 
-            classmateNameText.text = sel.IsPlayerSeat ? $"YOU  •  Seat {sel.SeatCode}" : $"{sel.Name}  •  Seat {sel.SeatCode}";
+            classmateNameText.text = sel.IsPlayerSeat
+                ? $"{PlayerProfileManager.PlayerName}  •  Seat {sel.SeatCode}"
+                : $"{sel.Name}  •  Seat {sel.SeatCode}";
             paperMatchPillTxt.text = sel.IsPlayerSeat ? "YOUR PAPER" : (samePaper ? "SAME PAPER" : "OTHER PAPER");
             paperMatchPillBg.color = samePaper ? new Color(0.18f, 0.56f, 0.36f) : AcademyUIArt.AlertRed;
 
@@ -431,53 +465,76 @@ namespace ExamPanic.Gameplay
             bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
             bg.AddComponent<Image>().color = new Color(0.03f, 0.06f, 0.12f, 0.78f);
 
-            // Laptop Window Frame (Navy + Brass Gold)
+            // Academy-OS Laptop Window Frame (Westwood Atelier Design Board Panel 04!)
             GameObject win = new GameObject("LaptopWindow");
             win.transform.SetParent(go.transform, false);
             RectTransform wRt = win.AddComponent<RectTransform>();
             wRt.anchorMin = new Vector2(0.5f, 0.5f); wRt.anchorMax = new Vector2(0.5f, 0.5f);
             wRt.sizeDelta = new Vector2(1380f, 780f);
             Image wImg = win.AddComponent<Image>();
-            wImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 16, 4);
+            wImg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PaperMuted, AcademyUIArt.Hairline, 16, 2);
             wImg.type = Image.Type.Sliced;
 
-            // TOP BAR
-            MakeTxt(win.transform, "WinTitle", th.displayFont, 28, FontStyle.Bold, AcademyUIArt.PostItYellow,
-                TextAnchor.MiddleLeft, new Vector2(0.03f, 0.89f), new Vector2(0.42f, 0.97f)).text = "WESTWOOD SEATING & FAVORS";
+            // TOP OS TITLE BAR (Clean Ink Slate Header)
+            GameObject osBar = new GameObject("OSTitleBar");
+            osBar.transform.SetParent(win.transform, false);
+            RectTransform obRt = osBar.AddComponent<RectTransform>();
+            obRt.anchorMin = new Vector2(0f, 0.89f); obRt.anchorMax = new Vector2(1f, 1f);
+            obRt.offsetMin = Vector2.zero; obRt.offsetMax = Vector2.zero;
+            osBar.AddComponent<Image>().color = AcademyUIArt.Navy;
 
-            headerBudgetText = MakeTxt(win.transform, "Budget", th.uiFont, 19, FontStyle.Bold, AcademyUIArt.PaperCream,
-                TextAnchor.MiddleCenter, new Vector2(0.38f, 0.89f), new Vector2(0.71f, 0.97f));
+            // 3 Minimal Window Control Dots
+            Color[] dotCols = { AcademyUIArt.AlertRed, AcademyUIArt.PostItYellow, AcademyUIArt.SageGreen };
+            for (int d = 0; d < 3; d++)
+            {
+                GameObject dot = new GameObject($"OsDot_{d}");
+                dot.transform.SetParent(osBar.transform, false);
+                RectTransform dtRt = dot.AddComponent<RectTransform>();
+                dtRt.anchorMin = new Vector2(0.022f + d * 0.016f, 0.42f);
+                dtRt.anchorMax = new Vector2(0.032f + d * 0.016f, 0.58f);
+                dtRt.offsetMin = Vector2.zero; dtRt.offsetMax = Vector2.zero;
+                Image dImg = dot.AddComponent<Image>();
+                dImg.sprite = AcademyUIArt.GetRoundedPill(dotCols[d], dotCols[d], 10, 0);
+                dImg.raycastTarget = false;
+            }
+
+            MakeTxt(osBar.transform, "WinTitle", th.displayFont, 24, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleLeft, new Vector2(0.08f, 0f), new Vector2(0.42f, 1f)).text = "Westwood Seating Registry";
+
+            headerBudgetText = MakeTxt(osBar.transform, "Budget", th.uiFont, 17, FontStyle.Bold, new Color(0.80f, 0.84f, 0.90f),
+                TextAnchor.MiddleCenter, new Vector2(0.38f, 0f), new Vector2(0.71f, 1f));
 
             // Principal Return Timer Badge
             GameObject ptGO = new GameObject("PrincipalTimerBadge");
-            ptGO.transform.SetParent(win.transform, false);
+            ptGO.transform.SetParent(osBar.transform, false);
             RectTransform ptRt = ptGO.AddComponent<RectTransform>();
-            ptRt.anchorMin = new Vector2(0.72f, 0.90f); ptRt.anchorMax = new Vector2(0.89f, 0.96f);
+            ptRt.anchorMin = new Vector2(0.72f, 0.22f); ptRt.anchorMax = new Vector2(0.89f, 0.78f);
             ptRt.offsetMin = Vector2.zero; ptRt.offsetMax = Vector2.zero;
             principalTimerBg = ptGO.AddComponent<Image>();
-            principalTimerBg.color = new Color(0.16f, 0.48f, 0.34f);
-            principalTimerText = MakeTxt(ptGO.transform, "Txt", th.uiFont, 16, FontStyle.Bold, Color.white,
+            principalTimerBg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.SageGreen, AcademyUIArt.SageGreen, 14, 0);
+            principalTimerBg.type = Image.Type.Sliced;
+            principalTimerText = MakeTxt(ptGO.transform, "Txt", th.uiFont, 15, FontStyle.Bold, Color.white,
                 TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
 
             // Close Button
-            Button closeBtn = CreateButton(win.transform, "CloseBtn", th.uiFont, AcademyUIArt.AlertRed,
-                new Vector2(0.905f, 0.90f), new Vector2(0.975f, 0.96f), out Text closeLbl);
+            Button closeBtn = CreateButton(osBar.transform, "CloseBtn", th.uiFont, AcademyUIArt.AlertRed,
+                new Vector2(0.905f, 0.22f), new Vector2(0.978f, 0.78f), out Text closeLbl);
             closeLbl.text = "CLOSE";
             closeBtn.onClick.AddListener(Close);
 
-            // LEFT PANEL: 4x3 CLASSROOM DESK MAP
+            // LEFT PANEL: CLEAN AIRY 4x3 CLASSROOM DESK MAP
             GameObject leftPanel = new GameObject("LeftDeskMapPanel");
             leftPanel.transform.SetParent(win.transform, false);
             RectTransform lpRt = leftPanel.AddComponent<RectTransform>();
-            lpRt.anchorMin = new Vector2(0.025f, 0.11f); lpRt.anchorMax = new Vector2(0.555f, 0.86f);
+            lpRt.anchorMin = new Vector2(0.025f, 0.105f); lpRt.anchorMax = new Vector2(0.555f, 0.862f);
             lpRt.offsetMin = Vector2.zero; lpRt.offsetMax = Vector2.zero;
             Image lpImg = leftPanel.AddComponent<Image>();
-            lpImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.NavyDeep, AcademyUIArt.BrassGold, 12, 2);
+            lpImg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PaperCream, AcademyUIArt.Hairline, 12, 1);
             lpImg.type = Image.Type.Sliced;
 
-            MakeTxt(leftPanel.transform, "MapHdr", th.displayFont, 20, FontStyle.Bold, AcademyUIArt.PostItYellow,
+            MakeTxt(leftPanel.transform, "MapHdr", th.displayFont, 19, FontStyle.Bold, AcademyUIArt.InkDark,
                 TextAnchor.MiddleLeft, new Vector2(0.04f, 0.89f), new Vector2(0.65f, 0.97f)).text = "CLASSROOM DESK MAP — CLICK ANY DESK";
-            MakeTxt(leftPanel.transform, "Podium", th.uiFont, 14, FontStyle.Bold, new Color(0.75f, 0.84f, 0.94f),
+            MakeTxt(leftPanel.transform, "Podium", th.uiFont, 13, FontStyle.Bold, AcademyUIArt.MutedSlate,
                 TextAnchor.MiddleRight, new Vector2(0.60f, 0.89f), new Vector2(0.96f, 0.97f)).text = "PROCTOR PODIUM (FRONT)";
 
             // 4x3 Desk Tiles
@@ -513,9 +570,9 @@ namespace ExamPanic.Gameplay
             }
 
             // Legend Strip
-            MakeTxt(leftPanel.transform, "Legend", th.uiFont, 14, FontStyle.Bold, new Color(0.84f, 0.89f, 0.94f),
+            MakeTxt(leftPanel.transform, "Legend", th.uiFont, 13, FontStyle.Bold, AcademyUIArt.MutedSlate,
                 TextAnchor.MiddleLeft, new Vector2(0.04f, 0.145f), new Vector2(0.96f, 0.21f)).text =
-                "Blue = Your Seat   |   Gold = Top Student   |   Green = Safe Back Corner   |   Red = High Patrol Front";
+                "Blue = Your Seat   ·   Amber = Top Student   ·   Mint = Safe Corner   ·   Rose = High Patrol";
 
             // 2 Clean Map Action Buttons
             btnSwapSeat = CreateButton(leftPanel.transform, "SwapSeatBtn", th.displayFont, AcademyUIArt.PostItYellow,
@@ -539,12 +596,15 @@ namespace ExamPanic.Gameplay
             rpImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 12, 3);
             rpImg.type = Image.Type.Sliced;
 
-            // Classmate Portrait Frame
+            // Classmate Portrait Frame (strict 1:1 square aspect!)
             GameObject pFrame = new GameObject("ClassmatePortrait");
             pFrame.transform.SetParent(rightPanel.transform, false);
             RectTransform pfRt = pFrame.AddComponent<RectTransform>();
             pfRt.anchorMin = new Vector2(0.05f, 0.72f); pfRt.anchorMax = new Vector2(0.27f, 0.94f);
             pfRt.offsetMin = Vector2.zero; pfRt.offsetMax = Vector2.zero;
+            AspectRatioFitter pfArf = pFrame.AddComponent<AspectRatioFitter>();
+            pfArf.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            pfArf.aspectRatio = 1.0f;
             Image pfBg = pFrame.AddComponent<Image>();
             pfBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 8, 3);
             pfBg.type = Image.Type.Sliced;
@@ -599,8 +659,8 @@ namespace ExamPanic.Gameplay
             btnIceCream.onClick.AddListener(OnClickOfferIceCream);
 
             // BOTTOM FEEDBACK BANNER
-            feedbackBannerText = MakeTxt(win.transform, "Feedback", th.uiFont, 19, FontStyle.Bold, AcademyUIArt.PaperCream,
-                TextAnchor.MiddleCenter, new Vector2(0.03f, 0.02f), new Vector2(0.97f, 0.095f));
+            feedbackBannerText = MakeTxt(win.transform, "Feedback", th.uiFont, 18, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleCenter, new Vector2(0.03f, 0.02f), new Vector2(0.97f, 0.092f));
 
             go.SetActive(false);
         }

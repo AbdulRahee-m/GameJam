@@ -1370,6 +1370,7 @@ namespace ExamPanic.Gameplay
             radarRingRt.sizeDelta = new Vector2(88f, 88f);
             radarRingImg = ring.AddComponent<Image>();
             radarRingImg.sprite = AcademyUIArt.GetDoubleGoldMinimapRing(128);
+            radarRingImg.preserveAspect = true;
             radarRingImg.raycastTarget = false;
         }
 

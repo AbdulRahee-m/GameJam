@@ -62,18 +62,19 @@ namespace ExamPanic.Gameplay
             new Vector3( 0.00f, 0f, 37.10f)
         };
 
-        // Authored corridor route for Overdue Washroom Pass search (zero wall clipping!)
+        // Authored corridor route for Overdue Washroom Pass search (zero wall clipping & never blocks narrow doorway!)
         private readonly Vector3[] overdueSearchRoute =
         {
             new Vector3( 0.00f, 0f, 36.80f), // Exam Hall Inside Door
             new Vector3( 0.00f, 0f, 35.10f), // Corridor North
-            new Vector3( 0.00f, 0f, 32.00f), // Corridor outside Washroom
-            new Vector3(-1.75f, 0f, 32.00f), // Washroom Doorstep (door click!)
-            new Vector3(-2.75f, 0f, 32.00f)  // Inside Washroom Doorway Inspect Point
+            new Vector3( 0.00f, 0f, 32.10f), // Corridor outside Washroom
+            new Vector3(-1.45f, 0f, 32.10f), // Washroom Doorstep (door click — keeps exit lane wide open!)
+            new Vector3(-1.55f, 0f, 32.45f)  // Offset beside open doorway looking cleanly into Washroom without blocking!
         };
 
         private int wpIndex;
         private int searchWpIndex;
+        private int returnWpIndex;
         private float stateTimer;
         private float fakeTurnCooldown;
         private float footstepTimer;
@@ -131,6 +132,24 @@ namespace ExamPanic.Gameplay
             transform.rotation = startRot;
             npcAnim?.SetInvigilatorPose(InvigilatorPose.IdlePodium);
             UpdateAlertSign("", Color.clear);
+        }
+
+        /// <summary>
+        /// Steps Mr. Sterling cleanly clear of the player's exit aisle when granting the 30s Washroom Pass
+        /// so he never stands directly in front of the player's camera or blocks the aisle!
+        /// </summary>
+        public void ClearPlayerExitAisle(Vector3 playerStandPos)
+        {
+            if (!examActive || IsInCorridorSearch) return;
+            float dist = Vector3.Distance(new Vector3(transform.position.x, 0f, transform.position.z),
+                                          new Vector3(playerStandPos.x, 0f, playerStandPos.z));
+            if (dist < 2.2f)
+            {
+                // Shift gently toward front podium side away from the player's standing lane
+                float safeX = playerStandPos.x < 0f ? 1.85f : -1.85f;
+                transform.position = new Vector3(safeX, 0f, Mathf.Max(43.2f, transform.position.z));
+                EnterState(InvigilatorState.PodiumScan, 4.5f);
+            }
         }
 
         public void StartOverdueWashroomSearch(Transform player)
@@ -475,7 +494,8 @@ namespace ExamPanic.Gameplay
                             {
                                 searchFoundCleanHandled = true;
                                 ExamPhaseController.Instance.OnTeacherFoundInWashroom(noteWasExposed: false);
-                                EnterState(InvigilatorState.OverdueReturnToHall, 12f);
+                                returnWpIndex = Mathf.Max(0, overdueSearchRoute.Length - 2);
+                                EnterState(InvigilatorState.OverdueReturnToHall, 14f);
                                 break;
                             }
                         }
@@ -486,16 +506,30 @@ namespace ExamPanic.Gameplay
                     }
 
                     if (stateTimer <= 0f)
-                        EnterState(InvigilatorState.OverdueReturnToHall, 12f);
+                    {
+                        returnWpIndex = Mathf.Max(0, overdueSearchRoute.Length - 2);
+                        EnterState(InvigilatorState.OverdueReturnToHall, 14f);
+                    }
                     break;
                 }
 
                 case InvigilatorState.OverdueReturnToHall:
                 {
+                    // Walk cleanly BACK along corridor waypoints in reverse — ZERO diagonal wall clipping!
                     npcAnim?.SetInvigilatorPose(InvigilatorPose.PatrolWalking);
                     UpdateAlertSign("", Color.clear);
-                    if (MoveToward(new Vector3(0f, 0f, 37.5f), 2.5f) || stateTimer <= 0f)
+                    Vector3 target = returnWpIndex >= 0 ? overdueSearchRoute[returnWpIndex] : new Vector3(0f, 0f, 38.2f);
+                    if (MoveToward(target, 2.65f))
+                    {
+                        returnWpIndex--;
+                        if (returnWpIndex < -1)
+                            EnterState(InvigilatorState.PodiumScan, 4.0f);
+                    }
+                    else if (stateTimer <= 0f)
+                    {
+                        transform.position = new Vector3(0f, 0f, 44.5f);
                         EnterState(InvigilatorState.PodiumScan, 4.0f);
+                    }
                     break;
                 }
 

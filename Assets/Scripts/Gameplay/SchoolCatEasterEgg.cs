@@ -40,6 +40,11 @@ namespace ExamPanic.Gameplay
             homePos = transform.position;
             walkTarget = homePos;
             wanderTimer = Random.Range(4f, 9f);
+
+            // CRITICAL FIX: Remove ithappy demo CharacterController, CreatureMover & MovePlayerInput from Dog_001/Kitty_001
+            // so the prefab's own physics controller NEVER pushes Barnaby upward off the rug/floor!
+            StripThirdPartyMoverComponents();
+
             petAnimator = GetComponentInChildren<Animator>();
             if (petAnimator != null)
             {
@@ -47,6 +52,29 @@ namespace ExamPanic.Gameplay
                 petAnimator.applyRootMotion = false;
             }
             EnsureColliders();
+        }
+
+        private void StripThirdPartyMoverComponents()
+        {
+            foreach (CharacterController cc in GetComponentsInChildren<CharacterController>(true))
+            {
+                cc.enabled = false;
+                Destroy(cc);
+            }
+            foreach (Rigidbody rb in GetComponentsInChildren<Rigidbody>(true))
+            {
+                Destroy(rb);
+            }
+            foreach (MonoBehaviour mb in GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (mb == null) continue;
+                string tn = mb.GetType().Name;
+                if (tn == "CreatureMover" || tn == "MovePlayerInput" || tn == "PlayerCamera")
+                {
+                    mb.enabled = false;
+                    Destroy(mb);
+                }
+            }
         }
 
         private void Start()
@@ -103,7 +131,7 @@ namespace ExamPanic.Gameplay
             for (int i = 0; i < transform.childCount; i++)
             {
                 Transform c = transform.GetChild(i);
-                if (c.name != "PetInteractTrigger") { modelChild = c; break; }
+                if (c.name != "PetInteractTrigger" && c.name != "SoftContactShadow") { modelChild = c; break; }
             }
             if (modelChild == null) return;
 
@@ -113,7 +141,10 @@ namespace ExamPanic.Gameplay
             homePos.y = groundY;
             walkTarget.y = groundY;
 
-            // Measure TRUE animated paw world Y via BakeMesh on SkinnedMeshRenderer!
+            // Reset child local Y to 0 before measuring true skinned mesh paw bottom!
+            modelChild.localPosition = new Vector3(modelChild.localPosition.x, 0f, modelChild.localPosition.z);
+
+            // Measure TRUE animated paw world Y via BakeMesh(baked, useScale: true) — NO scale-division bug!
             float minWorldY = float.MaxValue;
             SkinnedMeshRenderer[] smrs = modelChild.GetComponentsInChildren<SkinnedMeshRenderer>(false);
             if (smrs.Length > 0)
@@ -121,18 +152,15 @@ namespace ExamPanic.Gameplay
                 Mesh baked = new Mesh();
                 for (int i = 0; i < smrs.Length; i++)
                 {
-                    smrs[i].BakeMesh(baked);
+                    smrs[i].BakeMesh(baked, true);
                     Vector3[] verts = baked.vertices;
                     Transform t = smrs[i].transform;
+                    Vector3 tPos = t.position;
+                    Quaternion tRot = t.rotation;
                     for (int v = 0; v < verts.Length; v++)
                     {
-                        // BakeMesh writes vertices in local space with scale already baked into vertices; convert cleanly to world!
-                        Vector3 wp = t.TransformPoint(new Vector3(
-                            verts[v].x / Mathf.Max(0.0001f, t.lossyScale.x),
-                            verts[v].y / Mathf.Max(0.0001f, t.lossyScale.y),
-                            verts[v].z / Mathf.Max(0.0001f, t.lossyScale.z)
-                        ));
-                        if (wp.y < minWorldY) minWorldY = wp.y;
+                        float wy = (tPos + tRot * verts[v]).y;
+                        if (wy < minWorldY) minWorldY = wy;
                     }
                 }
                 Destroy(baked);
@@ -147,6 +175,8 @@ namespace ExamPanic.Gameplay
             if (minWorldY < float.MaxValue * 0.5f)
             {
                 float deltaY = groundY - minWorldY;
+                // Clamp delta sensibly so paws sit right on the rug/floor without ever lifting upward erroneously
+                deltaY = Mathf.Clamp(deltaY, -0.45f, 0.15f);
                 modelChild.position += new Vector3(0f, deltaY, 0f);
             }
         }
@@ -248,7 +278,9 @@ namespace ExamPanic.Gameplay
                             targetVert = 1f;
                             targetState = 0f; // Native Walk animation!
                             float speed = isDog ? 0.65f : 0.50f;
-                            transform.position += to.normalized * (speed * dt);
+                            Vector3 nextPos = transform.position + to.normalized * (speed * dt);
+                            nextPos.y = lockedGroundY;
+                            transform.position = nextPos;
                             FacePosition(walkTarget, dt * 5f);
                         }
                     }

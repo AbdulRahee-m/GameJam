@@ -779,10 +779,10 @@ namespace ExamPanic.EditorTools
             SpawnPH(g, "Corr_Plant_NW",   "potted_plant_04", new Vector3(-1.68f, 0f, 35.1f), new Vector3(0.95f, 1.28f, 0.95f),  20f, true);
             SpawnPH(g, "Corr_Plant_NE",   "potted_plant_01", new Vector3( 1.68f, 0f, 35.1f), new Vector3(0.95f, 1.32f, 0.95f), -30f, true);
 
-            // Crisp modern-font Hallway Event Banners & Green Noticeboards!
-            BuildGraphicQuadPlaque(g, "Corr_Banner_Tigers",  "Banner_GoTigers.png",   new Vector3(-2.02f, 2.38f, 20.8f), -90f, 1.48f, 0.56f);
-            BuildGraphicQuadPlaque(g, "Corr_Banner_Midterm", "Banner_Midterms.png",   new Vector3( 2.02f, 2.38f, 29.8f),  90f, 1.52f, 0.56f);
-            BuildGraphicQuadPlaque(g, "Corr_Poster_Clubs",   "Poster_StudentClubs.png",new Vector3( 2.02f, 1.85f, 30.8f), 90f, 1.15f, 0.74f);
+            // Crisp modern-font Hallway Event Banners & Green Noticeboards (zero pillar/poster overlap!)
+            BuildGraphicQuadPlaque(g, "Corr_Banner_Tigers",  "Banner_GoTigers.png",   new Vector3(-2.02f, 2.52f, 20.8f), -90f, 1.48f, 0.56f);
+            BuildGraphicQuadPlaque(g, "Corr_Banner_Midterm", "Banner_Midterms.png",   new Vector3( 2.02f, 2.35f, 14.55f), 90f, 1.52f, 0.56f);
+            BuildGraphicQuadPlaque(g, "Corr_Poster_Clubs",   "Poster_StudentClubs.png",new Vector3( 2.02f, 1.92f, 30.8f), 90f, 1.15f, 0.74f);
             BuildGraphicQuadPlaque(g, "Corr_Poster_Prom",    "Poster_PromEvent.png",  new Vector3(-2.02f, 1.85f, 29.8f), -90f, 1.15f, 0.74f);
 
             BuildGreenNoticeboard(g, "Corridor_GreenBoard_1", new Vector3( 2.02f, 1.80f, 16.8f),  90f, 1.65f, 1.05f);
@@ -796,7 +796,7 @@ namespace ExamPanic.EditorTools
             }
 
             SpawnPH(g, "Corr_FireAlarm_1", "fire_alarm", new Vector3(-2.02f, 1.55f,  1.2f), new Vector3(0.24f, 0.34f, 0.14f),  90f, false);
-            SpawnPH(g, "Corr_FireAlarm_2", "fire_alarm", new Vector3( 2.02f, 1.55f, 29.8f), new Vector3(0.24f, 0.34f, 0.14f), -90f, false);
+            SpawnPH(g, "Corr_FireAlarm_2", "fire_alarm", new Vector3( 2.02f, 1.52f, 29.35f), new Vector3(0.24f, 0.34f, 0.14f), -90f, false);
             SpawnPH(g, "Corr_FireExt_1",   "korean_fire_extinguisher_01", new Vector3(-1.84f, 0f,  0.8f), new Vector3(0.26f, 0.64f, 0.26f),  90f, true);
             SpawnPH(g, "Corr_FireExt_2",   "korean_fire_extinguisher_01", new Vector3( 1.84f, 0f, 29.2f), new Vector3(0.26f, 0.64f, 0.26f), -90f, true);
             SpawnPH(g, "Corr_CCTV_N",      "security_camera_01", new Vector3( 1.85f, 3.25f, 34.8f), new Vector3(0.30f, 0.25f, 0.42f), -145f, false);
@@ -1350,8 +1350,8 @@ namespace ExamPanic.EditorTools
             SpawnHumanNPC(npcRoot, "NPC_Teachers_Typing2", Pick(8), new Vector3(-5.60f, 0f, 25.18f), 180f, true,  NPCActivity.TeacherTyping, 3.1f);
             SpawnHumanNPC(npcRoot, "NPC_Teachers_Coffee",  Pick(3), new Vector3(-4.20f, 0f, 21.85f), 180f, false, NPCActivity.CoffeeBreak,   2.7f);
 
-            // ZONE 8: WASHROOM (1 Washing Hands at Middle Sink with Individual Mirror!)
-            SpawnHumanNPC(npcRoot, "NPC_Washroom_Sink", Pick(6), new Vector3(-4.90f, 0f, 29.44f), 180f, false, NPCActivity.WashHands, 0.5f);
+            // ZONE 8: WASHROOM (1 Washing Hands at Sink 1 so Mirror 2 is ALWAYS unobstructed!)
+            SpawnHumanNPC(npcRoot, "NPC_Washroom_Sink", Pick(6), new Vector3(-6.70f, 0f, 29.35f), 180f, false, NPCActivity.WashHands, 0.5f);
 
             // ZONE 9: PRINCIPAL'S OFFICE (Principal Reviewing Exam Dossier behind Desk!)
             SpawnHumanNPC(npcRoot, "NPC_Principal_Desk", Pick(7), new Vector3(8.44f, 0f, 26.00f), -90f, true, NPCActivity.PrincipalReview, 1.5f);

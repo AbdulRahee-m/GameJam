@@ -199,9 +199,9 @@ namespace ExamPanic.Gameplay
             }
 
             bool urgent = wholeSec <= 15 || phase == GamePhase.BellRush;
-            clockRuleLine.color = urgent ? AcademyUIArt.AlertRed : AcademyUIArt.BrassGold;
-            clockDigitsText.color = urgent ? AcademyUIArt.AlertRed : Color.white;
-            clockPhaseText.color = urgent ? AcademyUIArt.AlertRed : AcademyUIArt.InkDark;
+            clockRuleLine.color = urgent ? AcademyUIArt.AlertRed : AcademyUIArt.PostItYellow;
+            clockDigitsText.color = urgent ? AcademyUIArt.AlertRed : AcademyUIArt.PaperCream;
+            clockPhaseText.color = urgent ? AcademyUIArt.AlertRed : AcademyUIArt.PostItYellow;
 
             // Separate Pass timer line directly below main Exam clock
             if (passLineText.gameObject.activeSelf && ExamPhaseController.Instance != null)
@@ -256,8 +256,8 @@ namespace ExamPanic.Gameplay
                 : "STANDARD";
             int money = CheatInventory.Instance != null ? CheatInventory.Instance.LunchMoney : 0;
 
-            prepSubText.text = $"Notice: {notice}  •  ${money}  •  Bell Bonus +{liveBellBonus:0.0}";
-            prepSubText.color = liveBellBonus <= 2f ? AcademyUIArt.AlertRed : AcademyUIArt.InkDark;
+            prepSubText.text = $"Notice: {notice}  ·  ${money}  ·  Bell +{liveBellBonus:0.0}";
+            prepSubText.color = liveBellBonus <= 2f ? AcademyUIArt.AlertRed : new Color(0.75f, 0.80f, 0.88f);
         }
 
         private void UpdatePrepActionPrompt()
@@ -303,6 +303,7 @@ namespace ExamPanic.Gameplay
             {
                 Sprite bk = AcademyUIArt.GetBookIconSprite();
                 carryIconImg.sprite = bk ?? ExamPanicUITheme.WhiteSprite;
+                carryIconImg.preserveAspect = true;
                 carryIconImg.color = accent ?? Color.white;
             }
         }
@@ -390,7 +391,7 @@ namespace ExamPanic.Gameplay
         {
             if (ex.IsRequestingPass)
             {
-                SetActionPrompt("1 / 2 · Choose excuse   ·   Esc · Cancel", th.ochre);
+                SetActionPrompt("1–4 · Excuse   ·   5 · Free Hint   ·   Esc · Cancel", th.ochre);
                 return;
             }
 
@@ -502,60 +503,63 @@ namespace ExamPanic.Gameplay
             dangerVignette.color = new Color(th.lightRed.r, th.lightRed.g, th.lightRed.b, 0f);
             dangerVignette.raycastTarget = false;
 
-            // 1. TOP-RIGHT CHAMFERED NAVY & BRASS-GOLD CLOCK (Reference Image #3!)
+            // 1. TOP-RIGHT WESTWOOD ATELIER CLOCK PILL (Frosted Slate + Amber Phase Chip + Thin Progress Bar!)
             GameObject clockBox = new GameObject("TopRightClock");
             clockBox.transform.SetParent(go.transform, false);
             RectTransform clRt = clockBox.AddComponent<RectTransform>();
             clRt.anchorMin = new Vector2(1f, 1f); clRt.anchorMax = new Vector2(1f, 1f);
             clRt.pivot = new Vector2(1f, 1f);
-            clRt.anchoredPosition = new Vector2(-36f, -28f);
-            clRt.sizeDelta = new Vector2(288f, 152f);
+            clRt.anchoredPosition = new Vector2(-32f, -24f);
+            clRt.sizeDelta = new Vector2(276f, 108f);
 
             Image clBg = clockBox.AddComponent<Image>();
-            clBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 16, 3);
+            clBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 14, 1);
             clBg.type = Image.Type.Sliced;
             clBg.raycastTarget = false;
+            Shadow clSh = clockBox.AddComponent<Shadow>();
+            clSh.effectColor = new Color(0.02f, 0.04f, 0.08f, 0.36f);
+            clSh.effectDistance = new Vector2(0f, -6f);
 
-            // Top Cream/Gold Phase Tab ("PREP //")
+            // Inline Warm Phase Chip ("PREP" / "EXAM" / "LATE BELL")
             GameObject phaseTab = new GameObject("PhaseTab");
             phaseTab.transform.SetParent(clockBox.transform, false);
             RectTransform ptRt = phaseTab.AddComponent<RectTransform>();
-            ptRt.anchorMin = new Vector2(0.18f, 0.80f); ptRt.anchorMax = new Vector2(0.88f, 1.04f);
+            ptRt.anchorMin = new Vector2(0.07f, 0.34f); ptRt.anchorMax = new Vector2(0.39f, 0.78f);
             ptRt.offsetMin = Vector2.zero; ptRt.offsetMax = Vector2.zero;
             Image ptBg = phaseTab.AddComponent<Image>();
-            ptBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 6, 2);
+            ptBg.sprite = AcademyUIArt.GetRoundedCard(new Color(0.898f, 0.663f, 0.231f, 0.20f), new Color(0.898f, 0.663f, 0.231f, 0.45f), 8, 1);
             ptBg.type = Image.Type.Sliced;
             ptBg.raycastTarget = false;
 
-            clockPhaseText = MakeText(phaseTab.transform, "PhaseLbl", th.displayFont, 20, FontStyle.Bold,
-                AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            clockPhaseText = MakeText(phaseTab.transform, "PhaseLbl", th.displayFont, 17, FontStyle.Bold,
+                AcademyUIArt.PostItYellow, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
 
-            clockDigitsText = MakeText(clockBox.transform, "Digits", th.displayFont, 72, FontStyle.Bold,
-                Color.white, TextAnchor.MiddleCenter, new Vector2(0.06f, 0.24f), new Vector2(0.94f, 0.80f));
+            clockDigitsText = MakeText(clockBox.transform, "Digits", th.displayFont, 50, FontStyle.Bold,
+                AcademyUIArt.PaperCream, TextAnchor.MiddleRight, new Vector2(0.40f, 0.26f), new Vector2(0.93f, 0.86f));
             clockDigitsText.verticalOverflow = VerticalWrapMode.Overflow;
             clockDigitsText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             GameObject ruleGO = new GameObject("ClockRule");
             ruleGO.transform.SetParent(clockBox.transform, false);
             RectTransform rRt = ruleGO.AddComponent<RectTransform>();
-            rRt.anchorMin = new Vector2(0.12f, 0.22f); rRt.anchorMax = new Vector2(0.88f, 0.245f);
+            rRt.anchorMin = new Vector2(0.07f, 0.14f); rRt.anchorMax = new Vector2(0.93f, 0.19f);
             rRt.offsetMin = Vector2.zero; rRt.offsetMax = Vector2.zero;
             clockRuleLine = ruleGO.AddComponent<Image>();
-            clockRuleLine.color = AcademyUIArt.BrassGold;
+            clockRuleLine.color = AcademyUIArt.PostItYellow;
             clockRuleLine.raycastTarget = false;
 
-            passLineText = MakeText(clockBox.transform, "PassLine", th.uiFont, 19, FontStyle.Bold,
-                AcademyUIArt.PostItYellow, TextAnchor.MiddleCenter, new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.21f));
+            passLineText = MakeText(clockBox.transform, "PassLine", th.uiFont, 16, FontStyle.Bold,
+                AcademyUIArt.PostItYellow, TextAnchor.MiddleCenter, new Vector2(0.05f, -0.34f), new Vector2(0.95f, 0.02f));
             passLineText.gameObject.SetActive(false);
 
-            // Top-Left Westwood Academy Crest Emblem (v6 bespoke sprite — ZERO empty box!)
+            // Top-Left Westwood Academy Crest Emblem
             GameObject crest = new GameObject("TopLeftAcademyCrest");
             crest.transform.SetParent(go.transform, false);
             RectTransform crRt = crest.AddComponent<RectTransform>();
             crRt.anchorMin = new Vector2(0f, 1f); crRt.anchorMax = new Vector2(0f, 1f);
             crRt.pivot = new Vector2(0f, 1f);
-            crRt.anchoredPosition = new Vector2(22f, -12f);
-            crRt.sizeDelta = new Vector2(78f, 86f);
+            crRt.anchoredPosition = new Vector2(24f, -16f);
+            crRt.sizeDelta = new Vector2(68f, 76f);
             Image crBg = crest.AddComponent<Image>();
             Sprite crestSp = AcademyUIArt.GetWestwoodCrestSprite();
             if (crestSp != null)
@@ -566,9 +570,9 @@ namespace ExamPanic.Gameplay
             }
             else
             {
-                crBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 10, 3);
+                crBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 10, 1);
                 crBg.type = Image.Type.Sliced;
-                MakeText(crest.transform, "CrestFallback", th.displayFont, 26, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                MakeText(crest.transform, "CrestFallback", th.displayFont, 24, FontStyle.Bold, AcademyUIArt.PostItYellow,
                     TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "WA";
             }
             crBg.raycastTarget = false;
@@ -579,70 +583,61 @@ namespace ExamPanic.Gameplay
             RectTransform ptpRt = principalTimerPill.AddComponent<RectTransform>();
             ptpRt.anchorMin = new Vector2(1f, 1f); ptpRt.anchorMax = new Vector2(1f, 1f);
             ptpRt.pivot = new Vector2(1f, 1f);
-            ptpRt.anchoredPosition = new Vector2(-36f, -188f);
-            ptpRt.sizeDelta = new Vector2(360f, 40f);
+            ptpRt.anchoredPosition = new Vector2(-32f, -142f);
+            ptpRt.sizeDelta = new Vector2(310f, 38f);
             Image ptpBg = principalTimerPill.AddComponent<Image>();
-            ptpBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.NavyDeep, AcademyUIArt.BrassGold, 8, 2);
+            ptpBg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.FrostedSlate, AcademyUIArt.SageGreen, 14, 1);
             ptpBg.type = Image.Type.Sliced;
             ptpBg.raycastTarget = false;
             principalTimerText = MakeText(principalTimerPill.transform, "TimerTxt", th.uiFont, 15, FontStyle.Bold,
-                new Color(0.45f, 0.94f, 0.68f), TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
+                new Color(0.55f, 0.94f, 0.74f), TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
             principalTimerPill.SetActive(false);
 
             // 2. BOTTOM-LEFT CLUSTER (Immediately to the RIGHT of the circular minimap!)
-            float meterLeftX = inset + th.minimapDiameter + 22f;
+            float meterLeftX = inset + th.minimapDiameter + 20f;
 
-            // 2A. School Run Favors Card w/ Brass Border, Paperclip & Cream Bottom Notice Strip (Reference Image #3!)
+            // 2A. Westwood Atelier Translucent Checklist Dock (zero clip-art paperclip!)
             prepFavorsBox = new GameObject("PrepFavorsBox");
             prepFavorsBox.transform.SetParent(go.transform, false);
             RectTransform pfRt = prepFavorsBox.AddComponent<RectTransform>();
             pfRt.anchorMin = new Vector2(0f, 0f); pfRt.anchorMax = new Vector2(0f, 0f);
             pfRt.pivot = new Vector2(0f, 0f);
-            pfRt.anchoredPosition = new Vector2(meterLeftX, inset + 18f);
-            pfRt.sizeDelta = new Vector2(452f, 152f);
+            pfRt.anchoredPosition = new Vector2(meterLeftX, inset + 16f);
+            pfRt.sizeDelta = new Vector2(440f, 134f);
             Image pfBg = prepFavorsBox.AddComponent<Image>();
-            pfBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 12, 3);
+            pfBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 14, 1);
             pfBg.type = Image.Type.Sliced;
             pfBg.raycastTarget = false;
+            Shadow pfSh = prepFavorsBox.AddComponent<Shadow>();
+            pfSh.effectColor = new Color(0.02f, 0.04f, 0.08f, 0.34f);
+            pfSh.effectDistance = new Vector2(0f, -6f);
 
-            // Gold Paperclip on Top-Right corner of Objective Card
-            GameObject pfClip = new GameObject("CardPaperclip");
-            pfClip.transform.SetParent(prepFavorsBox.transform, false);
-            RectTransform pfcRt = pfClip.AddComponent<RectTransform>();
-            pfcRt.anchorMin = new Vector2(0.91f, 0.68f); pfcRt.anchorMax = new Vector2(0.99f, 1.12f);
-            pfcRt.offsetMin = Vector2.zero; pfcRt.offsetMax = Vector2.zero;
-            pfcRt.localRotation = Quaternion.Euler(0f, 0f, 18f);
-            Image pfcImg = pfClip.AddComponent<Image>();
-            pfcImg.sprite = AcademyUIArt.GetPaperclipSprite();
-            pfcImg.preserveAspect = true;
-            pfcImg.raycastTarget = false;
+            favorBottleText  = MakeText(prepFavorsBox.transform, "BottleRow",  th.uiFont, 18, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.64f), new Vector2(0.95f, 0.92f));
+            favorLibraryText = MakeText(prepFavorsBox.transform, "LibraryRow", th.uiFont, 18, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.35f), new Vector2(0.95f, 0.63f));
 
-            favorBottleText  = MakeText(prepFavorsBox.transform, "BottleRow",  th.uiFont, 20, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.64f), new Vector2(0.92f, 0.92f));
-            favorLibraryText = MakeText(prepFavorsBox.transform, "LibraryRow", th.uiFont, 20, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.36f), new Vector2(0.92f, 0.64f));
-
-            // Cream Ticker Strip along Bottom of Objective Card!
-            GameObject strip = new GameObject("CreamTickerStrip");
+            // Clean Hairline Divider + Subtle Metadata Footer
+            GameObject strip = new GameObject("ChecklistMetaDivider");
             strip.transform.SetParent(prepFavorsBox.transform, false);
             RectTransform stRt = strip.AddComponent<RectTransform>();
-            stRt.anchorMin = new Vector2(0.03f, 0.06f); stRt.anchorMax = new Vector2(0.97f, 0.32f);
+            stRt.anchorMin = new Vector2(0.05f, 0.30f); stRt.anchorMax = new Vector2(0.95f, 0.315f);
             stRt.offsetMin = Vector2.zero; stRt.offsetMax = Vector2.zero;
             Image stImg = strip.AddComponent<Image>();
-            stImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 6, 1);
-            stImg.type = Image.Type.Sliced;
+            stImg.color = new Color(1f, 1f, 1f, 0.12f);
             stImg.raycastTarget = false;
 
-            prepSubText = MakeText(strip.transform, "SubLine", th.uiFont, 15, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, new Vector2(0.02f, 0f), new Vector2(0.98f, 1f));
+            prepSubText = MakeText(prepFavorsBox.transform, "SubLine", th.uiFont, 14, FontStyle.Bold, new Color(0.75f, 0.80f, 0.88f),
+                TextAnchor.MiddleLeft, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.28f));
 
-            // 2A-2. Physical Carrying In Hands Badge (sits neatly above PrepFavorsBox when carrying book/cone/phone!)
+            // 2A-2. Physical Carrying In Hands Badge
             carryPillPanel = new GameObject("CarryingInHandsPill");
             carryPillPanel.transform.SetParent(go.transform, false);
             RectTransform cpRt = carryPillPanel.AddComponent<RectTransform>();
             cpRt.anchorMin = new Vector2(0f, 0f); cpRt.anchorMax = new Vector2(0f, 0f);
             cpRt.pivot = new Vector2(0f, 0f);
-            cpRt.anchoredPosition = new Vector2(meterLeftX, inset + 180f);
-            cpRt.sizeDelta = new Vector2(452f, 76f);
+            cpRt.anchoredPosition = new Vector2(meterLeftX, inset + 162f);
+            cpRt.sizeDelta = new Vector2(440f, 70f);
             Image cpBg = carryPillPanel.AddComponent<Image>();
-            cpBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.NavyDeep, AcademyUIArt.PostItYellow, 10, 3);
+            cpBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.PostItYellow, 12, 2);
             cpBg.type = Image.Type.Sliced;
             cpBg.raycastTarget = false;
 
@@ -655,105 +650,121 @@ namespace ExamPanic.Gameplay
             carryIconImg.preserveAspect = true;
             carryIconImg.raycastTarget = false;
 
-            carryTitleText = MakeText(carryPillPanel.transform, "CarryTitle", th.uiFont, 18, FontStyle.Bold,
+            carryTitleText = MakeText(carryPillPanel.transform, "CarryTitle", th.uiFont, 17, FontStyle.Bold,
                 AcademyUIArt.PostItYellow, TextAnchor.MiddleLeft, new Vector2(0.19f, 0.50f), new Vector2(0.97f, 0.92f));
             carryHintText = MakeText(carryPillPanel.transform, "CarryHint", th.uiFont, 14, FontStyle.Normal,
                 AcademyUIArt.PaperCream, TextAnchor.MiddleLeft, new Vector2(0.19f, 0.08f), new Vector2(0.97f, 0.50f));
             carryPillPanel.SetActive(false);
 
-            // 2B. Exam 3-Row Meters (Chamfered Navy & Brass Frame!)
+            // 2B. Exam 3-Row Meters (Sleek Frosted Slate Card!)
             examMetersBox = new GameObject("ExamMetersBox");
             examMetersBox.transform.SetParent(go.transform, false);
             RectTransform emRt = examMetersBox.AddComponent<RectTransform>();
             emRt.anchorMin = new Vector2(0f, 0f); emRt.anchorMax = new Vector2(0f, 0f);
             emRt.pivot = new Vector2(0f, 0f);
-            emRt.anchoredPosition = new Vector2(meterLeftX, inset + 18f);
-            emRt.sizeDelta = new Vector2(370f, 190f);
+            emRt.anchoredPosition = new Vector2(meterLeftX, inset + 16f);
+            emRt.sizeDelta = new Vector2(368f, 182f);
             Image emBg = examMetersBox.AddComponent<Image>();
-            emBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 12, 3);
+            emBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 14, 1);
             emBg.type = Image.Type.Sliced;
             emBg.raycastTarget = false;
 
-            (writtenFill, writtenLabel, writtenSubLabel) = CreateMeterRow(examMetersBox.transform, th, "Written",   0.66f, 0.94f, th.lightTeal, 0.60f, true);
+            (writtenFill, writtenLabel, writtenSubLabel) = CreateMeterRow(examMetersBox.transform, th, "Written",   0.66f, 0.94f, AcademyUIArt.SageGreen, 0.60f, true);
             (memoryFill,  memoryLabel,  _)               = CreateMeterRow(examMetersBox.transform, th, "Memory",    0.35f, 0.62f, AcademyUIArt.PostItYellow, -1f, false);
             (suspicionFill, suspicionLabel, _)           = CreateMeterRow(examMetersBox.transform, th, "Suspicion", 0.05f, 0.32f, AcademyUIArt.AlertRed, 0.50f, false);
 
-            // 3. TOP-LEFT COMPACT EXAM QUESTION NOTE (Shifted cleanly right of Academy Crest!)
+            // 3. TOP-LEFT COMPACT EXAM QUESTION NOTE
             questionNoteBox = new GameObject("TopLeftQuestionNote");
             questionNoteBox.transform.SetParent(go.transform, false);
             RectTransform qnRt = questionNoteBox.AddComponent<RectTransform>();
             qnRt.anchorMin = new Vector2(0f, 1f); qnRt.anchorMax = new Vector2(0f, 1f);
             qnRt.pivot = new Vector2(0f, 1f);
-            qnRt.anchoredPosition = new Vector2(114f, -24f);
-            qnRt.sizeDelta = new Vector2(560f, 118f);
+            qnRt.anchoredPosition = new Vector2(106f, -24f);
+            qnRt.sizeDelta = new Vector2(560f, 114f);
             Image qnBg = questionNoteBox.AddComponent<Image>();
-            qnBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 12, 2);
+            qnBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 14, 1);
             qnBg.type = Image.Type.Sliced;
             qnBg.raycastTarget = false;
 
-            qHeaderText  = MakeText(questionNoteBox.transform, "QHdr",  th.uiFont, 17, FontStyle.Bold,   AcademyUIArt.PostItYellow, TextAnchor.MiddleLeft, new Vector2(0.04f, 0.66f), new Vector2(0.96f, 0.94f));
-            qBodyText    = MakeText(questionNoteBox.transform, "QBody", th.uiFont, 20, FontStyle.Bold,   AcademyUIArt.PaperCream,   TextAnchor.MiddleLeft, new Vector2(0.04f, 0.34f), new Vector2(0.96f, 0.66f));
-            qSubNoteText = MakeText(questionNoteBox.transform, "QSub",  th.uiFont, 16, FontStyle.Normal, th.sage,                   TextAnchor.MiddleLeft, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.34f));
+            qHeaderText  = MakeText(questionNoteBox.transform, "QHdr",  th.uiFont, 16, FontStyle.Bold,   AcademyUIArt.PostItYellow, TextAnchor.MiddleLeft, new Vector2(0.04f, 0.66f), new Vector2(0.96f, 0.94f));
+            qBodyText    = MakeText(questionNoteBox.transform, "QBody", th.uiFont, 19, FontStyle.Bold,   AcademyUIArt.PaperCream,   TextAnchor.MiddleLeft, new Vector2(0.04f, 0.34f), new Vector2(0.96f, 0.66f));
+            qSubNoteText = MakeText(questionNoteBox.transform, "QSub",  th.uiFont, 15, FontStyle.Normal, new Color(0.70f, 0.77f, 0.86f), TextAnchor.MiddleLeft, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.34f));
 
-            // 4. BOTTOM-RIGHT ACTION PROMPT PILL (Navy + Brass Border + Cream Keycap Look, Reference Image #3!)
+            // 4. BOTTOM-RIGHT ACTION PROMPT PILL (Sleek Frosted Slate Pill!)
             actionPromptBox = new GameObject("BottomRightActionPrompt");
             actionPromptBox.transform.SetParent(go.transform, false);
             RectTransform apRt = actionPromptBox.AddComponent<RectTransform>();
             apRt.anchorMin = new Vector2(1f, 0f); apRt.anchorMax = new Vector2(1f, 0f);
             apRt.pivot = new Vector2(1f, 0f);
-            apRt.anchoredPosition = new Vector2(-36f, inset + 18f);
-            apRt.sizeDelta = new Vector2(468f, 68f);
+            apRt.anchoredPosition = new Vector2(-36f, inset + 16f);
+            apRt.sizeDelta = new Vector2(460f, 58f);
             Image apBg = actionPromptBox.AddComponent<Image>();
-            apBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 10, 3);
+            apBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 12, 1);
             apBg.type = Image.Type.Sliced;
             apBg.raycastTarget = false;
 
             GameObject acc = new GameObject("AccentBar");
             acc.transform.SetParent(actionPromptBox.transform, false);
             RectTransform acRt = acc.AddComponent<RectTransform>();
-            acRt.anchorMin = new Vector2(0.02f, 0.16f); acRt.anchorMax = new Vector2(0.035f, 0.84f);
+            acRt.anchorMin = new Vector2(0.025f, 0.22f); acRt.anchorMax = new Vector2(0.038f, 0.78f);
             acRt.offsetMin = Vector2.zero; acRt.offsetMax = Vector2.zero;
             actionAccentBar = acc.AddComponent<Image>();
             actionAccentBar.color = AcademyUIArt.PostItYellow;
             actionAccentBar.raycastTarget = false;
 
-            actionPromptText = MakeText(actionPromptBox.transform, "ActionText", th.uiFont, 24, FontStyle.Bold,
-                AcademyUIArt.PaperCream, TextAnchor.MiddleCenter, new Vector2(0.06f, 0f), new Vector2(0.95f, 1f));
+            actionPromptText = MakeText(actionPromptBox.transform, "ActionText", th.uiFont, 21, FontStyle.Bold,
+                AcademyUIArt.PaperCream, TextAnchor.MiddleCenter, new Vector2(0.06f, 0f), new Vector2(0.96f, 1f));
 
-            // 5. COMPACT INK-BACKED PASS REQUEST PANEL
+            // 5. COMPACT PASS REQUEST MODAL
             passRequestPanel = new GameObject("PassRequestPanel");
             passRequestPanel.transform.SetParent(go.transform, false);
             RectTransform prRt = passRequestPanel.AddComponent<RectTransform>();
             prRt.anchorMin = new Vector2(0.5f, 0.44f); prRt.anchorMax = new Vector2(0.5f, 0.44f);
             prRt.sizeDelta = new Vector2(820f, 136f);
             Image prBg = passRequestPanel.AddComponent<Image>();
-            prBg.color = th.WithAlpha(th.ink, 0.94f);
+            prBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 14, 1);
+            prBg.type = Image.Type.Sliced;
             prBg.raycastTarget = false;
 
             GameObject prTop = new GameObject("TopRule");
             prTop.transform.SetParent(passRequestPanel.transform, false);
             RectTransform prtRt = prTop.AddComponent<RectTransform>();
-            prtRt.anchorMin = new Vector2(0f, 1f); prtRt.anchorMax = new Vector2(1f, 1f);
-            prtRt.pivot = new Vector2(0.5f, 1f); prtRt.sizeDelta = new Vector2(0f, 3f);
-            Image prtImg = prTop.AddComponent<Image>(); prtImg.color = th.ochre; prtImg.raycastTarget = false;
+            prtRt.anchorMin = new Vector2(0.02f, 0.965f); prtRt.anchorMax = new Vector2(0.98f, 1f);
+            prtRt.offsetMin = Vector2.zero; prtRt.offsetMax = Vector2.zero;
+            Image prtImg = prTop.AddComponent<Image>(); prtImg.color = AcademyUIArt.PostItYellow; prtImg.raycastTarget = false;
 
-            passRequestText = MakeText(passRequestPanel.transform, "PRTxt", th.uiFont, 22, FontStyle.Bold,
-                th.ivory, TextAnchor.MiddleCenter, new Vector2(0.05f, 0.08f), new Vector2(0.95f, 0.92f));
+            passRequestText = MakeText(passRequestPanel.transform, "PRTxt", th.uiFont, 20, FontStyle.Bold,
+                AcademyUIArt.PaperCream, TextAnchor.MiddleCenter, new Vector2(0.04f, 0.08f), new Vector2(0.96f, 0.90f));
+            passRequestText.lineSpacing = 1.18f;
             passRequestPanel.SetActive(false);
 
-            // 6. COMPACT TOAST
+            // 6. WESTWOOD ATELIER ALABASTER TOAST PILL (matches Approved Design Board Panel 02!)
             toastPanel = new GameObject("ToastBanner");
             toastPanel.transform.SetParent(go.transform, false);
             RectTransform tsRt = toastPanel.AddComponent<RectTransform>();
             tsRt.anchorMin = new Vector2(0.5f, 1f); tsRt.anchorMax = new Vector2(0.5f, 1f);
             tsRt.pivot = new Vector2(0.5f, 1f);
-            tsRt.anchoredPosition = new Vector2(0f, -36f);
-            tsRt.sizeDelta = new Vector2(540f, 44f);
+            tsRt.anchoredPosition = new Vector2(0f, -24f);
+            tsRt.sizeDelta = new Vector2(560f, 44f);
             Image tsBg = toastPanel.AddComponent<Image>();
-            tsBg.color = th.WithAlpha(th.ink, 0.92f);
+            tsBg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.PaperCream, AcademyUIArt.Hairline, 22, 1);
+            tsBg.type = Image.Type.Sliced;
             tsBg.raycastTarget = false;
-            toastText = MakeText(toastPanel.transform, "ToastTxt", th.uiFont, 18, FontStyle.Bold,
-                th.ivory, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            Shadow tsSh = toastPanel.AddComponent<Shadow>();
+            tsSh.effectColor = new Color(0.02f, 0.04f, 0.08f, 0.30f);
+            tsSh.effectDistance = new Vector2(0f, -5f);
+
+            GameObject dotGO = new GameObject("ToastDot");
+            dotGO.transform.SetParent(toastPanel.transform, false);
+            RectTransform tdRt = dotGO.AddComponent<RectTransform>();
+            tdRt.anchorMin = new Vector2(0.035f, 0.38f); tdRt.anchorMax = new Vector2(0.056f, 0.62f);
+            tdRt.offsetMin = Vector2.zero; tdRt.offsetMax = Vector2.zero;
+            Image tdImg = dotGO.AddComponent<Image>();
+            tdImg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.SageGreen, AcademyUIArt.SageGreen, 10, 0);
+            tdImg.raycastTarget = false;
+
+            toastText = MakeText(toastPanel.transform, "ToastTxt", th.uiFont, 16, FontStyle.Bold,
+                AcademyUIArt.InkDark, TextAnchor.MiddleCenter, new Vector2(0.07f, 0f), new Vector2(0.95f, 1f));
             toastPanel.SetActive(false);
 
             go.SetActive(false);

@@ -18,7 +18,8 @@ namespace ExamPanic.Gameplay
         ChessMove,
         FireAlarmTempt,
         CrtTvSmack,
-        ReadBoardOrNote
+        ReadBoardOrNote,
+        MirrorPepTalk
     }
 
     /// <summary>
@@ -112,16 +113,16 @@ namespace ExamPanic.Gameplay
 
                 case WorldPropActionKind.HandDryerBlast:
                 {
+                    cooldown = 3.2f;
                     AudioManager.Instance?.PlayHandDryerBlast();
                     SchoolAtmosphereAndVFX.Instance?.BurstSneezeCloud(transform.position + Vector3.down * 0.15f);
-                    DialogueUI.Instance?.ShowInnerThought("HAND DRYER", "WHOOOOSH!! That jet dryer sounds like a Boeing 747 taking off!", 3.0f);
-                    // Trigger Chloe's funny cross-prop reaction if she's nearby in the washroom!
-                    GameObject chloe = GameObject.Find("NPC_Washroom_Sink");
-                    if (chloe != null)
-                    {
-                        NPCVoiceReactor rx = chloe.GetComponent<NPCVoiceReactor>();
-                        rx?.TriggerExternalReaction("chloe_dryer", "Hey! Do you mind?! That hand dryer is WAY too loud!", true);
-                    }
+                    // Only show dryer caption if no higher-priority voice is currently speaking
+                    if (AudioManager.Instance == null || !AudioManager.Instance.IsVoiceActuallyPlaying)
+                        DialogueUI.Instance?.ShowInnerThought("HAND DRYER", "WHOOOOSH!! That jet dryer sounds like a Boeing 747 taking off!", 2.4f);
+
+                    // Delay Chloe's reaction cleanly until AFTER the dryer blast peaks so audio & captions NEVER collide!
+                    StopCoroutine(nameof(DelayedChloeDryerReaction));
+                    StartCoroutine(nameof(DelayedChloeDryerReaction));
                     break;
                 }
 
@@ -238,8 +239,27 @@ namespace ExamPanic.Gameplay
 
                 case WorldPropActionKind.FireAlarmTempt:
                 {
-                    AudioManager.Instance?.PlayDialogueBlip();
-                    DialogueUI.Instance?.ShowInnerThought("FIRE ALARM", "Pull it to cancel today's exam? Tempting... except Principal Hale has CCTV pointed right at this hallway!", 3.5f);
+                    if (useCount == 1)
+                    {
+                        AudioManager.Instance?.PlayPlayerVoice("player_alarm_warn", VoicePriority.NpcInteract);
+                        DialogueUI.Instance?.ShowInnerThought("YOU", "Pull the fire alarm to cancel today's exam? Tempting... except Principal Hale has cameras everywhere!", 4.2f);
+                    }
+                    else if (useCount == 2)
+                    {
+                        AudioManager.Instance?.PlayDialogueBlip();
+                        DialogueUI.Instance?.ShowInnerThought("YOU", "Seriously, one more tug and this whole corridor flashes red. My hand is literally on the handle...", 3.5f);
+                    }
+                    else
+                    {
+                        CampusEasterEggs.Instance?.TriggerFireAlarmPrank(transform.position);
+                    }
+                    break;
+                }
+
+                case WorldPropActionKind.MirrorPepTalk:
+                {
+                    if (CampusEasterEggs.Instance != null && CampusEasterEggs.Instance.TryTriggerMirrorPepTalk(transform.position))
+                        cooldown = 5.6f;
                     break;
                 }
 
@@ -269,6 +289,19 @@ namespace ExamPanic.Gameplay
                     DialogueUI.Instance?.ShowInnerThought(speakerHeader, msg, 3.2f);
                     break;
                 }
+            }
+        }
+
+        private System.Collections.IEnumerator DelayedChloeDryerReaction()
+        {
+            yield return new WaitForSeconds(1.15f);
+            if (GameFlowManager.Instance == null || GameFlowManager.Instance.CurrentPhase != GamePhase.PrepPhase) yield break;
+            if (AudioManager.Instance != null && AudioManager.Instance.IsVoiceBusy) yield break;
+            GameObject chloe = GameObject.Find("NPC_Washroom_Sink");
+            if (chloe != null && chloe.activeInHierarchy)
+            {
+                NPCVoiceReactor rx = chloe.GetComponent<NPCVoiceReactor>();
+                rx?.TriggerExternalReaction("chloe_dryer", "Hey! Do you mind?! That hand dryer is WAY too loud!", true);
             }
         }
     }

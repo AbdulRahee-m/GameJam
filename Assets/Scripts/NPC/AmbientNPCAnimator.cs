@@ -18,7 +18,9 @@ namespace ExamPanic.NPC
         WashHands,
         CoffeeBreak,
         LoungeRelaxSeated,
-        PrincipalReview
+        PrincipalReview,
+        NaturalWalk,
+        StandingIdle
     }
 
     public enum InvigilatorPose
@@ -63,6 +65,13 @@ namespace ExamPanic.NPC
         private float lookAwayTimer;
         private float lookAwayYaw;
         private float slamAnimTimer;
+        private float seatBlend = -1f;
+
+        public void SetSeatedAndActivity(bool isSeated, NPCActivity nextActivity)
+        {
+            seated = isSeated;
+            activity = nextActivity;
+        }
 
         public void SetLookAwayOverride(float duration, float yawDeg)
         {
@@ -187,6 +196,9 @@ namespace ExamPanic.NPC
                 if (reactionTimer <= 0f) reactionPose = StudentReactionPose.None;
             }
             if (invigilatorPose == InvigilatorPose.WarningDeskSlam) slamAnimTimer += dt;
+            if (seatBlend < 0f) seatBlend = seated ? 1f : 0f;
+            float targetSeat = seated ? 1f : 0f;
+            seatBlend = Mathf.MoveTowards(seatBlend, targetSeat, dt / 0.62f);
             ApplyPose(Time.time + phaseOffset);
         }
 
@@ -194,21 +206,24 @@ namespace ExamPanic.NPC
         {
             float breath = Mathf.Sin(t * 2.4f) * 2.2f;
             float sway   = Mathf.Sin(t * 1.1f) * 3.8f;
+            if (seatBlend < 0f) seatBlend = seated ? 1f : 0f;
+            float sb = seatBlend * seatBlend * (3f - 2f * seatBlend); // Smooth cubic stand-up/sit-down transition
 
-            // Reset legs / hips baseline
-            if (seated)
+            // Reset legs / hips baseline with smooth stand-up / sit-down interpolation
+            if (sb > 0.001f)
             {
+                float standPush = Mathf.Sin(sb * Mathf.PI); // Subtle forward push while rising or sitting
                 if (hips != null)
                 {
-                    hips.localPosition = bHipsPos + new Vector3(0f, -seatDropMeters, -0.02f);
-                    hips.localRotation = bHips;
+                    hips.localPosition = bHipsPos + new Vector3(0f, -seatDropMeters * sb, -0.02f * sb + 0.05f * standPush);
+                    hips.localRotation = bHips * Quaternion.Euler(8f * standPush, 0f, 0f);
                 }
-                SetRot(lUpperLeg, bLULeg, -84f, 0f, -5f);
-                SetRot(rUpperLeg, bRULeg, -84f, 0f,  5f);
-                SetRot(lLowerLeg, bLLLeg,  84f, 0f,  0f);
-                SetRot(rLowerLeg, bRLLeg,  84f, 0f,  0f);
-                SetRot(lFoot,     bLFoot,   0f, 0f,  0f);
-                SetRot(rFoot,     bRFoot,   0f, 0f,  0f);
+                SetRot(lUpperLeg, bLULeg, -84f * sb, 0f, -5f * sb - 3f * (1f - sb));
+                SetRot(rUpperLeg, bRULeg, -84f * sb, 0f,  5f * sb + 3f * (1f - sb));
+                SetRot(lLowerLeg, bLLLeg,  84f * sb, 0f,  0f);
+                SetRot(rLowerLeg, bRLLeg,  84f * sb, 0f,  0f);
+                SetRot(lFoot,     bLFoot,   0f,      0f,  0f);
+                SetRot(rFoot,     bRFoot,   0f,      0f,  0f);
             }
             else
             {
@@ -228,6 +243,20 @@ namespace ExamPanic.NPC
             SetRot(lShoulder, bLSh, 0f, 0f,  5f);
             SetRot(rShoulder, bRSh, 0f, 0f, -5f);
             SetRot(neck,      bNeck, 0f, 0f, 0f);
+
+            // While transitioning between seated and standing (standing up / sitting down), animate realistic torso push-off!
+            if (sb > 0.02f && sb < 0.98f)
+            {
+                float push = Mathf.Sin(sb * Mathf.PI);
+                SetRot(spine, bSpine, 16f * push + breath * 0.3f, 0f, 0f);
+                SetRot(chest, bChest,  6f * push, 0f, 0f);
+                SetRot(head,  bHead,  -8f * push, 0f, 0f);
+                SetRot(lUpperArm, bLUArm, 14f * push,  24f * push,  62f - 12f * push);
+                SetRot(lLowerArm, bLLArm, 0f,  36f * push + 16f, 0f);
+                SetRot(rUpperArm, bRUArm, 14f * push, -24f * push, -62f + 12f * push);
+                SetRot(rLowerArm, bRLArm, 0f, -36f * push - 16f, 0f);
+                return;
+            }
 
             // Exaggerated student reaction overrides (Sneeze, Bribed Distraction, Paper Tip!)
             if (reactionPose != StudentReactionPose.None && activity != NPCActivity.ExamInvigilator)
@@ -253,6 +282,8 @@ namespace ExamPanic.NPC
                 case NPCActivity.CoffeeBreak:        AnimateCoffeeBreak(t, breath); break;
                 case NPCActivity.LoungeRelaxSeated:  AnimateLoungeRelax(t, breath); break;
                 case NPCActivity.PrincipalReview:    AnimatePrincipalReview(t, breath); break;
+                case NPCActivity.NaturalWalk:        AnimateNaturalWalk(t, breath); break;
+                case NPCActivity.StandingIdle:       AnimateStandingIdle(t, breath); break;
             }
         }
 
@@ -677,6 +708,57 @@ namespace ExamPanic.NPC
             SetRot(lLowerArm, bLLArm, -4f, 56f, 0f);
             SetRot(rUpperArm, bRUArm, 8f, -42f, -52f);
             SetRot(rLowerArm, bRLArm, -4f, -58f + Mathf.Sin(t * 2.1f) * 12f, 0f);
+        }
+
+        private void AnimateNaturalWalk(float t, float breath)
+        {
+            // Realistic upright walk cycle: natural stride, trailing knee flexion, counter-swinging arms, steady head
+            float w = t * 6.8f;
+            float s = Mathf.Sin(w);
+            float c = Mathf.Cos(w);
+
+            if (hips != null)
+            {
+                float bob = Mathf.Abs(s) * 0.026f;
+                float sideShift = c * 0.016f;
+                hips.localPosition = bHipsPos + new Vector3(sideShift, bob, 0f);
+                hips.localRotation = bHips * Quaternion.Euler(2f, -s * 5.5f, c * 2.2f);
+            }
+
+            // Left & right legs swing smoothly; knees bend ONLY forward-trailing (never hyperextending backwards)
+            float lSwing = s * 28f;
+            float rSwing = -s * 28f;
+            float lKnee = Mathf.Max(0f, c) * 38f + Mathf.Max(0f, s) * 8f;
+            float rKnee = Mathf.Max(0f, -c) * 38f + Mathf.Max(0f, -s) * 8f;
+
+            SetRot(lUpperLeg, bLULeg, lSwing, 0f, -2.5f);
+            SetRot(rUpperLeg, bRULeg, rSwing, 0f,  2.5f);
+            SetRot(lLowerLeg, bLLLeg, lKnee,  0f,  0f);
+            SetRot(rLowerLeg, bRLLeg, rKnee,  0f,  0f);
+            SetRot(lFoot,     bLFoot, -lSwing * 0.25f, 0f, 0f);
+            SetRot(rFoot,     bRFoot, -rSwing * 0.25f, 0f, 0f);
+
+            // Upright torso counter-rotates smoothly with shoulders
+            SetRot(spine, bSpine, 4f + breath * 0.25f, s * 4.5f, -c * 1.6f);
+            SetRot(chest, bChest, 1f, s * 3.0f, 0f);
+            SetRot(head,  bHead, -2f + Mathf.Sin(t * 1.4f) * 3f, Mathf.Sin(t * 0.9f) * 6f, 0f);
+
+            // Opposing arm swing (left arm forward when right leg forward)
+            SetRot(lUpperArm, bLUArm, -s * 22f,  6f,  68f);
+            SetRot(lLowerArm, bLLArm, 0f, 18f + Mathf.Max(0f, -s) * 18f, 0f);
+            SetRot(rUpperArm, bRUArm,  s * 22f, -6f, -68f);
+            SetRot(rLowerArm, bRLArm, 0f, -18f - Mathf.Max(0f, s) * 18f, 0f);
+        }
+
+        private void AnimateStandingIdle(float t, float breath)
+        {
+            SetRot(spine, bSpine, 2f + breath * 0.45f, Mathf.Sin(t * 0.7f) * 6f, 0f);
+            SetRot(chest, bChest, 1f, Mathf.Sin(t * 0.7f) * 4f, 0f);
+            SetRot(head,  bHead,  Mathf.Sin(t * 1.1f) * 5f, Mathf.Sin(t * 0.9f) * 24f, 0f);
+            SetRot(lUpperArm, bLUArm, 6f,  20f,  66f);
+            SetRot(lLowerArm, bLLArm, 0f,  34f,  0f);
+            SetRot(rUpperArm, bRUArm, 6f, -20f, -66f);
+            SetRot(rLowerArm, bRLArm, 0f, -34f,  0f);
         }
 
         private static void SetRot(Transform tr, Quaternion bind, float x, float y, float z)
