@@ -58,6 +58,14 @@ namespace ExamPanic.Gameplay
         private float toastTimer;
         private Image dangerVignette;
 
+        // v6 Physical Carry Pill & Principal Outside Stealth Countdown Pill
+        private GameObject carryPillPanel;
+        private Image carryIconImg;
+        private Text carryTitleText;
+        private Text carryHintText;
+        private GameObject principalTimerPill;
+        private Text principalTimerText;
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -233,10 +241,10 @@ namespace ExamPanic.Gameplay
             bool gotBottle = inv.Has(CheatTool.Class102WaterBottle);
             bool gotLib = inv.Has(CheatTool.LibraryRippedPage);
 
-            favorBottleText.text = (gotBottle ? "☑  " : "☐  ") + "Class 102 — Kai's bottle";
+            favorBottleText.text = (gotBottle ? "[DONE]  " : "[ ]  ") + "Class 102 — Kai's bottle";
             favorBottleText.color = gotBottle ? th.lightTeal : AcademyUIArt.PaperCream;
 
-            favorLibraryText.text = (gotLib ? "☑  " : "☐  ") + "Library — Returns cart";
+            favorLibraryText.text = (gotLib ? "[DONE]  " : "[ ]  ") + "Library — Carry books to cart";
             favorLibraryText.color = gotLib ? th.lightTeal : AcademyUIArt.PaperCream;
         }
 
@@ -282,6 +290,31 @@ namespace ExamPanic.Gameplay
             toastText.text = msg;
             toastPanel.SetActive(true);
             toastTimer = duration;
+        }
+
+        public void SetCarryStatus(bool active, string itemTitle = "", string dropHint = "", Color? accent = null)
+        {
+            if (carryPillPanel == null) return;
+            carryPillPanel.SetActive(active);
+            if (!active) return;
+            if (carryTitleText != null) carryTitleText.text = itemTitle;
+            if (carryHintText != null) carryHintText.text = dropHint;
+            if (carryIconImg != null)
+            {
+                Sprite bk = AcademyUIArt.GetBookIconSprite();
+                carryIconImg.sprite = bk ?? ExamPanicUITheme.WhiteSprite;
+                carryIconImg.color = accent ?? Color.white;
+            }
+        }
+
+        public void SetPrincipalOutsideTimer(bool active, float secondsRemaining)
+        {
+            if (principalTimerPill == null) return;
+            principalTimerPill.SetActive(active && secondsRemaining > 0.05f);
+            if (!active || principalTimerText == null) return;
+            int s = Mathf.CeilToInt(secondsRemaining);
+            principalTimerText.text = $"PRINCIPAL OUTSIDE — 0:{s:00}  (LAPTOP UNLOCKED)";
+            principalTimerText.color = s <= 10 ? AcademyUIArt.AlertRed : new Color(0.45f, 0.94f, 0.68f);
         }
 
         private void UpdateExamHUD()
@@ -515,20 +548,46 @@ namespace ExamPanic.Gameplay
                 AcademyUIArt.PostItYellow, TextAnchor.MiddleCenter, new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.21f));
             passLineText.gameObject.SetActive(false);
 
-            // Top-Left Academy Book & Laurel Ribbon Crest (Reference Image #3!)
+            // Top-Left Westwood Academy Crest Emblem (v6 bespoke sprite — ZERO empty box!)
             GameObject crest = new GameObject("TopLeftAcademyCrest");
             crest.transform.SetParent(go.transform, false);
             RectTransform crRt = crest.AddComponent<RectTransform>();
             crRt.anchorMin = new Vector2(0f, 1f); crRt.anchorMax = new Vector2(0f, 1f);
             crRt.pivot = new Vector2(0f, 1f);
-            crRt.anchoredPosition = new Vector2(24f, 0f);
-            crRt.sizeDelta = new Vector2(74f, 88f);
+            crRt.anchoredPosition = new Vector2(22f, -12f);
+            crRt.sizeDelta = new Vector2(78f, 86f);
             Image crBg = crest.AddComponent<Image>();
-            crBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 10, 3);
-            crBg.type = Image.Type.Sliced;
+            Sprite crestSp = AcademyUIArt.GetWestwoodCrestSprite();
+            if (crestSp != null)
+            {
+                crBg.sprite = crestSp;
+                crBg.preserveAspect = true;
+                crBg.color = Color.white;
+            }
+            else
+            {
+                crBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 10, 3);
+                crBg.type = Image.Type.Sliced;
+                MakeText(crest.transform, "CrestFallback", th.displayFont, 26, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                    TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "WA";
+            }
             crBg.raycastTarget = false;
-            MakeText(crest.transform, "CrestIcon", th.displayFont, 34, FontStyle.Bold, AcademyUIArt.PostItYellow,
-                TextAnchor.MiddleCenter, new Vector2(0f, 0.12f), new Vector2(1f, 0.92f)).text = "📖";
+
+            // Principal Outside Stealth Countdown Pill (directly beneath Top-Right Clock!)
+            principalTimerPill = new GameObject("PrincipalOutsideTimerPill");
+            principalTimerPill.transform.SetParent(go.transform, false);
+            RectTransform ptpRt = principalTimerPill.AddComponent<RectTransform>();
+            ptpRt.anchorMin = new Vector2(1f, 1f); ptpRt.anchorMax = new Vector2(1f, 1f);
+            ptpRt.pivot = new Vector2(1f, 1f);
+            ptpRt.anchoredPosition = new Vector2(-36f, -188f);
+            ptpRt.sizeDelta = new Vector2(360f, 40f);
+            Image ptpBg = principalTimerPill.AddComponent<Image>();
+            ptpBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.NavyDeep, AcademyUIArt.BrassGold, 8, 2);
+            ptpBg.type = Image.Type.Sliced;
+            ptpBg.raycastTarget = false;
+            principalTimerText = MakeText(principalTimerPill.transform, "TimerTxt", th.uiFont, 15, FontStyle.Bold,
+                new Color(0.45f, 0.94f, 0.68f), TextAnchor.MiddleCenter, new Vector2(0.04f, 0f), new Vector2(0.96f, 1f));
+            principalTimerPill.SetActive(false);
 
             // 2. BOTTOM-LEFT CLUSTER (Immediately to the RIGHT of the circular minimap!)
             float meterLeftX = inset + th.minimapDiameter + 22f;
@@ -573,6 +632,34 @@ namespace ExamPanic.Gameplay
             stImg.raycastTarget = false;
 
             prepSubText = MakeText(strip.transform, "SubLine", th.uiFont, 15, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, new Vector2(0.02f, 0f), new Vector2(0.98f, 1f));
+
+            // 2A-2. Physical Carrying In Hands Badge (sits neatly above PrepFavorsBox when carrying book/cone/phone!)
+            carryPillPanel = new GameObject("CarryingInHandsPill");
+            carryPillPanel.transform.SetParent(go.transform, false);
+            RectTransform cpRt = carryPillPanel.AddComponent<RectTransform>();
+            cpRt.anchorMin = new Vector2(0f, 0f); cpRt.anchorMax = new Vector2(0f, 0f);
+            cpRt.pivot = new Vector2(0f, 0f);
+            cpRt.anchoredPosition = new Vector2(meterLeftX, inset + 180f);
+            cpRt.sizeDelta = new Vector2(452f, 76f);
+            Image cpBg = carryPillPanel.AddComponent<Image>();
+            cpBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.NavyDeep, AcademyUIArt.PostItYellow, 10, 3);
+            cpBg.type = Image.Type.Sliced;
+            cpBg.raycastTarget = false;
+
+            GameObject ciGO = new GameObject("CarryIcon");
+            ciGO.transform.SetParent(carryPillPanel.transform, false);
+            RectTransform ciRt = ciGO.AddComponent<RectTransform>();
+            ciRt.anchorMin = new Vector2(0.03f, 0.12f); ciRt.anchorMax = new Vector2(0.16f, 0.88f);
+            ciRt.offsetMin = Vector2.zero; ciRt.offsetMax = Vector2.zero;
+            carryIconImg = ciGO.AddComponent<Image>();
+            carryIconImg.preserveAspect = true;
+            carryIconImg.raycastTarget = false;
+
+            carryTitleText = MakeText(carryPillPanel.transform, "CarryTitle", th.uiFont, 18, FontStyle.Bold,
+                AcademyUIArt.PostItYellow, TextAnchor.MiddleLeft, new Vector2(0.19f, 0.50f), new Vector2(0.97f, 0.92f));
+            carryHintText = MakeText(carryPillPanel.transform, "CarryHint", th.uiFont, 14, FontStyle.Normal,
+                AcademyUIArt.PaperCream, TextAnchor.MiddleLeft, new Vector2(0.19f, 0.08f), new Vector2(0.97f, 0.50f));
+            carryPillPanel.SetActive(false);
 
             // 2B. Exam 3-Row Meters (Chamfered Navy & Brass Frame!)
             examMetersBox = new GameObject("ExamMetersBox");

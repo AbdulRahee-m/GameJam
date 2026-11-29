@@ -17,7 +17,7 @@ namespace ExamPanic.EditorTools
             {
                 if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
                 if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ithappy/Animals_FREE/Prefabs/Kitty_001.prefab") == null) return;
-                if (GameObject.Find("WorldPolishV5_Applied") != null) return;
+                if (GameObject.Find("WorldPolishV6_Applied") != null) return;
 
                 WireGameplayIntoActiveScene();
             };
@@ -49,6 +49,9 @@ namespace ExamPanic.EditorTools
             EnsureComp<MirrorFocusUI>(mgr);
             EnsureComp<InteractiveCheatMiniUI>(mgr);
             EnsureComp<SchoolAtmosphereAndVFX>(mgr);
+            EnsureComp<FirstPersonCarryRig>(mgr);
+            EnsureComp<PrincipalOfficeStealth>(mgr);
+            EnsureComp<NeighborPeekOverlayUI>(mgr);
             EnsureComp<ExamPhaseController>(mgr);
             GameFlowManager flow = EnsureComp<GameFlowManager>(mgr);
             // Explicitly stamp solo-plan durations onto serialized scene component!
@@ -114,12 +117,15 @@ namespace ExamPanic.EditorTools
             AttachCrookedCornerSlip("MirrorFrame_2", "Mirror2_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
             AttachCrookedCornerSlip("MirrorFrame_3", "Mirror3_CrookedSlipCorner", new Vector3(0.46f, -0.46f, 0.03f));
 
-            // Stamp version marker so InitializeOnLoad knows World Polish v5 is baked into the scene cleanly
-            if (GameObject.Find("WorldPolishV5_Applied") == null)
+            // Stamp version marker so InitializeOnLoad knows World Polish v6 is baked into the scene cleanly
+            if (GameObject.Find("WorldPolishV6_Applied") == null)
             {
-                GameObject marker = new GameObject("WorldPolishV5_Applied");
+                GameObject marker = new GameObject("WorldPolishV6_Applied");
                 marker.transform.SetParent(mgr.transform, false);
             }
+
+            // Ensure all new Resources/UI sprites have WebGL-optimal compression & itch.io settings ready!
+            WebGLItchOptimizer.OptimizeForItchWebGL();
 
             // 4. Mark scene dirty and save cleanly
             var scene = EditorSceneManager.GetActiveScene();

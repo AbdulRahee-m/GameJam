@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using UnityEditor;
 using UnityEngine;
 
@@ -37,8 +38,13 @@ namespace ExamPanic.EditorTools
             PlayerSettings.WebGL.powerPreference = WebGLPowerPreference.HighPerformance;
             PlayerSettings.WebGL.template = "PROJECT:ItchResponsive";
 
-            // 3. Apply WebGL-only texture overrides ONLY to textures actually referenced by SchoolGame.unity
-            string[] deps = AssetDatabase.GetDependencies(MainScenePath, true);
+            // 3. Apply WebGL-only texture overrides to BOTH SchoolGame.unity dependencies AND dynamic Resources/UI sprites!
+            HashSet<string> candidatePaths = new HashSet<string>(AssetDatabase.GetDependencies(MainScenePath, true));
+            if (AssetDatabase.IsValidFolder("Assets/Resources/UI"))
+            {
+                foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Resources/UI" }))
+                    candidatePaths.Add(AssetDatabase.GUIDToAssetPath(guid));
+            }
             int totalTextures = 0;
             int updatedTextures = 0;
             int signTextures = 0;
@@ -47,7 +53,7 @@ namespace ExamPanic.EditorTools
             AssetDatabase.StartAssetEditing();
             try
             {
-                foreach (string path in deps)
+                foreach (string path in candidatePaths)
                 {
                     if (!path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase)) continue;
                     TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
@@ -56,19 +62,30 @@ namespace ExamPanic.EditorTools
                     totalTextures++;
 
                     bool isGraphicSign = path.IndexOf("Materials/SchoolV5/Graphics/", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isCutscene    = path.IndexOf("Resources/UI/Cutscenes/", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isResourcesUI = path.IndexOf("Resources/UI/", StringComparison.OrdinalIgnoreCase) >= 0;
                     bool isNormal = importer.textureType == TextureImporterType.NormalMap ||
                                     path.IndexOf("_nor_", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                     path.IndexOf("_normal", StringComparison.OrdinalIgnoreCase) >= 0;
 
-                    int targetSize = isGraphicSign ? 1024 : 512;
+                    int targetSize = (isGraphicSign || isCutscene) ? 1024 : 512;
                     bool useCrunch = !isNormal;
-                    int quality = isGraphicSign ? 85 : 65;
+                    int quality = (isGraphicSign || isResourcesUI) ? 85 : 65;
 
                     if (isGraphicSign) signTextures++;
                     if (isNormal) normalTextures++;
 
+                    bool uiMetaChanged = false;
+                    if (isResourcesUI && !isCutscene && (importer.mipmapEnabled || !importer.alphaIsTransparency))
+                    {
+                        importer.mipmapEnabled = false;
+                        importer.alphaIsTransparency = true;
+                        uiMetaChanged = true;
+                    }
+
                     TextureImporterPlatformSettings webgl = importer.GetPlatformTextureSettings("WebGL");
-                    bool needsUpdate = !webgl.overridden ||
+                    bool needsUpdate = uiMetaChanged ||
+                                       !webgl.overridden ||
                                        webgl.maxTextureSize != targetSize ||
                                        webgl.crunchedCompression != useCrunch ||
                                        webgl.compressionQuality != quality ||
@@ -136,7 +153,17 @@ namespace ExamPanic.EditorTools
             var report = BuildPipeline.BuildPlayer(opts);
             if (report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded)
             {
-                Debug.Log($"[WebGLItchOptimizer] WebGL Build SUCCEEDED! Size: {report.summary.totalSize / (1024f * 1024f):F1} MB -> {outDir}\nZip the contents of '{outDir}' (so index.html is at the ZIP root) and upload to itch.io!");
+                string zipPath = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Builds", "ExamPanic_ItchWebGL.zip");
+                try
+                {
+                    if (File.Exists(zipPath)) File.Delete(zipPath);
+                    ZipFile.CreateFromDirectory(outDir, zipPath, System.IO.Compression.CompressionLevel.Optimal, includeBaseDirectory: false);
+                    Debug.Log($"[WebGLItchOptimizer] WebGL Build + itch.io ZIP SUCCEEDED! Build: {report.summary.totalSize / (1024f * 1024f):F1} MB\nReady to upload directly to itch.io -> {zipPath}");
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[WebGLItchOptimizer] Build succeeded at '{outDir}', but auto-zip failed: {ex.Message}. Zip the folder contents manually with index.html at root.");
+                }
             }
             else
             {

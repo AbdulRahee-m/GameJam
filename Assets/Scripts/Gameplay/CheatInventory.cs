@@ -323,6 +323,12 @@ namespace ExamPanic.Gameplay
         public void MarkBookRetrieved() { RetrievedStashedBook = true; OnInventoryChanged?.Invoke(); }
         public void MarkNoteRetrieved() { RetrievedStashedNote = true; OnInventoryChanged?.Invoke(); }
         public void ConfiscateUnderDeskBook() { UnderDeskBookTheoryId = ""; OnInventoryChanged?.Invoke(); }
+        public void ClearCarriedBook()
+        {
+            if (string.IsNullOrEmpty(CarriedBookTheoryId)) return;
+            CarriedBookTheoryId = "";
+            OnInventoryChanged?.Invoke();
+        }
 
         // ===================== PHONE ACTIONS =====================
         public void PickUpLostPhone()

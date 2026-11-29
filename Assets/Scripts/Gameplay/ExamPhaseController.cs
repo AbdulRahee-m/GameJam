@@ -633,11 +633,14 @@ namespace ExamPanic.Gameplay
                     }
                     else
                     {
-                        float rate = sittingNextToMaya ? 3.0f : 2.0f;
+                        // v6 Responsive ~1.4s Eye-Focus peeking rate (shows live angled Maya/Sam sheet via NeighborPeekOverlayUI!)
+                        float rate = sittingNextToMaya ? 8.8f : 6.8f;
                         AddUnwrittenMemory(ActiveBlockIndex, dt * rate);
-                        NeighborFeedbackText = sittingNextToMaya
-                            ? $"Copying Maya — {CurrentBlock.question.correctValue}"
-                            : $"Copying Sam — {CurrentBlock.question.correctValue}";
+                        bool focused = CurrentBlock.IsAnswerKnown;
+                        string who = sittingNextToMaya ? "Maya" : "Sam";
+                        NeighborFeedbackText = focused
+                            ? $"Peeked {who}: \"{CurrentBlock.question.correctValue}\" logged! Open [P] to tick it."
+                            : $"Focusing on {who}'s exam sheet...";
                     }
                     break;
                 }
@@ -653,12 +656,15 @@ namespace ExamPanic.Gameplay
                         bool matches = CurrentBlock.question.primarySeatSource == NeighborSourceSide.LeftNeighbor;
                         if (matches)
                         {
-                            AddUnwrittenMemory(ActiveBlockIndex, dt * 2.0f);
-                            NeighborFeedbackText = $"Copying KAI ({CurrentBlock.question.shapeWordTab} -> {CurrentBlock.question.correctValue})!";
+                            AddUnwrittenMemory(ActiveBlockIndex, dt * 7.5f);
+                            bool focused = CurrentBlock.IsAnswerKnown;
+                            NeighborFeedbackText = focused
+                                ? $"Peeked Kai: \"{CurrentBlock.question.correctValue}\" logged! Open [P] to tick it."
+                                : "Focusing on Kai's exam sheet...";
                         }
                         else
                         {
-                            NeighborFeedbackText = "Kai's sheet has a different tab — check MAYA on RIGHT [D]!";
+                            NeighborFeedbackText = "Kai's sheet has a different section — lean RIGHT [D] to check Maya!";
                         }
                     }
                     break;
@@ -1622,6 +1628,25 @@ namespace ExamPanic.Gameplay
             penMat.SetColor("_BaseColor", new Color(0.95f, 0.72f, 0.14f));
             pen.GetComponent<Renderer>().sharedMaterial = penMat;
             pencilTr = pen.transform;
+
+            // v6 Real 3D Printed Exam Sheets on EVERY classmate desk (so leaning left/right visibly shows real papers!)
+            Texture2D neighborPaperTex = CreateFormulaPaperTexture(new Color(0.97f, 0.94f, 0.86f), new Color(0.14f, 0.24f, 0.42f));
+            Material neighborPaperMat = new Material(lit);
+            if (neighborPaperMat.HasProperty("_BaseMap")) neighborPaperMat.SetTexture("_BaseMap", neighborPaperTex);
+            if (neighborPaperMat.HasProperty("_MainTex")) neighborPaperMat.SetTexture("_MainTex", neighborPaperTex);
+            foreach (string code in StudentRegistry.SeatCodes)
+            {
+                Vector3 dPos = StudentRegistry.GetDeskWorldPos(code);
+                if (Vector3.Distance(dPos, assignedDeskPos) < 0.25f) continue;
+                GameObject nSheet = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                nSheet.name = $"NeighborExamSheet_{code}";
+                nSheet.transform.SetParent(examPropsRoot.transform, true);
+                nSheet.transform.position = new Vector3(dPos.x, 0.796f, dPos.z + 0.02f);
+                nSheet.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                nSheet.transform.localScale = new Vector3(0.36f, 0.46f, 1f);
+                Destroy(nSheet.GetComponent<Collider>());
+                nSheet.GetComponent<Renderer>().sharedMaterial = neighborPaperMat;
+            }
 
             if (mainCam == null) return;
             CheatInventory inv = CheatInventory.Instance;

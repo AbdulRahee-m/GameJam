@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -10,12 +9,13 @@ using ExamPanic.UI;
 namespace ExamPanic.Gameplay
 {
     /// <summary>
-    /// Rebuilt Principal's Laptop OS (Plan v3 §3.1):
-    /// - Tab 1 (Student Register): Daily re-rolled Average % + Disciplinary Rating (1-10) for all classmates.
-    ///   Select any student to Bribe for Answers ($10-$20), Agree Tap Code, Bribe for Distraction ($10 + choose cue),
-    ///   or Give Canteen Ice Cream (Recruit Sneezer).
-    /// - Tab 2 (4x3 Seating Grid): Move your desk (unless Assigned Seating notice is active), inspect Patrol Heat tint,
-    ///   Neighbours & Sightlines, and place up to 2 Compact Mirrors on target desks!
+    /// v6 Ultra-Simplified 1-Screen Principal's Laptop Seating & Favors UI (Design Sheet 03):
+    /// - Eliminates the old hectic multi-tab 12-row wall of text!
+    /// - Top Header: Lunch Money, Compact Mirrors (0/2), Live "Principal Back In 0:XX" countdown, and Close [ESC].
+    /// - Left Column: Color-coded 4x3 Classroom Desk Map (Blue = You, Gold = Top Student, Green = Safe Back Row, Red = High-Patrol Front).
+    ///   Click any desk to inspect that classmate, then click [SWAP MY SEAT HERE (FREE)] or [PLACE MIRROR].
+    /// - Right Column: Clean Selected Classmate Portrait Card (real VRM face!) with Grade Avg, Snitch Risk, Paper Match,
+    ///   and ONLY 3 clear, spacious action buttons (Bribe for Answers, Pay for Distraction, Offer Brain-Freeze Ice Cream)!
     /// </summary>
     public class SeatingChartUI : MonoBehaviour
     {
@@ -24,41 +24,44 @@ namespace ExamPanic.Gameplay
         public bool IsOpen { get; private set; }
 
         private Canvas canvas;
-        private int activeTab; // 0 = Register, 1 = Seating Grid
-        private bool mirrorPlacementMode;
-        private string selectedRegisterSeat = "B3";
-
-        private GameObject tabRegisterPanel;
-        private GameObject tabGridPanel;
-        private Image tabBtn0Bg, tabBtn1Bg;
-        private Text headerBudgetText;
-        private Text noticeBannerText;
-
-        // Tab 1 UI
-        private readonly List<Button> rosterBtns = new List<Button>();
-        private readonly List<Image> rosterBgs = new List<Image>();
-        private readonly List<Text> rosterTexts = new List<Text>();
-        private Text detailTitleText;
-        private Text detailStatsText;
-        private Text detailRiskText;
-        private Button btnBribeAnswer;
-        private Text btnBribeAnswerTxt;
-        private Button btnTapCode;
-        private Text btnTapCodeTxt;
-        private Button btnBribeDistWin;
-        private Button btnBribeDistHalf;
-        private Button btnGiveIceCream;
-        private Text btnGiveIceCreamTxt;
-        private Text registerFeedbackText;
-
-        // Tab 2 UI
-        private readonly Image[] seatBgs = new Image[12];
-        private readonly Text[] seatTexts = new Text[12];
-        private Text gridStatusText;
-        private Button mirrorModeBtn;
-        private Text mirrorModeBtnTxt;
-
+        private string selectedSeatCode = "B3";
         private Action onCompletedAction;
+
+        // Top Bar
+        private Text headerBudgetText;
+        private Text principalTimerText;
+        private Image principalTimerBg;
+        private Text feedbackBannerText;
+
+        // Left: 4x3 Visual Desk Grid
+        private readonly Image[] seatBgs = new Image[12];
+        private readonly Text[] seatTopTxts = new Text[12];
+        private readonly Text[] seatNameTxts = new Text[12];
+        private Button btnSwapSeat;
+        private Text btnSwapSeatTxt;
+        private Button btnToggleMirror;
+        private Text btnToggleMirrorTxt;
+
+        // Right: Selected Classmate Card
+        private Image portraitImg;
+        private Text classmateNameText;
+        private Text paperMatchPillTxt;
+        private Image paperMatchPillBg;
+        private Text gradeStatText;
+        private Text riskStatText;
+        private Button btnBribeAnswer;
+        private Text btnBribeTitle;
+        private Text btnBribeSub;
+        private Text btnBribeCost;
+        private Button btnTapFlip;
+        private Text btnTapFlipTxt;
+        private Button btnDistract;
+        private Text btnDistractTitle;
+        private Text btnDistractSub;
+        private Button btnIceCream;
+        private Text btnIceCreamTitle;
+        private Text btnIceCreamSub;
+        private Image btnIceCreamBg;
 
         private void Awake()
         {
@@ -69,22 +72,38 @@ namespace ExamPanic.Gameplay
             }
             Instance = this;
             EnsureEventSystem();
-            BuildLaptopUI();
+            BuildCleanOneScreenUI();
         }
 
         private void Update()
         {
             if (!IsOpen) return;
+
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
+            {
                 Close();
+                return;
+            }
+
+            // Live countdown of Principal Hale returning to her office!
+            if (principalTimerText != null && PrincipalOfficeStealth.Instance != null)
+            {
+                float left = PrincipalOfficeStealth.Instance.OutsideTimeRemaining;
+                int sec = Mathf.CeilToInt(left);
+                principalTimerText.text = left > 0.1f ? $"Principal Back In 0:{sec:00}" : "Principal Returning!";
+                if (principalTimerBg != null)
+                    principalTimerBg.color = sec <= 10 ? AcademyUIArt.AlertRed : new Color(0.16f, 0.48f, 0.34f);
+            }
         }
 
         public void Open(Action onDone = null)
         {
             onCompletedAction = onDone;
             IsOpen = true;
-            mirrorPlacementMode = false;
+            if (string.IsNullOrEmpty(selectedSeatCode)) selectedSeatCode = "B3";
+            feedbackBannerText.text = "Click any desk on the map to swap seats, place a mirror, or arrange a favor!";
+            feedbackBannerText.color = AcademyUIArt.PaperCream;
             RefreshAll();
             canvas.gameObject.SetActive(true);
             Cursor.lockState = CursorLockMode.None;
@@ -96,303 +115,303 @@ namespace ExamPanic.Gameplay
         {
             if (!IsOpen) return;
             IsOpen = false;
-            canvas.gameObject.SetActive(false);
+            if (canvas != null) canvas.gameObject.SetActive(false);
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
 
-        private void SwitchTab(int idx)
+        private void OnClickDesk(string seatCode)
         {
-            activeTab = idx;
+            selectedSeatCode = seatCode;
             AudioManager.Instance?.PlayDialogueBlip();
             RefreshAll();
         }
 
-        private void RefreshAll()
-        {
-            ExamPanicUITheme th = ExamPanicUITheme.Current;
-            CheatInventory inv = CheatInventory.Instance;
-            DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
-
-            tabRegisterPanel.SetActive(activeTab == 0);
-            tabGridPanel.SetActive(activeTab == 1);
-            tabBtn0Bg.color = activeTab == 0 ? th.ochre : th.teal;
-            tabBtn1Bg.color = activeTab == 1 ? th.ochre : th.teal;
-
-            int money = inv != null ? inv.LunchMoney : 0;
-            string ice = inv != null && inv.HasIceCream ? "   |   Ice Cream Ready" : "";
-            headerBudgetText.text = $"Lunch Money: ${money}{ice}   |   Mirrors: {(inv != null ? inv.PlacedMirrorSeats.Count : 0)} of 2";
-
-            if (cfg != null)
-                noticeBannerText.text = $"Day {cfg.ExamDay} Notice: {cfg.GetNoticeHeadline()}  —  {cfg.GetClosureSummaryLine()}";
-            else
-                noticeBannerText.text = "Principal Margaret Hale's Westwood Database";
-
-            RefreshRegisterTab();
-            RefreshSeatingGridTab();
-        }
-
-        private void RefreshRegisterTab()
+        private void OnClickSwapSeat()
         {
             StudentRegistry reg = StudentRegistry.Instance;
             CheatInventory inv = CheatInventory.Instance;
-            ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
-            if (reg == null || reg.Roster.Count < 12) return;
+            DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
+            if (reg == null || inv == null) return;
 
-            for (int i = 0; i < 12; i++)
+            if (cfg != null && cfg.HasNotice(DailyNoticeKind.AssignedSeating))
             {
-                StudentProfile sp = reg.Roster[i];
-                bool isSel = sp.SeatCode == selectedRegisterSeat;
-                bool isBribedAns = inv != null && inv.BribedAnswerSeat == sp.SeatCode;
-                bool isBribedDst = inv != null && inv.BribedDistractionSeat == sp.SeatCode;
-                bool isSneezer = inv != null && inv.SneezerSeat == sp.SeatCode;
-
-                string tags = "";
-                if (sp.IsPlayerSeat) tags = " (You)";
-                if (isBribedAns) tags += " — Bribed";
-                if (isBribedDst) tags += " — Distractor";
-                if (isSneezer) tags += " — Sneezer";
-
-                string paperTag = (deal != null && sp.TheoryId != deal.TheoryId && !sp.IsPlayerSeat) ? "  (Other Paper)" : "";
-
-                rosterTexts[i].text = $"{sp.SeatCode}  {sp.Name,-6}   Grade Avg {sp.AveragePercent}%   Loyalty {10 - sp.DisciplinaryRating}/10{paperTag}{tags}";
-                rosterBgs[i].color = isSel
-                    ? new Color(0.72f, 0.53f, 0.24f, 0.95f)
-                    : sp.IsPlayerSeat
-                        ? new Color(0.18f, 0.42f, 0.46f, 0.90f)
-                        : sp.DisciplinaryRating >= 8
-                            ? new Color(0.38f, 0.17f, 0.16f, 0.88f)
-                            : new Color(0.13f, 0.22f, 0.26f, 0.92f);
+                SetFeedback("Assigned Seating Notice is active today — seats are locked!", true);
+                return;
             }
 
-            StudentProfile sel = reg.GetBySeat(selectedRegisterSeat) ?? reg.Roster[0];
-            bool samePaper = deal == null || sel.TheoryId == deal.TheoryId;
-            detailTitleText.text = $"{sel.Name}  (Seat {sel.SeatCode})";
-            detailStatsText.text =
-                $"Academic Average: {sel.AveragePercent}%\n" +
-                $"Disciplinary Rating: {sel.DisciplinaryRating} / 10\n" +
-                $"Paper Match: {(samePaper ? "SAME PAPER AS YOU" : "DIFFERENT THEORY (Mixed Papers!)")}\n" +
-                $"Profile: {sel.TraitSummary}";
+            StudentProfile target = reg.GetBySeat(selectedSeatCode);
+            if (target == null || target.IsPlayerSeat)
+            {
+                SetFeedback("Select a classmate's desk first, then click Swap Seat!", true);
+                return;
+            }
 
-            int riskPct = Mathf.RoundToInt(sel.BetrayalRisk * 100f);
-            detailRiskText.text = sel.IsPlayerSeat
-                ? "That's your own record. Switch to Tab 2 to rig the seating grid!"
-                : !sel.WillAcceptAnswerBribe
-                    ? "SPOTLESS RECORD: Will refuse bribes and warn the teacher!"
-                    : $"Betrayal risk if Invigilator leans on them: {riskPct}%";
-            detailRiskText.color = !sel.WillAcceptAnswerBribe || riskPct >= 65
-                ? new Color(0.95f, 0.48f, 0.42f)
-                : new Color(0.75f, 0.92f, 0.72f);
-
-            bool canBribeAns = !sel.IsPlayerSeat && inv != null && inv.BribedAnswerSeat != sel.SeatCode;
-            btnBribeAnswer.interactable = canBribeAns;
-            btnBribeAnswerTxt.text = inv != null && inv.BribedAnswerSeat == sel.SeatCode
-                ? $"BRIBED FOR ANSWERS ({inv.BribedAnswerUsesLeft} uses · Press [G] in exam)"
-                : $"BRIBE FOR ANSWERS (${sel.AnswerBribeCost}) — Angles paper [G]";
-
-            bool hasBribedThis = inv != null && inv.BribedAnswerSeat == sel.SeatCode;
-            btnTapCode.interactable = hasBribedThis;
-            btnTapCodeTxt.text = inv != null && inv.TapCodeEnabled
-                ? (inv.TapCodeInverted ? "TAP CODE: INVERTED (1=C, 2=B, 3=A) — Click to flip" : "TAP CODE: STANDARD (1=A, 2=B, 3=C) — Click to flip")
-                : "AGREE TAP CODE [T] (Bribe for answers first)";
-
-            bool canDist = !sel.IsPlayerSeat && inv != null && inv.BribedDistractionSeat != sel.SeatCode;
-            btnBribeDistWin.interactable = canDist;
-            btnBribeDistHalf.interactable = canDist;
-
-            bool canIce = !sel.IsPlayerSeat && inv != null && inv.HasIceCream && string.IsNullOrEmpty(inv.SneezerSeat);
-            btnGiveIceCream.interactable = canIce;
-            btnGiveIceCreamTxt.text = !string.IsNullOrEmpty(inv?.SneezerSeat)
-                ? $"SNEEZER READY: {inv.SneezerName} (Seat {inv.SneezerSeat}) — Sneezes every 24s!"
-                : inv != null && inv.HasIceCream
-                    ? $"GIVE CANTEEN ICE CREAM TO {sel.Name.ToUpper()} (Recruit Sneezer!)"
-                    : "SNEEZER: Grab Ice Cream in Student Lounge first!";
+            reg.MovePlayerToSeat(selectedSeatCode);
+            inv.SetAssignedSeat(selectedSeatCode);
+            inv.Unlock(CheatTool.SeatingChartSwapped);
+            AudioManager.Instance?.PlayPickupSuccess();
+            SetFeedback($"Seat swapped! You will now sit at Seat {selectedSeatCode} for the exam.", false);
+            onCompletedAction?.Invoke();
+            RefreshAll();
         }
 
-        private void OnClickBribeAnswer()
+        private void OnClickToggleMirror()
         {
             StudentRegistry reg = StudentRegistry.Instance;
             CheatInventory inv = CheatInventory.Instance;
             if (reg == null || inv == null) return;
-            StudentProfile sel = reg.GetBySeat(selectedRegisterSeat);
+
+            StudentProfile target = reg.GetBySeat(selectedSeatCode);
+            if (target == null || target.IsPlayerSeat)
+            {
+                SetFeedback("Pick a classmate's desk to place or remove a Compact Mirror!", true);
+                return;
+            }
+
+            bool hadMir = inv.PlacedMirrorSeats.Contains(selectedSeatCode);
+            if (inv.ToggleMirrorOnSeat(selectedSeatCode))
+            {
+                if (hadMir)
+                {
+                    AudioManager.Instance?.PlayDialogueBlip();
+                    SetFeedback($"Removed mirror from {target.Name}'s desk ({selectedSeatCode}).", false);
+                }
+                else
+                {
+                    AudioManager.Instance?.PlayPickupSuccess();
+                    SetFeedback($"Compact Mirror angled at {target.Name}'s desk ({selectedSeatCode})! Press [M] in the exam to peek.", false);
+                    onCompletedAction?.Invoke();
+                }
+            }
+            else
+            {
+                SetFeedback("You already placed both Compact Mirrors (2 of 2). Click a mirror desk to pick one up!", true);
+            }
+            RefreshAll();
+        }
+
+        private void OnClickBribeAnswers()
+        {
+            StudentRegistry reg = StudentRegistry.Instance;
+            CheatInventory inv = CheatInventory.Instance;
+            if (reg == null || inv == null) return;
+            StudentProfile sel = reg.GetBySeat(selectedSeatCode);
             if (sel == null || sel.IsPlayerSeat) return;
 
             if (!sel.WillAcceptAnswerBribe)
             {
-                AudioManager.Instance?.PlayTeacherAlert();
-                registerFeedbackText.text = $"{sel.Name} has a spotless record ({sel.DisciplinaryRating}/10) and REFUSED your bribe!";
-                registerFeedbackText.color = new Color(0.95f, 0.45f, 0.40f);
+                SetFeedback($"{sel.Name} has a spotless record and refused your bribe! Pick a more flexible classmate.", true);
                 return;
             }
             if (!inv.SpendMoney(sel.AnswerBribeCost))
             {
-                AudioManager.Instance?.PlayTeacherAlert();
-                registerFeedbackText.text = $"Not enough lunch money! Need ${sel.AnswerBribeCost}, you have ${inv.LunchMoney}.";
-                registerFeedbackText.color = new Color(0.95f, 0.45f, 0.40f);
+                SetFeedback($"Need ${sel.AnswerBribeCost} lunch money (you have ${inv.LunchMoney}).", true);
                 return;
             }
 
             inv.SetBribedAnswerTarget(sel.SeatCode, sel.Name);
+            inv.SetTapCode(false);
             AudioManager.Instance?.PlayPickupSuccess();
-            registerFeedbackText.text = $"Deal struck! {sel.Name} ({sel.AveragePercent}%) will angle their paper when you press [G] in the exam!";
-            registerFeedbackText.color = new Color(0.55f, 0.94f, 0.65f);
+            SetFeedback($"Deal struck! Press [G] in the exam for {sel.Name} ({sel.AveragePercent}%) to angle their paper (3 uses)!", false);
             onCompletedAction?.Invoke();
             RefreshAll();
         }
 
-        private void OnClickToggleTapCode()
+        private void OnClickFlipTapCode()
         {
             CheatInventory inv = CheatInventory.Instance;
             if (inv == null || string.IsNullOrEmpty(inv.BribedAnswerSeat)) return;
-            bool nextInv = inv.TapCodeEnabled && !inv.TapCodeInverted;
+            bool nextInv = !inv.TapCodeInverted;
             inv.SetTapCode(nextInv);
             AudioManager.Instance?.PlayDialogueBlip();
-            registerFeedbackText.text = nextInv
-                ? "Tap code set to INVERTED (1 tap = C, 2 = B, 3 = A). Tap [T] during exam & count by ear!"
-                : "Tap code set to STANDARD (1 tap = A, 2 = B, 3 = C). Tap [T] during exam & count by ear!";
-            registerFeedbackText.color = new Color(0.95f, 0.82f, 0.40f);
+            SetFeedback(nextInv
+                ? "Tap Code switched to INVERTED (1 tap = C, 2 = B, 3 = A). Press [T] during the exam!"
+                : "Tap Code switched to STANDARD (1 tap = A, 2 = B, 3 = C). Press [T] during the exam!", false);
             RefreshAll();
         }
 
-        private void OnClickBribeDistraction(DistractionCueKind cue)
+        private void OnClickPayDistraction()
         {
             StudentRegistry reg = StudentRegistry.Instance;
             CheatInventory inv = CheatInventory.Instance;
             if (reg == null || inv == null) return;
-            StudentProfile sel = reg.GetBySeat(selectedRegisterSeat);
+            StudentProfile sel = reg.GetBySeat(selectedSeatCode);
             if (sel == null || sel.IsPlayerSeat) return;
 
             if (!sel.WillAcceptDistractionBribe)
             {
-                AudioManager.Instance?.PlayTeacherAlert();
-                registerFeedbackText.text = $"{sel.Name} (Disciplinary {sel.DisciplinaryRating}/10) is too well-behaved to cause a scene!";
-                registerFeedbackText.color = new Color(0.95f, 0.45f, 0.40f);
+                SetFeedback($"{sel.Name} is too rule-abiding to cause a scene! Pick someone with lower discipline.", true);
                 return;
             }
             if (!inv.SpendMoney(sel.DistractionBribeCost))
             {
-                AudioManager.Instance?.PlayTeacherAlert();
-                registerFeedbackText.text = $"Need ${sel.DistractionBribeCost} lunch money (you have ${inv.LunchMoney}).";
-                registerFeedbackText.color = new Color(0.95f, 0.45f, 0.40f);
+                SetFeedback($"Need ${sel.DistractionBribeCost} lunch money (you have ${inv.LunchMoney}).", true);
                 return;
             }
 
-            inv.SetBribedDistraction(sel.SeatCode, sel.Name, cue);
+            inv.SetBribedDistraction(sel.SeatCode, sel.Name, DistractionCueKind.HalfwayBell);
             AudioManager.Instance?.PlayPickupSuccess();
-            string cueStr = cue == DistractionCueKind.WindowPass ? "when the Invigilator reaches the window (~45s)" : "right at the Halfway Bell (~80s)";
-            registerFeedbackText.text = $"Paid {sel.Name} $10! They will cause a huge scene {cueStr} (7s distraction)!";
-            registerFeedbackText.color = new Color(0.55f, 0.94f, 0.65f);
+            SetFeedback($"Paid {sel.Name} ${sel.DistractionBribeCost}! They will cause a 7-second scene halfway through the exam.", false);
             onCompletedAction?.Invoke();
             RefreshAll();
         }
 
-        private void OnClickGiveIceCream()
+        private void OnClickOfferIceCream()
         {
             StudentRegistry reg = StudentRegistry.Instance;
             CheatInventory inv = CheatInventory.Instance;
-            if (reg == null || inv == null || !inv.HasIceCream) return;
-            StudentProfile sel = reg.GetBySeat(selectedRegisterSeat);
-            if (sel == null || sel.IsPlayerSeat) return;
+            if (reg == null || inv == null) return;
+            StudentProfile sel = reg.GetBySeat(selectedSeatCode);
+            if (sel == null || sel.IsPlayerSeat || !inv.HasIceCream) return;
 
             inv.RecruitSneezer(sel.SeatCode, sel.Name);
             AudioManager.Instance?.PlayPickupSuccess();
-            registerFeedbackText.text = $"Gave brain-freeze Ice Cream to {sel.Name}! Listen for 'snff... snff...' every ~24s in the exam!";
-            registerFeedbackText.color = new Color(0.55f, 0.94f, 0.65f);
+            SetFeedback($"Gave Brain-Freeze Ice Cream to {sel.Name}! Listen for sneezes every 24s in the exam!", false);
             onCompletedAction?.Invoke();
             RefreshAll();
         }
 
-        private void RefreshSeatingGridTab()
+        private void SetFeedback(string msg, bool error)
+        {
+            if (error) AudioManager.Instance?.PlayTeacherAlert();
+            if (feedbackBannerText != null)
+            {
+                feedbackBannerText.text = msg;
+                feedbackBannerText.color = error ? new Color(1f, 0.56f, 0.52f) : new Color(0.52f, 0.94f, 0.68f);
+            }
+        }
+
+        private void RefreshAll()
         {
             StudentRegistry reg = StudentRegistry.Instance;
             CheatInventory inv = CheatInventory.Instance;
             DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
+            ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
             if (reg == null || reg.Roster.Count < 12) return;
 
-            bool lockedSeating = cfg != null && cfg.HasNotice(DailyNoticeKind.AssignedSeating);
-            mirrorModeBtnTxt.text = mirrorPlacementMode
-                ? $"PLACING MIRRORS ({inv.PlacedMirrorSeats.Count}/2) — Click any classmate's desk!"
-                : $"PLACE COMPACT MIRRORS ({inv.PlacedMirrorSeats.Count}/2) — Click to toggle";
+            int money = inv != null ? inv.LunchMoney : 0;
+            int mirrors = inv != null ? inv.PlacedMirrorSeats.Count : 0;
+            headerBudgetText.text = $"Lunch Money: ${money}     |     Mirrors Placed: {mirrors} / 2";
+
+            // Find top student average to badge with a star
+            int maxAvg = 0;
+            for (int i = 0; i < 12; i++)
+                if (!reg.Roster[i].IsPlayerSeat && reg.Roster[i].AveragePercent > maxAvg)
+                    maxAvg = reg.Roster[i].AveragePercent;
 
             for (int i = 0; i < 12; i++)
             {
                 StudentProfile sp = reg.Roster[i];
+                bool isSel = sp.SeatCode == selectedSeatCode;
+                bool hasMir = inv != null && inv.PlacedMirrorSeats.Contains(sp.SeatCode);
+                bool isTop = !sp.IsPlayerSeat && sp.AveragePercent == maxAvg;
                 float heat = StudentRegistry.SeatPatrolHeat[i];
-                bool hasMirror = inv != null && inv.PlacedMirrorSeats.Contains(sp.SeatCode);
 
-                Color baseCol = sp.IsPlayerSeat
-                    ? new Color(0.16f, 0.56f, 0.72f, 1f)
-                    : Color.Lerp(new Color(0.16f, 0.34f, 0.32f, 1f), new Color(0.58f, 0.24f, 0.20f, 1f), heat);
-
-                if (hasMirror) baseCol = new Color(0.72f, 0.58f, 0.22f, 1f);
-                seatBgs[i].color = baseCol;
-
-                string heatTag = heat >= 0.75f ? "HOT" : heat >= 0.45f ? "MED" : "COOL";
-                string mirTag = hasMirror ? "\n[MIRROR]" : "";
-                seatTexts[i].text = sp.IsPlayerSeat
-                    ? $"{sp.SeatCode}\n★ YOU ★\n({heatTag})"
-                    : $"{sp.SeatCode} · {sp.Name}\nAvg {sp.AveragePercent}% · D{sp.DisciplinaryRating}\n{heatTag}{mirTag}";
-            }
-
-            string readout = reg.GetSeatTacticalReadout(reg.PlayerSeatCode);
-            gridStatusText.text = lockedSeating
-                ? $"ASSIGNED SEATING NOTICE ACTIVE — Cannot swap desks today!\n{readout}"
-                : mirrorPlacementMode
-                    ? $"MIRROR MODE: Click up to 2 classmate desks to stick compact mirrors (look at them & hold [M] during exam).\n{readout}"
-                    : $"Click any desk to move yourself there before the exam!\n{readout}";
-        }
-
-        private void OnClickSeatCell(int idx)
-        {
-            StudentRegistry reg = StudentRegistry.Instance;
-            CheatInventory inv = CheatInventory.Instance;
-            DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
-            if (reg == null || inv == null || idx < 0 || idx >= reg.Roster.Count) return;
-
-            string code = reg.Roster[idx].SeatCode;
-
-            if (mirrorPlacementMode)
-            {
-                if (code == reg.PlayerSeatCode)
-                {
-                    AudioManager.Instance?.PlayTeacherAlert();
-                    return;
-                }
-                if (inv.ToggleMirrorOnSeat(code))
-                {
-                    AudioManager.Instance?.PlayPickupSuccess();
-                    onCompletedAction?.Invoke();
-                }
+                Color fill;
+                if (sp.IsPlayerSeat)
+                    fill = new Color(0.14f, 0.42f, 0.68f, 1f); // Blue = You
+                else if (isTop)
+                    fill = new Color(0.84f, 0.66f, 0.28f, 1f); // Gold = Top Student
+                else if (heat >= 0.72f)
+                    fill = new Color(0.42f, 0.16f, 0.18f, 1f); // Red = Front High Patrol
+                else if (heat <= 0.35f)
+                    fill = new Color(0.13f, 0.34f, 0.25f, 1f); // Green = Safe Back Corner
                 else
-                {
-                    AudioManager.Instance?.PlayTeacherAlert();
-                }
-                RefreshAll();
-                return;
+                    fill = new Color(0.13f, 0.23f, 0.36f, 1f); // Navy = Standard
+
+                Color border = isSel ? AcademyUIArt.PostItYellow : (hasMir ? new Color(0.45f, 0.94f, 0.68f) : AcademyUIArt.BrassGold);
+                seatBgs[i].sprite = AcademyUIArt.GetChamferedPanel(fill, border, 8, isSel ? 4 : 2);
+
+                string tag = sp.IsPlayerSeat ? "YOUR SEAT"
+                    : hasMir ? "MIRROR"
+                    : isTop ? $"TOP {sp.AveragePercent}%"
+                    : heat >= 0.72f ? $"{sp.AveragePercent}% RISK"
+                    : heat <= 0.35f ? $"{sp.AveragePercent}% SAFE"
+                    : $"{sp.AveragePercent}%";
+
+                seatTopTxts[i].text = $"{sp.SeatCode}   •   {tag}";
+                seatTopTxts[i].color = isTop ? AcademyUIArt.InkDark : new Color(0.92f, 0.94f, 0.96f);
+
+                string roleSuffix = "";
+                if (inv != null && inv.BribedAnswerSeat == sp.SeatCode) roleSuffix = " [BRIBED]";
+                else if (inv != null && inv.BribedDistractionSeat == sp.SeatCode) roleSuffix = " [SCENE]";
+                else if (inv != null && inv.SneezerSeat == sp.SeatCode) roleSuffix = " [SNEEZE]";
+
+                seatNameTxts[i].text = (sp.IsPlayerSeat ? "YOU" : sp.Name) + roleSuffix;
+                seatNameTxts[i].color = isTop ? AcademyUIArt.InkDark : Color.white;
             }
 
-            if (cfg != null && cfg.HasNotice(DailyNoticeKind.AssignedSeating))
-            {
-                AudioManager.Instance?.PlayTeacherAlert();
-                gridStatusText.text = "LOCKED: Today's Daily Notice is ASSIGNED SEATING — the roster is read-only!";
-                return;
-            }
+            // Refresh Selected Classmate Card (Right Half)
+            StudentProfile sel = reg.GetBySeat(selectedSeatCode) ?? reg.Roster[0];
+            bool lockedSeats = cfg != null && cfg.HasNotice(DailyNoticeKind.AssignedSeating);
+            bool samePaper = deal == null || sel.TheoryId == deal.TheoryId || sel.IsPlayerSeat;
 
-            if (reg.MovePlayerToSeat(code))
-            {
-                inv.SetAssignedSeat(code);
-                AudioManager.Instance?.PlayPickupSuccess();
-                onCompletedAction?.Invoke();
-                RefreshAll();
-            }
+            btnSwapSeat.interactable = !sel.IsPlayerSeat && !lockedSeats;
+            btnSwapSeatTxt.text = lockedSeats ? "SEATS LOCKED TODAY"
+                : sel.IsPlayerSeat ? "THIS IS YOUR CURRENT SEAT"
+                : $"SWAP MY SEAT TO {sel.SeatCode} (FREE)";
+
+            bool selHasMir = inv != null && inv.PlacedMirrorSeats.Contains(sel.SeatCode);
+            btnToggleMirror.interactable = !sel.IsPlayerSeat;
+            btnToggleMirrorTxt.text = selHasMir ? $"REMOVE MIRROR ({sel.SeatCode})" : $"PLACE MIRROR ({mirrors}/2)";
+
+            if (portraitImg != null)
+                portraitImg.sprite = AcademyUIArt.GetSpeakerPortraitSprite(sel.IsPlayerSeat ? "YOU" : sel.Name);
+
+            classmateNameText.text = sel.IsPlayerSeat ? $"YOU  •  Seat {sel.SeatCode}" : $"{sel.Name}  •  Seat {sel.SeatCode}";
+            paperMatchPillTxt.text = sel.IsPlayerSeat ? "YOUR PAPER" : (samePaper ? "SAME PAPER" : "OTHER PAPER");
+            paperMatchPillBg.color = samePaper ? new Color(0.18f, 0.56f, 0.36f) : AcademyUIArt.AlertRed;
+
+            gradeStatText.text = sel.IsPlayerSeat ? "Your Desk" : $"{sel.AveragePercent}% Average";
+            int riskPct = Mathf.RoundToInt(sel.BetrayalRisk * 100f);
+            riskStatText.text = sel.IsPlayerSeat ? "Safe"
+                : !sel.WillAcceptAnswerBribe ? "Refuses Bribes"
+                : riskPct <= 30 ? $"Low ({riskPct}%)"
+                : riskPct <= 60 ? $"Medium ({riskPct}%)"
+                : $"High ({riskPct}%)";
+            riskStatText.color = !sel.WillAcceptAnswerBribe || riskPct >= 60 ? AcademyUIArt.AlertRed : new Color(0.14f, 0.48f, 0.28f);
+
+            // Button 1: Bribe for Answers
+            bool alreadyBribed = inv != null && inv.BribedAnswerSeat == sel.SeatCode;
+            btnBribeAnswer.interactable = !sel.IsPlayerSeat && !alreadyBribed;
+            btnBribeTitle.text = alreadyBribed ? $"1. BRIBED ({inv.BribedAnswerUsesLeft} uses left)" : "1. BRIBE FOR ANSWERS";
+            btnBribeSub.text = alreadyBribed ? "Press [G] in the exam to angle their paper!" : "Classmate angles paper on [G] (3 uses) + Tap Code [T]";
+            btnBribeCost.text = alreadyBribed ? "READY" : $"${sel.AnswerBribeCost}";
+
+            // Clean inline Tap Code flip (ONLY visible when you have bribed this classmate!)
+            btnTapFlip.gameObject.SetActive(alreadyBribed);
+            if (alreadyBribed && inv != null)
+                btnTapFlipTxt.text = inv.TapCodeInverted
+                    ? "Tap Code [T]: INVERTED (1=C, 2=B, 3=A) — Click to flip"
+                    : "Tap Code [T]: STANDARD (1=A, 2=B, 3=C) — Click to flip";
+
+            // Button 2: Pay for Distraction
+            bool alreadyDist = inv != null && inv.BribedDistractionSeat == sel.SeatCode;
+            btnDistract.interactable = !sel.IsPlayerSeat && !alreadyDist;
+            btnDistractTitle.text = alreadyDist ? "2. DISTRACTION SCHEDULED" : $"2. PAY FOR EXAM DISTRACTION (${sel.DistractionBribeCost})";
+            btnDistractSub.text = alreadyDist ? "Will cause a 7-second scene halfway through the exam!" : "Causes a 7-second scene mid-exam so Mr. Sterling turns away";
+
+            // Button 3: Give Brain-Freeze Ice Cream
+            bool hasIce = inv != null && inv.HasIceCream;
+            bool hasSneezer = inv != null && !string.IsNullOrEmpty(inv.SneezerSeat);
+            btnIceCream.interactable = !sel.IsPlayerSeat && hasIce && !hasSneezer;
+            btnIceCreamBg.color = (hasIce && !hasSneezer && !sel.IsPlayerSeat)
+                ? new Color(0.18f, 0.56f, 0.36f)
+                : new Color(0.24f, 0.30f, 0.36f);
+            btnIceCreamTitle.text = hasSneezer
+                ? $"3. SNEEZER READY: {inv.SneezerName} ({inv.SneezerSeat})"
+                : hasIce
+                    ? $"3. GIVE ICE CREAM TO {sel.Name.ToUpperInvariant()} (FREE)"
+                    : "3. ICE CREAM SNEEZER (Grab in Student Lounge first)";
+            btnIceCreamSub.text = "Sneezes loudly every 24s in the exam — free distracting cover!";
         }
 
-        private void BuildLaptopUI()
+        private void BuildCleanOneScreenUI()
         {
             ExamPanicUITheme th = ExamPanicUITheme.Current;
-            Font font = th.uiFont;
 
-            GameObject go = new GameObject("PrincipalLaptop_Canvas");
+            GameObject go = new GameObject("SeatingChart_Canvas");
             go.transform.SetParent(transform, false);
             canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -404,178 +423,232 @@ namespace ExamPanic.Gameplay
             cs.referenceResolution = new Vector2(1920, 1080);
             cs.matchWidthOrHeight = 0.5f;
 
-            // Dimmed backdrop
-            GameObject dim = new GameObject("Dim");
-            dim.transform.SetParent(go.transform, false);
-            RectTransform dRt = dim.AddComponent<RectTransform>();
-            dRt.anchorMin = Vector2.zero; dRt.anchorMax = Vector2.one;
-            dRt.offsetMin = Vector2.zero; dRt.offsetMax = Vector2.zero;
-            dim.AddComponent<Image>().color = new Color(0.03f, 0.05f, 0.08f, 0.82f);
+            // Dim backdrop
+            GameObject bg = new GameObject("Backdrop");
+            bg.transform.SetParent(go.transform, false);
+            RectTransform bgRt = bg.AddComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero; bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
+            bg.AddComponent<Image>().color = new Color(0.03f, 0.06f, 0.12f, 0.78f);
 
-            // Chamfered Academy Navy & Brass-Gold Westwood OS Desktop Window!
-            GameObject card = new GameObject("LaptopWindow");
-            card.transform.SetParent(go.transform, false);
-            RectTransform cRt = card.AddComponent<RectTransform>();
-            cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(1200f, 770f);
-            Image cardImg = card.AddComponent<Image>();
-            cardImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 16, 4);
-            cardImg.type = Image.Type.Sliced;
+            // Laptop Window Frame (Navy + Brass Gold)
+            GameObject win = new GameObject("LaptopWindow");
+            win.transform.SetParent(go.transform, false);
+            RectTransform wRt = win.AddComponent<RectTransform>();
+            wRt.anchorMin = new Vector2(0.5f, 0.5f); wRt.anchorMax = new Vector2(0.5f, 0.5f);
+            wRt.sizeDelta = new Vector2(1380f, 780f);
+            Image wImg = win.AddComponent<Image>();
+            wImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 16, 4);
+            wImg.type = Image.Type.Sliced;
 
-            // Top Title Bar
-            MakeTxt(card.transform, "Title", th.displayFont, 30, FontStyle.Bold, AcademyUIArt.PostItYellow, TextAnchor.MiddleLeft,
-                new Vector2(0.03f, 0.91f), new Vector2(0.50f, 0.98f)).text = "PRINCIPAL HALE'S DESKTOP";
+            // TOP BAR
+            MakeTxt(win.transform, "WinTitle", th.displayFont, 28, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleLeft, new Vector2(0.03f, 0.89f), new Vector2(0.42f, 0.97f)).text = "WESTWOOD SEATING & FAVORS";
 
-            headerBudgetText = MakeTxt(card.transform, "Budget", font, 19, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleRight,
-                new Vector2(0.46f, 0.91f), new Vector2(0.87f, 0.98f));
+            headerBudgetText = MakeTxt(win.transform, "Budget", th.uiFont, 19, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleCenter, new Vector2(0.38f, 0.89f), new Vector2(0.71f, 0.97f));
 
-            Button closeBtn = CreateButton(card.transform, "CloseBtn", font, AcademyUIArt.AlertRed,
-                new Vector2(0.89f, 0.915f), new Vector2(0.975f, 0.975f), out Text closeT);
-            closeT.text = "CLOSE";
+            // Principal Return Timer Badge
+            GameObject ptGO = new GameObject("PrincipalTimerBadge");
+            ptGO.transform.SetParent(win.transform, false);
+            RectTransform ptRt = ptGO.AddComponent<RectTransform>();
+            ptRt.anchorMin = new Vector2(0.72f, 0.90f); ptRt.anchorMax = new Vector2(0.89f, 0.96f);
+            ptRt.offsetMin = Vector2.zero; ptRt.offsetMax = Vector2.zero;
+            principalTimerBg = ptGO.AddComponent<Image>();
+            principalTimerBg.color = new Color(0.16f, 0.48f, 0.34f);
+            principalTimerText = MakeTxt(ptGO.transform, "Txt", th.uiFont, 16, FontStyle.Bold, Color.white,
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+
+            // Close Button
+            Button closeBtn = CreateButton(win.transform, "CloseBtn", th.uiFont, AcademyUIArt.AlertRed,
+                new Vector2(0.905f, 0.90f), new Vector2(0.975f, 0.96f), out Text closeLbl);
+            closeLbl.text = "CLOSE";
             closeBtn.onClick.AddListener(Close);
 
-            // Notice banner
-            noticeBannerText = MakeTxt(card.transform, "NoticeBanner", font, 16, FontStyle.Bold, th.sage, TextAnchor.MiddleLeft,
-                new Vector2(0.03f, 0.855f), new Vector2(0.97f, 0.905f));
+            // LEFT PANEL: 4x3 CLASSROOM DESK MAP
+            GameObject leftPanel = new GameObject("LeftDeskMapPanel");
+            leftPanel.transform.SetParent(win.transform, false);
+            RectTransform lpRt = leftPanel.AddComponent<RectTransform>();
+            lpRt.anchorMin = new Vector2(0.025f, 0.11f); lpRt.anchorMax = new Vector2(0.555f, 0.86f);
+            lpRt.offsetMin = Vector2.zero; lpRt.offsetMax = Vector2.zero;
+            Image lpImg = leftPanel.AddComponent<Image>();
+            lpImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.NavyDeep, AcademyUIArt.BrassGold, 12, 2);
+            lpImg.type = Image.Type.Sliced;
 
-            // Two Tab Buttons
-            Button t0 = CreateButton(card.transform, "TabRegister", font, th.ochre,
-                new Vector2(0.03f, 0.785f), new Vector2(0.38f, 0.845f), out Text t0Txt);
-            t0Txt.text = "1. STUDENT REGISTER & BRIBES";
-            tabBtn0Bg = t0.GetComponent<Image>();
-            t0.onClick.AddListener(() => SwitchTab(0));
+            MakeTxt(leftPanel.transform, "MapHdr", th.displayFont, 20, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleLeft, new Vector2(0.04f, 0.89f), new Vector2(0.65f, 0.97f)).text = "CLASSROOM DESK MAP — CLICK ANY DESK";
+            MakeTxt(leftPanel.transform, "Podium", th.uiFont, 14, FontStyle.Bold, new Color(0.75f, 0.84f, 0.94f),
+                TextAnchor.MiddleRight, new Vector2(0.60f, 0.89f), new Vector2(0.96f, 0.97f)).text = "PROCTOR PODIUM (FRONT)";
 
-            Button t1 = CreateButton(card.transform, "TabGrid", font, th.teal,
-                new Vector2(0.40f, 0.785f), new Vector2(0.76f, 0.845f), out Text t1Txt);
-            t1Txt.text = "2. 4x3 SEATING GRID & MIRRORS";
-            tabBtn1Bg = t1.GetComponent<Image>();
-            t1.onClick.AddListener(() => SwitchTab(1));
-
-            // ==================== TAB 1: STUDENT REGISTER ====================
-            tabRegisterPanel = new GameObject("TabRegisterPanel");
-            tabRegisterPanel.transform.SetParent(card.transform, false);
-            RectTransform trRt = tabRegisterPanel.AddComponent<RectTransform>();
-            trRt.anchorMin = new Vector2(0.03f, 0.04f); trRt.anchorMax = new Vector2(0.97f, 0.765f);
-            trRt.offsetMin = Vector2.zero; trRt.offsetMax = Vector2.zero;
-
-            for (int i = 0; i < 12; i++)
+            // 4x3 Desk Tiles
+            for (int row = 0; row < 3; row++)
             {
-                float yTop = 0.99f - i * 0.081f;
-                Button rb = CreateButton(tabRegisterPanel.transform, $"RosterRow_{i}", font, new Color(0.14f, 0.22f, 0.26f),
-                    new Vector2(0f, yTop - 0.074f), new Vector2(0.54f, yTop), out Text rt);
-                rt.fontSize = 15;
-                rt.alignment = TextAnchor.MiddleLeft;
-                RectTransform lrt = rt.GetComponent<RectTransform>();
-                lrt.offsetMin = new Vector2(12f, 0f);
-                int cap = i;
-                rb.onClick.AddListener(() =>
+                for (int col = 0; col < 4; col++)
                 {
-                    if (StudentRegistry.Instance != null && cap < StudentRegistry.Instance.Roster.Count)
-                    {
-                        selectedRegisterSeat = StudentRegistry.Instance.Roster[cap].SeatCode;
-                        AudioManager.Instance?.PlayDialogueBlip();
-                        RefreshAll();
-                    }
-                });
-                rosterBtns.Add(rb);
-                rosterBgs.Add(rb.GetComponent<Image>());
-                rosterTexts.Add(rt);
-            }
+                    int idx = row * 4 + col;
+                    string code = StudentRegistry.SeatCodes[idx];
+                    float x0 = 0.035f + col * 0.238f;
+                    float x1 = x0 + 0.222f;
+                    float y1 = 0.855f - row * 0.220f;
+                    float y0 = y1 - 0.195f;
 
-            // Right-side Dossier & Deal Controls
-            GameObject det = new GameObject("DetailPane");
-            det.transform.SetParent(tabRegisterPanel.transform, false);
-            RectTransform dtRt = det.AddComponent<RectTransform>();
-            dtRt.anchorMin = new Vector2(0.56f, 0.02f); dtRt.anchorMax = new Vector2(1f, 0.99f);
-            dtRt.offsetMin = Vector2.zero; dtRt.offsetMax = Vector2.zero;
-            det.AddComponent<Image>().color = new Color(0.09f, 0.16f, 0.20f, 0.96f);
+                    GameObject dGO = new GameObject($"Desk_{code}");
+                    dGO.transform.SetParent(leftPanel.transform, false);
+                    RectTransform dRt = dGO.AddComponent<RectTransform>();
+                    dRt.anchorMin = new Vector2(x0, y0); dRt.anchorMax = new Vector2(x1, y1);
+                    dRt.offsetMin = Vector2.zero; dRt.offsetMax = Vector2.zero;
 
-            detailTitleText = MakeTxt(det.transform, "DetTitle", th.displayFont, 28, FontStyle.Bold, th.ivory, TextAnchor.MiddleLeft,
-                new Vector2(0.05f, 0.86f), new Vector2(0.95f, 0.96f));
-            detailStatsText = MakeTxt(det.transform, "DetStats", font, 17, FontStyle.Normal, th.sage, TextAnchor.UpperLeft,
-                new Vector2(0.05f, 0.62f), new Vector2(0.95f, 0.85f));
-            detailRiskText = MakeTxt(det.transform, "DetRisk", font, 17, FontStyle.Bold, th.ochre, TextAnchor.MiddleLeft,
-                new Vector2(0.05f, 0.52f), new Vector2(0.95f, 0.61f));
+                    seatBgs[idx] = dGO.AddComponent<Image>();
+                    seatBgs[idx].type = Image.Type.Sliced;
+                    Button btn = dGO.AddComponent<Button>();
+                    btn.targetGraphic = seatBgs[idx];
+                    string captured = code;
+                    btn.onClick.AddListener(() => OnClickDesk(captured));
 
-            btnBribeAnswer = CreateButton(det.transform, "BribeAns", font, new Color(0.20f, 0.48f, 0.44f),
-                new Vector2(0.05f, 0.41f), new Vector2(0.95f, 0.50f), out btnBribeAnswerTxt);
-            btnBribeAnswerTxt.fontSize = 15;
-            btnBribeAnswer.onClick.AddListener(OnClickBribeAnswer);
-
-            btnTapCode = CreateButton(det.transform, "TapCode", font, new Color(0.24f, 0.34f, 0.44f),
-                new Vector2(0.05f, 0.31f), new Vector2(0.95f, 0.395f), out btnTapCodeTxt);
-            btnTapCodeTxt.fontSize = 14;
-            btnTapCode.onClick.AddListener(OnClickToggleTapCode);
-
-            btnBribeDistWin = CreateButton(det.transform, "BribeDistW", font, new Color(0.56f, 0.36f, 0.16f),
-                new Vector2(0.05f, 0.21f), new Vector2(0.49f, 0.295f), out Text dwT);
-            dwT.text = "DISTRACTION $10\n(Cue: Window ~45s)";
-            dwT.fontSize = 13;
-            btnBribeDistWin.onClick.AddListener(() => OnClickBribeDistraction(DistractionCueKind.WindowPass));
-
-            btnBribeDistHalf = CreateButton(det.transform, "BribeDistH", font, new Color(0.56f, 0.36f, 0.16f),
-                new Vector2(0.51f, 0.21f), new Vector2(0.95f, 0.295f), out Text dhT);
-            dhT.text = "DISTRACTION $10\n(Cue: Halfway ~80s)";
-            dhT.fontSize = 13;
-            btnBribeDistHalf.onClick.AddListener(() => OnClickBribeDistraction(DistractionCueKind.HalfwayBell));
-
-            btnGiveIceCream = CreateButton(det.transform, "GiveIce", font, new Color(0.24f, 0.44f, 0.58f),
-                new Vector2(0.05f, 0.11f), new Vector2(0.95f, 0.195f), out btnGiveIceCreamTxt);
-            btnGiveIceCreamTxt.fontSize = 14;
-            btnGiveIceCream.onClick.AddListener(OnClickGiveIceCream);
-
-            registerFeedbackText = MakeTxt(det.transform, "RegFeedback", font, 15, FontStyle.Bold, th.ivory, TextAnchor.MiddleLeft,
-                new Vector2(0.05f, 0.01f), new Vector2(0.95f, 0.10f));
-            registerFeedbackText.text = "Tip: High Disciplinary = takes bribes easily, but might betray you under pressure!";
-
-            // ==================== TAB 2: 4x3 SEATING GRID & MIRRORS ====================
-            tabGridPanel = new GameObject("TabGridPanel");
-            tabGridPanel.transform.SetParent(card.transform, false);
-            RectTransform tgRt = tabGridPanel.AddComponent<RectTransform>();
-            tgRt.anchorMin = new Vector2(0.03f, 0.04f); tgRt.anchorMax = new Vector2(0.97f, 0.765f);
-            tgRt.offsetMin = Vector2.zero; tgRt.offsetMax = Vector2.zero;
-
-            GameObject pod = new GameObject("Podium");
-            pod.transform.SetParent(tabGridPanel.transform, false);
-            RectTransform pRt = pod.AddComponent<RectTransform>();
-            pRt.anchorMin = new Vector2(0.28f, 0.90f); pRt.anchorMax = new Vector2(0.72f, 0.98f);
-            pRt.offsetMin = Vector2.zero; pRt.offsetMax = Vector2.zero;
-            pod.AddComponent<Image>().color = th.brickRed;
-            MakeTxt(pod.transform, "PodT", font, 16, FontStyle.Bold, th.ivory, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text =
-                "INVIGILATOR PODIUM  (HOTTEST PATROL ZONE)";
-
-            for (int r = 0; r < 3; r++)
-            {
-                for (int c = 0; c < 4; c++)
-                {
-                    int idx = r * 4 + c;
-                    float x0 = 0.02f + c * 0.245f;
-                    float yTop = 0.86f - r * 0.22f;
-                    Button sb = CreateButton(tabGridPanel.transform, $"GridSeat_{idx}", font, th.teal,
-                        new Vector2(x0, yTop - 0.195f), new Vector2(x0 + 0.225f, yTop), out Text st);
-                    st.fontSize = 16;
-                    int cap = idx;
-                    sb.onClick.AddListener(() => OnClickSeatCell(cap));
-                    seatBgs[idx] = sb.GetComponent<Image>();
-                    seatTexts[idx] = st;
+                    seatTopTxts[idx] = MakeTxt(dGO.transform, "Top", th.uiFont, 13, FontStyle.Bold, AcademyUIArt.PaperCream,
+                        TextAnchor.MiddleCenter, new Vector2(0.05f, 0.56f), new Vector2(0.95f, 0.92f));
+                    seatNameTxts[idx] = MakeTxt(dGO.transform, "Name", th.displayFont, 22, FontStyle.Bold, Color.white,
+                        TextAnchor.MiddleCenter, new Vector2(0.05f, 0.10f), new Vector2(0.95f, 0.58f));
                 }
             }
 
-            gridStatusText = MakeTxt(tabGridPanel.transform, "GridStatus", font, 16, FontStyle.Bold, th.ivory, TextAnchor.MiddleLeft,
-                new Vector2(0.02f, 0.11f), new Vector2(0.98f, 0.21f));
+            // Legend Strip
+            MakeTxt(leftPanel.transform, "Legend", th.uiFont, 14, FontStyle.Bold, new Color(0.84f, 0.89f, 0.94f),
+                TextAnchor.MiddleLeft, new Vector2(0.04f, 0.145f), new Vector2(0.96f, 0.21f)).text =
+                "Blue = Your Seat   |   Gold = Top Student   |   Green = Safe Back Corner   |   Red = High Patrol Front";
 
-            mirrorModeBtn = CreateButton(tabGridPanel.transform, "MirrorModeBtn", font, th.ochre,
-                new Vector2(0.02f, 0.01f), new Vector2(0.62f, 0.095f), out mirrorModeBtnTxt);
-            mirrorModeBtnTxt.fontSize = 16;
-            mirrorModeBtnTxt.color = th.ink;
-            mirrorModeBtn.onClick.AddListener(() =>
-            {
-                mirrorPlacementMode = !mirrorPlacementMode;
-                AudioManager.Instance?.PlayDialogueBlip();
-                RefreshAll();
-            });
+            // 2 Clean Map Action Buttons
+            btnSwapSeat = CreateButton(leftPanel.transform, "SwapSeatBtn", th.displayFont, AcademyUIArt.PostItYellow,
+                new Vector2(0.035f, 0.03f), new Vector2(0.56f, 0.135f), out btnSwapSeatTxt);
+            btnSwapSeatTxt.color = AcademyUIArt.InkDark;
+            btnSwapSeatTxt.fontSize = 19;
+            btnSwapSeat.onClick.AddListener(OnClickSwapSeat);
+
+            btnToggleMirror = CreateButton(leftPanel.transform, "MirrorBtn", th.displayFont, new Color(0.14f, 0.28f, 0.44f),
+                new Vector2(0.585f, 0.03f), new Vector2(0.965f, 0.135f), out btnToggleMirrorTxt);
+            btnToggleMirrorTxt.fontSize = 18;
+            btnToggleMirror.onClick.AddListener(OnClickToggleMirror);
+
+            // RIGHT PANEL: SELECTED CLASSMATE CARD (Warm Cream Scrapbook)
+            GameObject rightPanel = new GameObject("RightClassmateCard");
+            rightPanel.transform.SetParent(win.transform, false);
+            RectTransform rpRt = rightPanel.AddComponent<RectTransform>();
+            rpRt.anchorMin = new Vector2(0.575f, 0.11f); rpRt.anchorMax = new Vector2(0.975f, 0.86f);
+            rpRt.offsetMin = Vector2.zero; rpRt.offsetMax = Vector2.zero;
+            Image rpImg = rightPanel.AddComponent<Image>();
+            rpImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 12, 3);
+            rpImg.type = Image.Type.Sliced;
+
+            // Classmate Portrait Frame
+            GameObject pFrame = new GameObject("ClassmatePortrait");
+            pFrame.transform.SetParent(rightPanel.transform, false);
+            RectTransform pfRt = pFrame.AddComponent<RectTransform>();
+            pfRt.anchorMin = new Vector2(0.05f, 0.72f); pfRt.anchorMax = new Vector2(0.27f, 0.94f);
+            pfRt.offsetMin = Vector2.zero; pfRt.offsetMax = Vector2.zero;
+            Image pfBg = pFrame.AddComponent<Image>();
+            pfBg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 8, 3);
+            pfBg.type = Image.Type.Sliced;
+
+            GameObject pFace = new GameObject("Face");
+            pFace.transform.SetParent(pFrame.transform, false);
+            RectTransform pfcRt = pFace.AddComponent<RectTransform>();
+            pfcRt.anchorMin = new Vector2(0.06f, 0.06f); pfcRt.anchorMax = new Vector2(0.94f, 0.94f);
+            pfcRt.offsetMin = Vector2.zero; pfcRt.offsetMax = Vector2.zero;
+            portraitImg = pFace.AddComponent<Image>();
+            portraitImg.preserveAspect = true;
+
+            classmateNameText = MakeTxt(rightPanel.transform, "ClassmateName", th.displayFont, 28, FontStyle.Bold,
+                AcademyUIArt.InkDark, TextAnchor.MiddleLeft, new Vector2(0.30f, 0.84f), new Vector2(0.70f, 0.94f));
+
+            // Paper Match Pill
+            GameObject pmGO = new GameObject("PaperMatchPill");
+            pmGO.transform.SetParent(rightPanel.transform, false);
+            RectTransform pmRt = pmGO.AddComponent<RectTransform>();
+            pmRt.anchorMin = new Vector2(0.71f, 0.855f); pmRt.anchorMax = new Vector2(0.95f, 0.93f);
+            pmRt.offsetMin = Vector2.zero; pmRt.offsetMax = Vector2.zero;
+            paperMatchPillBg = pmGO.AddComponent<Image>();
+            paperMatchPillTxt = MakeTxt(pmGO.transform, "Txt", th.uiFont, 14, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+
+            // 2 Clean Stat Tiles (Grade Average + Snitch Risk)
+            gradeStatText = BuildStatTile(rightPanel.transform, th, "GRADE AVERAGE", new Vector2(0.30f, 0.72f), new Vector2(0.61f, 0.83f));
+            riskStatText  = BuildStatTile(rightPanel.transform, th, "SNITCH / BETRAY RISK", new Vector2(0.63f, 0.72f), new Vector2(0.95f, 0.83f));
+
+            // 3 CLEAN SPACIOUS ACTION BUTTONS
+            btnBribeAnswer = BuildActionCard(rightPanel.transform, th, "BtnBribe", AcademyUIArt.Navy,
+                new Vector2(0.05f, 0.49f), new Vector2(0.95f, 0.67f),
+                out btnBribeTitle, out btnBribeSub, out btnBribeCost, out _);
+            btnBribeAnswer.onClick.AddListener(OnClickBribeAnswers);
+
+            // Inline Tap Code toggle (only visible once bribed!)
+            btnTapFlip = CreateButton(rightPanel.transform, "BtnTapFlip", th.uiFont, new Color(0.24f, 0.36f, 0.50f),
+                new Vector2(0.05f, 0.415f), new Vector2(0.95f, 0.478f), out btnTapFlipTxt);
+            btnTapFlipTxt.fontSize = 15;
+            btnTapFlip.onClick.AddListener(OnClickFlipTapCode);
+            btnTapFlip.gameObject.SetActive(false);
+
+            btnDistract = BuildActionCard(rightPanel.transform, th, "BtnDistract", AcademyUIArt.Navy,
+                new Vector2(0.05f, 0.22f), new Vector2(0.95f, 0.39f),
+                out btnDistractTitle, out btnDistractSub, out Text distCost, out _);
+            distCost.text = "$10";
+            btnDistract.onClick.AddListener(OnClickPayDistraction);
+
+            btnIceCream = BuildActionCard(rightPanel.transform, th, "BtnIceCream", new Color(0.18f, 0.56f, 0.36f),
+                new Vector2(0.05f, 0.03f), new Vector2(0.95f, 0.195f),
+                out btnIceCreamTitle, out btnIceCreamSub, out Text iceCost, out btnIceCreamBg);
+            iceCost.text = "FREE";
+            btnIceCream.onClick.AddListener(OnClickOfferIceCream);
+
+            // BOTTOM FEEDBACK BANNER
+            feedbackBannerText = MakeTxt(win.transform, "Feedback", th.uiFont, 19, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleCenter, new Vector2(0.03f, 0.02f), new Vector2(0.97f, 0.095f));
 
             go.SetActive(false);
+        }
+
+        private static Text BuildStatTile(Transform parent, ExamPanicUITheme th, string label, Vector2 aMin, Vector2 aMax)
+        {
+            GameObject box = new GameObject("Stat_" + label);
+            box.transform.SetParent(parent, false);
+            RectTransform rt = box.AddComponent<RectTransform>();
+            rt.anchorMin = aMin; rt.anchorMax = aMax;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            box.AddComponent<Image>().color = new Color(0.90f, 0.85f, 0.75f);
+            MakeTxt(box.transform, "Lbl", th.uiFont, 12, FontStyle.Bold, new Color(0.42f, 0.35f, 0.24f),
+                TextAnchor.MiddleLeft, new Vector2(0.07f, 0.55f), new Vector2(0.93f, 0.94f)).text = label;
+            return MakeTxt(box.transform, "Val", th.uiFont, 17, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleLeft, new Vector2(0.07f, 0.08f), new Vector2(0.93f, 0.58f));
+        }
+
+        private static Button BuildActionCard(Transform parent, ExamPanicUITheme th, string name, Color bgCol,
+            Vector2 aMin, Vector2 aMax, out Text title, out Text sub, out Text price, out Image bgImg)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = aMin; rt.anchorMax = aMax;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            bgImg = go.AddComponent<Image>();
+            bgImg.sprite = AcademyUIArt.GetChamferedPanel(bgCol, AcademyUIArt.BrassGold, 10, 2);
+            bgImg.type = Image.Type.Sliced;
+
+            Button b = go.AddComponent<Button>();
+            b.targetGraphic = bgImg;
+
+            title = MakeTxt(go.transform, "Title", th.displayFont, 20, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleLeft, new Vector2(0.04f, 0.48f), new Vector2(0.78f, 0.92f));
+            sub = MakeTxt(go.transform, "Sub", th.uiFont, 15, FontStyle.Normal, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleLeft, new Vector2(0.04f, 0.08f), new Vector2(0.78f, 0.50f));
+
+            GameObject pBadge = new GameObject("CostBadge");
+            pBadge.transform.SetParent(go.transform, false);
+            RectTransform pRt = pBadge.AddComponent<RectTransform>();
+            pRt.anchorMin = new Vector2(0.80f, 0.22f); pRt.anchorMax = new Vector2(0.96f, 0.78f);
+            pRt.offsetMin = Vector2.zero; pRt.offsetMax = Vector2.zero;
+            pBadge.AddComponent<Image>().color = AcademyUIArt.PostItYellow;
+            price = MakeTxt(pBadge.transform, "Price", th.displayFont, 21, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+
+            return b;
         }
 
         private static Button CreateButton(Transform parent, string name, Font font, Color bgCol,
@@ -587,7 +660,7 @@ namespace ExamPanic.Gameplay
             rt.anchorMin = aMin; rt.anchorMax = aMax;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             Image img = go.AddComponent<Image>();
-            img.sprite = AcademyUIArt.GetRoundedPill(bgCol, AcademyUIArt.BrassGold, 10, 2);
+            img.sprite = AcademyUIArt.GetChamferedPanel(bgCol, AcademyUIArt.BrassGold, 8, 2);
             img.type = Image.Type.Sliced;
             Button b = go.AddComponent<Button>();
             b.targetGraphic = img;

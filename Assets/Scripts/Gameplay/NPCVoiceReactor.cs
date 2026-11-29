@@ -54,8 +54,30 @@ namespace ExamPanic.Gameplay
             mainCam = Camera.main;
         }
 
+        private bool IsPrincipalNpc =>
+            gameObject.name == "NPC_Principal_Desk" ||
+            (!string.IsNullOrEmpty(characterName) && characterName.IndexOf("Principal", System.StringComparison.OrdinalIgnoreCase) >= 0);
+
+        private bool CanReceiveIceCream()
+        {
+            if (IsPrincipalNpc) return false;
+            if (GameFlowManager.Instance == null || GameFlowManager.Instance.CurrentPhase != GamePhase.PrepPhase) return false;
+            if (CheatInventory.Instance == null || !CheatInventory.Instance.HasIceCream || !string.IsNullOrEmpty(CheatInventory.Instance.SneezerSeat)) return false;
+            string r = (roleTitle ?? "").ToLowerInvariant();
+            if (r.Contains("head") || r.Contains("room 101") || r.Contains("room 102") || r.Contains("science lab")) return false;
+            return true;
+        }
+
         public string GetPrompt()
         {
+            if (IsPrincipalNpc && GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase)
+            {
+                if (PrincipalOfficeStealth.Instance != null && PrincipalOfficeStealth.Instance.IsPrincipalOutside)
+                    return $"[E] Talk to {characterName} (Already Outside!)";
+                return $"[E] Talk to {characterName} (Convince Her to Step Outside)";
+            }
+            if (CanReceiveIceCream())
+                return $"[E] Offer Brain-Freeze Ice Cream to {characterName} (Recruit Sneezer!)";
             return $"[E] Talk to {characterName} ({roleTitle})";
         }
 
@@ -73,6 +95,44 @@ namespace ExamPanic.Gameplay
         public void Interact()
         {
             if (talkDebounce > 0f) return;
+
+            // v6 Principal's Office Stealth: Talk to Principal Margaret Hale to lure her outside!
+            if (IsPrincipalNpc && GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase &&
+                PrincipalOfficeStealth.Instance != null)
+            {
+                talkDebounce = 0.6f;
+                PrincipalOfficeStealth.Instance.OpenPersuasionDialogue();
+                return;
+            }
+
+            // v6 Physical Ice Cream Delivery: Hand carried cone straight to any classmate to recruit your Exam Sneezer!
+            if (CanReceiveIceCream())
+            {
+                talkDebounce = 1.2f;
+                string seat = "B4";
+                if (StudentRegistry.Instance != null && StudentRegistry.Instance.Roster.Count > 0)
+                {
+                    foreach (var sp in StudentRegistry.Instance.Roster)
+                    {
+                        if (!sp.IsPlayerSeat && sp.Name.Equals(characterName, System.StringComparison.OrdinalIgnoreCase))
+                        {
+                            seat = sp.SeatCode;
+                            break;
+                        }
+                    }
+                }
+                CheatInventory.Instance.RecruitSneezer(seat, characterName);
+                AudioManager.Instance?.PlayPickupSuccess();
+                SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 1.5f);
+                if (npcAnim != null) npcAnim.TriggerStudentReaction(StudentReactionPose.FriendlyWave, 2.8f);
+                DialogueUI.Instance?.ShowInnerThought(
+                    characterName.ToUpperInvariant(),
+                    "Whoa, triple-scoop brain freeze! *achoo!* Thanks—I'll definitely be sneezing through the whole exam!",
+                    4.2f);
+                ObjectiveHUD.Instance?.ShowToast($"{characterName} recruited as Exam Sneezer (sneezes every 24s)!", 3.4f);
+                return;
+            }
+
             talkDebounce = 1.4f;
             autoCooldown = Mathf.Max(autoCooldown, 6f);
             TriggerReaction(false);
@@ -102,6 +162,14 @@ namespace ExamPanic.Gameplay
             float dt = Time.deltaTime;
             if (autoCooldown > 0f) autoCooldown -= dt;
             if (talkDebounce > 0f) talkDebounce -= dt;
+
+            // Let PrincipalOfficeStealth smoothly control Principal Hale while she walks outside!
+            if (IsPrincipalNpc && PrincipalOfficeStealth.Instance != null &&
+                (PrincipalOfficeStealth.Instance.IsPrincipalOutside || PrincipalOfficeStealth.Instance.IsMovingPrincipal))
+            {
+                stareTimer = 0f;
+                return;
+            }
 
             // Smoothly turn toward the player when reacting, then return cleanly to original activity facing!
             if (facePlayerTimer > 0f && playerTr != null)

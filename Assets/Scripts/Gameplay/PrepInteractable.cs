@@ -46,6 +46,18 @@ namespace ExamPanic.Gameplay
 
         public static float PrincipalDistractedTimer;
 
+        // v6 Physical Library Returns Cart stacking state (resets each run!)
+        private static int libraryBooksPlacedOnCart;
+        private static readonly List<GameObject> spawnedCartBooks = new List<GameObject>();
+
+        public static void ResetLibraryCartPlacements()
+        {
+            libraryBooksPlacedOnCart = 0;
+            for (int i = 0; i < spawnedCartBooks.Count; i++)
+                if (spawnedCartBooks[i] != null) Destroy(spawnedCartBooks[i]);
+            spawnedCartBooks.Clear();
+        }
+
         private const float UniformBeaconWorldSize = 0.22f;
         private const float UniformBeaconClearance = 0.24f;
         private static Transform sharedBeaconRoot;
@@ -244,13 +256,17 @@ namespace ExamPanic.Gameplay
             switch (kind)
             {
                 case PrepInteractionKind.OpenSeatingChart:
-                    return "[E] Use Principal's Laptop";
+                    return (PrincipalOfficeStealth.Instance == null || PrincipalOfficeStealth.Instance.CanAccessLaptopNow())
+                        ? "[E] Open Principal's Seating & Favors Laptop"
+                        : "[E] Principal's Laptop (Locked — Lure Principal Hale Outside First!)";
                 case PrepInteractionKind.CopyClass102Bottle:
                     return "[E] Help Kai Open His Bottle";
                 case PrepInteractionKind.RipLibraryPage:
-                    return inv != null && inv.Has(CheatTool.LibraryRippedPage)
-                        ? "[E] Trace Second Bookmark Clue"
-                        : "[E] Sort Library Returns Cart";
+                    if (inv != null && inv.Has(CheatTool.LibraryRippedPage))
+                        return "[E] Trace Second Bookmark Clue";
+                    if (inv != null && inv.HasCarriedBook)
+                        return $"[E] Place Carried Book on Library Cart ({libraryBooksPlacedOnCart} of 2 placed)";
+                    return "[E] Library Returns Cart (Carry a Shelf Book Here, or Sort)";
                 case PrepInteractionKind.WashroomMirror2Slip:
                     return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror2Prompt() : "Hold [E] Read Slip Behind Mirror 2";
                 case PrepInteractionKind.WashroomMirror3BonusSlip:
@@ -312,13 +328,18 @@ namespace ExamPanic.Gameplay
             switch (kind)
             {
                 case PrepInteractionKind.OpenSeatingChart:
+                    if (PrincipalOfficeStealth.Instance != null && !PrincipalOfficeStealth.Instance.CanAccessLaptopNow())
+                    {
+                        PrincipalOfficeStealth.Instance.NotifyBlockedLaptopAttempt();
+                        break;
+                    }
                     SeatingChartUI.Instance?.Open(() => SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.6f));
                     break;
                 case PrepInteractionKind.CopyClass102Bottle:
                     PrepPuzzleUI.Instance?.OpenKaiBottle();
                     break;
                 case PrepInteractionKind.RipLibraryPage:
-                    PrepPuzzleUI.Instance?.OpenLibraryCart();
+                    HandleLibraryCartInteraction();
                     break;
                 case PrepInteractionKind.ReturnToAssignedChair:
                     ExamPhaseController.Instance?.ReseatFromWashroomPass();
@@ -386,6 +407,85 @@ namespace ExamPanic.Gameplay
             );
         }
 
+        private void HandleLibraryCartInteraction()
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            if (inv != null && !inv.Has(CheatTool.LibraryRippedPage) && inv.HasCarriedBook)
+            {
+                // Physical 3D Book Placement right onto the Library Returns Cart!
+                string placedId = inv.CarriedBookTheoryId;
+                ExamTheory placedTheory = ExamTheoryBank.ById(placedId);
+                ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
+                bool matchedToday = deal != null && placedId == deal.TheoryId && inv.KnowsTodaysTheory;
+
+                inv.ClearCarriedBook();
+                SpawnVisualBookOnCart(placedId, libraryBooksPlacedOnCart);
+                libraryBooksPlacedOnCart++;
+
+                AudioManager.Instance?.PlayPickupSuccess();
+                SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.45f);
+
+                if (libraryBooksPlacedOnCart >= 2 || matchedToday)
+                {
+                    int b1 = deal != null ? deal.LibraryBlockIndex1 : 0;
+                    inv.UnlockLibraryReward(b1);
+                    if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.SolvedLibraryCart = true;
+                    AudioManager.Instance?.PlayVoiceLibraryThanks();
+
+                    string rewardMsg = matchedToday
+                        ? $"Placed \"{placedTheory?.bookTitle}\" right on the Returns Cart! Mrs. Vance slipped you the Library Bookmark Crib (press [1] in the exam)!"
+                        : "Both textbooks stacked cleanly on the Returns Cart! Mrs. Vance handed you the Library Bookmark Crib (press [1] in the exam)!";
+                    DialogueUI.Instance?.ShowInnerThought("MRS. VANCE", rewardMsg, 4.6f);
+                    ObjectiveHUD.Instance?.ShowToast("Library Bookmark Crib unlocked! (Press [1] in Exam)", 3.6f);
+                }
+                else
+                {
+                    DialogueUI.Instance?.ShowInnerThought(
+                        "YOU",
+                        $"Stacked \"{placedTheory?.bookTitle}\" neatly on the cart ({libraryBooksPlacedOnCart} of 2). Grab one more book from the shelf behind me!",
+                        3.6f);
+                }
+                return;
+            }
+
+            // Fallback / second bonus bookmark trace!
+            PrepPuzzleUI.Instance?.OpenLibraryCart();
+        }
+
+        private void SpawnVisualBookOnCart(string placedTheoryId, int stackIndex)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            GameObject book = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            book.name = $"CartPlacedBook_{stackIndex}";
+            Destroy(book.GetComponent<Collider>());
+
+            Renderer[] rs = GetComponentsInChildren<Renderer>(false);
+            Vector3 topPos = transform.position + Vector3.up * 0.25f;
+            if (rs.Length > 0)
+            {
+                Bounds b = rs[0].bounds;
+                for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+                topPos = new Vector3(b.center.x, b.max.y + 0.025f + stackIndex * 0.048f, b.center.z);
+            }
+
+            book.transform.position = topPos;
+            book.transform.rotation = Quaternion.Euler(0f, 12f + stackIndex * 18f, 0f);
+            book.transform.localScale = new Vector3(0.22f, 0.042f, 0.28f);
+
+            Color col = new Color(0.86f, 0.70f, 0.16f);
+            string low = (placedTheoryId ?? "").ToLowerInvariant();
+            if (low.Contains("sock")) col = new Color(0.42f, 0.55f, 0.78f);
+            else if (low.Contains("pigeon")) col = new Color(0.52f, 0.56f, 0.58f);
+            else if (low.Contains("sand")) col = new Color(0.76f, 0.48f, 0.28f);
+            else if (low.Contains("nap")) col = new Color(0.45f, 0.34f, 0.68f);
+
+            Material m = new Material(lit);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", col);
+            book.GetComponent<Renderer>().sharedMaterial = m;
+            spawnedCartBooks.Add(book);
+        }
+
         private void DoTakeBook()
         {
             string id = !string.IsNullOrEmpty(theoryId) ? theoryId : PickGrabbedTheoryId(977);
@@ -395,18 +495,18 @@ namespace ExamPanic.Gameplay
             ExamTheory grabbed = ExamTheoryBank.ById(id);
             AudioManager.Instance?.PlayPickupSuccess();
             SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.4f);
-            TheoryBookReader.Instance?.Open(id, atDesk: false);
 
             ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
             bool knows = CheatInventory.Instance != null && CheatInventory.Instance.KnowsTodaysTheory;
             bool isTodays = deal != null && id == deal.TheoryId;
 
             string line = knows && isTodays
-                ? $"\"{grabbed.bookTitle}\" — matches today's paper! Read it now, stash it in the washroom, or plant it during the Bell Rush!"
+                ? $"Holding \"{grabbed.bookTitle}\" — matches today's paper! Carry it to the Library Cart, hide it behind the Washroom Bin, or press [B] to read!"
                 : knows
-                    ? $"\"{grabbed.bookTitle}\"... wait, that is NOT today's subject!"
-                    : $"Grabbed \"{grabbed.bookTitle}\". Hope it matches today's paper — I never checked the Exam Slip!";
-            DialogueUI.Instance?.ShowInnerThought("YOU", line, 4.6f);
+                    ? $"Holding \"{grabbed.bookTitle}\" (not today's subject, but great for placing on the Library Returns Cart!). Press [B] to skim."
+                    : $"Holding \"{grabbed.bookTitle}\". Carry it to the glowing Library Cart, stash it in the washroom, or press [B] to read!";
+            DialogueUI.Instance?.ShowInnerThought("YOU", line, 4.4f);
+            FirstPersonCarryRig.Instance?.RefreshCarryVisuals();
         }
 
         private void DoTakeNote()
@@ -567,11 +667,42 @@ namespace ExamPanic.Gameplay
         public void RefreshBeaconState()
         {
             if (beaconObj == null) return;
-            beaconObj.SetActive(IsAvailable());
+            bool active = IsAvailable();
+
+            // v6 Beacon Consistency Fixes:
+            // 1) Principal's Laptop beacon ONLY lights up once Principal Hale is outside! (Before that, beacon sits on Principal Hale!)
+            if (active && kind == PrepInteractionKind.OpenSeatingChart &&
+                PrincipalOfficeStealth.Instance != null && !PrincipalOfficeStealth.Instance.CanAccessLaptopNow())
+            {
+                active = false;
+            }
+
+            // 2) Collapse 5 overlapping Library Shelf Book beacons into ONE single clean beacon!
+            if (active && kind == PrepInteractionKind.TakeTheoryTextbook)
+            {
+                CheatInventory inv = CheatInventory.Instance;
+                ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
+                if (inv != null && inv.KnowsTodaysTheory && deal != null && !string.IsNullOrEmpty(deal.TheoryId))
+                    active = (theoryId == deal.TheoryId);
+                else
+                    active = (gameObject.name.IndexOf("pigeon", System.StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+
+            beaconObj.SetActive(active);
+            if (active)
+                beaconBaseWorldPos = ComputeExactBeaconAnchorPos();
         }
 
         private Vector3 ComputeExactBeaconAnchorPos()
         {
+            // Explicit shelf front-lip anchor for Library Theory Books so beacon NEVER clips upper shelf wood!
+            if (kind == PrepInteractionKind.TakeTheoryTextbook)
+                return transform.position + new Vector3(0.24f, 0.32f, 0f);
+
+            // Explicit room-facing offset for wall-mounted Washroom Mirrors so beacon NEVER embeds inside the wall!
+            if (kind == PrepInteractionKind.WashroomMirror2Slip || kind == PrepInteractionKind.WashroomMirror3BonusSlip)
+                return transform.position + new Vector3(0f, 0.42f, 0.22f);
+
             Renderer[] rends = GetComponentsInChildren<Renderer>(false);
             bool hasBounds = false;
             Bounds combined = new Bounds(transform.position, Vector3.zero);
@@ -584,7 +715,8 @@ namespace ExamPanic.Gameplay
                 string n = r.gameObject.name;
                 if (n.IndexOf("Beacon", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                     n.IndexOf("SpineLabel", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    n.IndexOf("CrookedSlip", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    n.IndexOf("CrookedSlip", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("DropZone", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     continue;
 
                 if (!hasBounds)

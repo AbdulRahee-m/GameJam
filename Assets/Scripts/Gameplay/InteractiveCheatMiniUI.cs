@@ -193,29 +193,37 @@ namespace ExamPanic.Gameplay
         private int radarHiddenPocket;
         private float radarPulseTimer;
 
-        // ===================== 7. THREE DIFFERENT PET MINIGAMES =====================
+        // ===================== 7. THREE DIFFERENT ILLUSTRATED PET MINIGAMES =====================
         private GameObject petRoot;
         private Text petBadgeTitle;
         private Image petMeterFill;
-        // Mode 7A: Mochi (Gentle Back-Stroke — wide soft pink stroke path!)
+        private float petInputGuardTimer;
+        // Mode 7A: Mochi (Restored Smooth Rhythmic Marker Bar — Wide 40% Cozy Green/Gold Purr Zone!)
         private GameObject mochiModeObj;
-        private RectTransform mochiZoneRt;
-        private float mochiPurrProgress;
-        private float mochiStartleCooldown;
-        // Mode 7B: Shadow (Picky Cat — Sniff & Treat Bowl Match!)
+        private Image mochiPortraitImg;
+        private RectTransform mochiMarkerRt;
+        private float mochiMarkerPhase;
+        private int mochiStrokesDone;
+        private float mochiHappyTimer;
+        // Mode 7B: Shadow (Illustrated Tuxedo Cat + Thought-Bubble Craving + 3 Ceramic Bowls!)
         private GameObject shadowModeObj;
+        private Image shadowPortraitImg;
+        private Image shadowThoughtIconImg;
         private Text shadowCravingText;
         private readonly Button[] shadowBowlBtns = new Button[3];
         private readonly Image[] shadowBowlBgs = new Image[3];
         private int shadowWantedBowl;
         private int shadowRoundsDone;
-        // Mode 7C: Barnaby (Hyper Dog — Small Fast Golden Catch Ring!)
+        private float shadowHappyTimer;
+        // Mode 7C: Barnaby (Illustrated Leaping Pup + Arched Biscuit Toss + Tight 14% Gold Catch Ring!)
         private GameObject barnabyModeObj;
+        private Image barnabyPortraitImg;
         private RectTransform barnabyTreatRt;
         private RectTransform barnabyRingRt;
         private float barnabyTreatPhase;
         private float barnabyRingCenter;
         private int barnabyCatches;
+        private float barnabyHappyTimer;
 
         private void Awake()
         {
@@ -425,40 +433,48 @@ namespace ExamPanic.Gameplay
             petMeterFill.fillAmount = 0f;
 
             string lower = (activePetName ?? "").ToLowerInvariant();
+            petInputGuardTimer = 0.25f;
+            mochiHappyTimer = 0f;
+            shadowHappyTimer = 0f;
+            barnabyHappyTimer = 0f;
+
             if (lower.Contains("barnaby"))
             {
-                // BARNABY (Playful Dog): Small, snappy golden treat-catch ring!
-                headerBadgeText.text = "BARNABY THE OFFICE DOG";
-                instructionText.text = "Barnaby is super energetic! Press SPACE or click when the biscuit crosses the small golden ring.";
-                petBadgeTitle.text = "BARNABY  —  TREAT CATCH (SMALL FAST RING)";
+                // BARNABY (Playful Pup): Illustrated leaping dog + Tight 14% Snappy Gold Catch Ring!
+                headerBadgeText.text = "BARNABY THE OFFICE PUP";
+                instructionText.text = "Press SPACE or Click when the flying biscuit crosses the tight Gold Catch Ring! (2 catches)";
+                petBadgeTitle.text = "BARNABY  —  SNAPPY BISCUIT CATCH (TIGHT 14% RING)";
                 barnabyModeObj.SetActive(true);
                 barnabyCatches = 0;
                 barnabyTreatPhase = 0f;
-                barnabyRingCenter = 0.55f;
-                barnabyRingRt.anchorMin = new Vector2(barnabyRingCenter - 0.085f, 0.25f);
-                barnabyRingRt.anchorMax = new Vector2(barnabyRingCenter + 0.085f, 0.75f);
+                barnabyRingCenter = 0.56f;
+                if (barnabyPortraitImg != null) barnabyPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Barnaby_Ready");
+                barnabyRingRt.anchorMin = new Vector2(barnabyRingCenter - 0.07f, 0.14f);
+                barnabyRingRt.anchorMax = new Vector2(barnabyRingCenter + 0.07f, 0.86f);
                 barnabyRingRt.offsetMin = Vector2.zero;
                 barnabyRingRt.offsetMax = Vector2.zero;
             }
             else if (lower.Contains("shadow"))
             {
-                // SHADOW (Picky Library Cat): Sniff & match her favorite treat bowl!
+                // SHADOW (Picky Library Cat): Visual thought-bubble craving + 3 Illustrated Ceramic Bowls!
                 headerBadgeText.text = "SHADOW THE LIBRARY CAT";
-                instructionText.text = "Shadow is picky! Watch which flavor she sniffs for, then click the matching ceramic bowl.";
-                petBadgeTitle.text = "SHADOW  —  SNIFF & TREAT MATCH";
+                instructionText.text = "Look at Shadow's craving bubble, then click (or press 1 / 2 / 3) the matching ceramic bowl!";
+                petBadgeTitle.text = "SHADOW  —  PICKY TREAT MATCH (2 ROUNDS)";
                 shadowModeObj.SetActive(true);
                 shadowRoundsDone = 0;
+                if (shadowPortraitImg != null) shadowPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Shadow_Curious");
                 PickNextShadowCraving();
             }
             else
             {
-                // MOCHI (Shy Lounge Cat): Wide, cozy, gentle mouse back-stroke!
+                // MOCHI (Student Lounge Calico Cat): Restored Smooth Marker Bar — Wide 40% Cozy Purr Zone!
                 headerBadgeText.text = "MOCHI THE LOUNGE CAT";
-                instructionText.text = "Move your cursor gently back and forth inside the wide pink stroke band to make Mochi purr.";
-                petBadgeTitle.text = "MOCHI  —  GENTLE BACK-STROKE (WIDE COZY ZONE)";
+                instructionText.text = "Press SPACE or Click whenever the golden paw marker glides inside the wide green Purr Zone! (3 strokes)";
+                petBadgeTitle.text = "MOCHI  —  RHYTHMIC CHIN SCRATCH (WIDE COZY PURR ZONE)";
                 mochiModeObj.SetActive(true);
-                mochiPurrProgress = 0f;
-                mochiStartleCooldown = 0f;
+                mochiStrokesDone = 0;
+                mochiMarkerPhase = 0f;
+                if (mochiPortraitImg != null) mochiPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Mochi_Calm");
             }
         }
 
@@ -467,31 +483,36 @@ namespace ExamPanic.Gameplay
             shadowWantedBowl = UnityEngine.Random.Range(0, 3);
             string[] hints =
             {
-                "Shadow twitches her whiskers toward the pink SALMON dish...",
-                "Shadow licks her lips eyeing the golden TUNA flakes...",
-                "Shadow pads softly toward the crispy SARDINE bowl..."
+                "Shadow eyes the SALMON BITE dish...",
+                "Shadow licks her lips for WARM MILK...",
+                "Shadow sniffs eagerly at TUNA CRUNCH..."
             };
+            string[] iconNames = { "Bowl_Salmon", "Bowl_Milk", "Bowl_Tuna" };
             shadowCravingText.text = hints[shadowWantedBowl];
+            if (shadowThoughtIconImg != null)
+                shadowThoughtIconImg.sprite = AcademyUIArt.GetMinigameSprite(iconNames[shadowWantedBowl]);
             for (int i = 0; i < 3; i++)
                 shadowBowlBgs[i].color = i == shadowWantedBowl ? new Color(0.98f, 0.90f, 0.62f) : AcademyUIArt.PaperCream;
         }
 
         private void OnClickShadowBowl(int idx)
         {
-            if (!IsOpen || activeKind != MiniPuzzleKind.PetSchoolCat) return;
+            if (!IsOpen || activeKind != MiniPuzzleKind.PetSchoolCat || petInputGuardTimer > 0f) return;
             if (idx == shadowWantedBowl)
             {
                 shadowRoundsDone++;
+                shadowHappyTimer = 0.85f;
+                if (shadowPortraitImg != null) shadowPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Shadow_Happy");
                 petMeterFill.fillAmount = shadowRoundsDone / 2f;
                 AudioManager.Instance?.PlayCatMeow();
-                feedbackText.text = shadowRoundsDone >= 2 ? "Shadow purrs happily!" : "She loved that treat! One more bowl...";
+                feedbackText.text = shadowRoundsDone >= 2 ? "Shadow purrs happily!" : "She loved that dish! One more craving...";
                 if (shadowRoundsDone >= 2) CompleteSuccess();
                 else PickNextShadowCraving();
             }
             else
             {
                 AudioManager.Instance?.PlayDialogueBlip();
-                feedbackText.text = "Shadow sniffs and turns away — try the dish she is eyeing!";
+                feedbackText.text = "Shadow turns her nose away — match the bowl in her craving bubble!";
             }
         }
 
@@ -782,54 +803,91 @@ namespace ExamPanic.Gameplay
 
         private void UpdateUniquePetMode(Keyboard kb, Mouse mouse, Vector2 curMouse, Vector2 delta, float dt)
         {
+            if (petInputGuardTimer > 0f)
+            {
+                petInputGuardTimer -= dt;
+                return;
+            }
+
             if (mochiModeObj.activeSelf)
             {
-                if (mochiStartleCooldown > 0f) mochiStartleCooldown -= dt;
-                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(mochiZoneRt, curMouse, null, out Vector2 loc))
+                // Mochi: Restored smooth gliding rhythmic marker bar (wide 40% green/gold Purr Zone: 0.30..0.70!)
+                mochiMarkerPhase += dt * (1.85f + mochiStrokesDone * 0.25f);
+                float pos01 = 0.5f + Mathf.Sin(mochiMarkerPhase) * 0.44f;
+                mochiMarkerRt.anchorMin = new Vector2(pos01, 0.5f);
+                mochiMarkerRt.anchorMax = new Vector2(pos01, 0.5f);
+                mochiMarkerRt.anchoredPosition = Vector2.zero;
+
+                if (mochiHappyTimer > 0f)
                 {
-                    bool inside = Mathf.Abs(loc.x) <= 220f && Mathf.Abs(loc.y) <= 75f;
-                    float speed = delta.magnitude / Mathf.Max(0.004f, dt);
-                    if (inside && speed > 40f)
+                    mochiHappyTimer -= dt;
+                    if (mochiHappyTimer <= 0f && mochiPortraitImg != null)
+                        mochiPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Mochi_Calm");
+                }
+
+                bool pressed = (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame)) ||
+                               (mouse != null && mouse.leftButton.wasPressedThisFrame && IsClickInsidePlayfield(curMouse));
+                if (pressed)
+                {
+                    if (pos01 >= 0.30f && pos01 <= 0.70f)
                     {
-                        if (speed > 1750f)
-                        {
-                            if (mochiStartleCooldown <= 0f)
-                            {
-                                mochiStartleCooldown = 0.8f;
-                                AudioManager.Instance?.PlayDialogueBlip();
-                                feedbackText.text = "Too fast! Stroke Mochi slowly and gently.";
-                            }
-                        }
-                        else
-                        {
-                            mochiPurrProgress = Mathf.Clamp01(mochiPurrProgress + dt * 0.44f);
-                            petMeterFill.fillAmount = mochiPurrProgress;
-                            feedbackText.text = "Mochi closes her eyes and purrs softly...";
-                            if (mochiPurrProgress >= 1f)
-                            {
-                                AudioManager.Instance?.PlayCatMeow();
-                                CompleteSuccess();
-                            }
-                        }
+                        mochiStrokesDone++;
+                        mochiHappyTimer = 0.75f;
+                        if (mochiPortraitImg != null) mochiPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Mochi_Happy");
+                        petMeterFill.fillAmount = mochiStrokesDone / 3f;
+                        AudioManager.Instance?.PlayCatMeow();
+                        feedbackText.text = mochiStrokesDone >= 3
+                            ? "Mochi curls around your shoes and purrs!"
+                            : $"Purrr~ Cozy chin scratch! ({mochiStrokesDone} of 3)";
+                        if (mochiStrokesDone >= 3) CompleteSuccess();
                     }
+                    else
+                    {
+                        AudioManager.Instance?.PlayDialogueBlip();
+                        feedbackText.text = "Wait for the golden paw marker to glide inside the green Purr Zone!";
+                    }
+                }
+            }
+            else if (shadowModeObj.activeSelf)
+            {
+                if (shadowHappyTimer > 0f)
+                {
+                    shadowHappyTimer -= dt;
+                    if (shadowHappyTimer <= 0f && shadowPortraitImg != null)
+                        shadowPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Shadow_Curious");
+                }
+                if (kb != null)
+                {
+                    if (kb.digit1Key.wasPressedThisFrame) OnClickShadowBowl(0);
+                    else if (kb.digit2Key.wasPressedThisFrame) OnClickShadowBowl(1);
+                    else if (kb.digit3Key.wasPressedThisFrame) OnClickShadowBowl(2);
                 }
             }
             else if (barnabyModeObj.activeSelf)
             {
-                barnabyTreatPhase += dt * (2.6f + barnabyCatches * 0.65f);
+                if (barnabyHappyTimer > 0f)
+                {
+                    barnabyHappyTimer -= dt;
+                    if (barnabyHappyTimer <= 0f && barnabyPortraitImg != null)
+                        barnabyPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Barnaby_Ready");
+                }
+
+                barnabyTreatPhase += dt * (2.55f + barnabyCatches * 0.55f);
                 float pos01 = 0.5f + Mathf.Sin(barnabyTreatPhase) * 0.44f;
-                float arcY = Mathf.Abs(Mathf.Cos(barnabyTreatPhase)) * 52f;
+                float arcY = Mathf.Abs(Mathf.Cos(barnabyTreatPhase)) * 44f;
                 barnabyTreatRt.anchorMin = new Vector2(pos01, 0.5f);
                 barnabyTreatRt.anchorMax = new Vector2(pos01, 0.5f);
-                barnabyTreatRt.anchoredPosition = new Vector2(0f, arcY - 12f);
+                barnabyTreatRt.anchoredPosition = new Vector2(0f, arcY - 8f);
 
                 bool pressed = (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame)) ||
-                               (mouse != null && mouse.leftButton.wasPressedThisFrame);
+                               (mouse != null && mouse.leftButton.wasPressedThisFrame && IsClickInsidePlayfield(curMouse));
                 if (pressed)
                 {
-                    if (Mathf.Abs(pos01 - barnabyRingCenter) <= 0.095f)
+                    if (Mathf.Abs(pos01 - barnabyRingCenter) <= 0.085f)
                     {
                         barnabyCatches++;
+                        barnabyHappyTimer = 0.75f;
+                        if (barnabyPortraitImg != null) barnabyPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Barnaby_Leap");
                         petMeterFill.fillAmount = barnabyCatches / 2f;
                         AudioManager.Instance?.PlayDogBark();
                         if (barnabyCatches >= 2)
@@ -838,19 +896,27 @@ namespace ExamPanic.Gameplay
                             return;
                         }
                         barnabyRingCenter = barnabyRingCenter > 0.5f ? 0.36f : 0.66f;
-                        barnabyRingRt.anchorMin = new Vector2(barnabyRingCenter - 0.080f, 0.25f);
-                        barnabyRingRt.anchorMax = new Vector2(barnabyRingCenter + 0.080f, 0.75f);
+                        barnabyRingRt.anchorMin = new Vector2(barnabyRingCenter - 0.07f, 0.14f);
+                        barnabyRingRt.anchorMax = new Vector2(barnabyRingCenter + 0.07f, 0.86f);
                         barnabyRingRt.offsetMin = Vector2.zero;
                         barnabyRingRt.offsetMax = Vector2.zero;
-                        feedbackText.text = "Good boy! One more snappy catch!";
+                        feedbackText.text = "Woof! Mid-air catch! One more snappy toss!";
                     }
                     else
                     {
                         AudioManager.Instance?.PlayTeacherAlert();
-                        feedbackText.text = "Too eager! Wait for the treat to hit the small golden ring!";
+                        feedbackText.text = "Too eager! Wait for the flying biscuit to enter the tight Gold Catch Ring!";
                     }
                 }
             }
+        }
+
+        private bool IsClickInsidePlayfield(Vector2 screenPos)
+        {
+            if (mainCardRt == null) return true;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(mainCardRt, screenPos, null, out Vector2 loc)) return true;
+            // Exclude top header bar (where CLOSE button sits!)
+            return loc.y < 195f;
         }
 
         // ==================== BUILD WESTWOOD ACADEMY SCRAPBOOK UI ====================
@@ -962,9 +1028,9 @@ namespace ExamPanic.Gameplay
             examSlipTxt = MakeTxt(slip.transform, "SlipTxt", disp, 26, FontStyle.Bold, AcademyUIArt.AlertRed,
                 TextAnchor.MiddleCenter, new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.92f));
 
-            string[] names = { "DETENTION SLIPS\n(Drag aside)", "RED GRADING FOLDER\n(Drag aside)", "STAFF LUNCH MENU\n(Drag aside)" };
-            Color[] cols = { new Color(0.95f, 0.87f, 0.62f), new Color(0.76f, 0.26f, 0.24f), new Color(0.92f, 0.91f, 0.84f) };
-            Color[] tCols = { AcademyUIArt.InkDark, AcademyUIArt.PaperCream, AcademyUIArt.InkDark };
+            string[] names = { "ATTENDANCE LOG\n(Drag aside)", "POP QUIZ ESSAYS\n(Drag aside)", "STAFF LUNCH MENU\n(Drag aside)" };
+            Color[] cols = { Color.white, new Color(0.95f, 0.72f, 0.68f), new Color(0.96f, 0.94f, 0.86f) };
+            Sprite folderSp = AcademyUIArt.GetMinigameSprite("Prop_Folder");
 
             for (int i = 0; i < 3; i++)
             {
@@ -972,12 +1038,21 @@ namespace ExamPanic.Gameplay
                 p.transform.SetParent(deskRoot.transform, false);
                 RectTransform pRt = p.AddComponent<RectTransform>();
                 pRt.anchorMin = new Vector2(0.5f, 0.5f); pRt.anchorMax = new Vector2(0.5f, 0.5f);
-                pRt.sizeDelta = new Vector2(285f, 185f);
+                pRt.sizeDelta = new Vector2(290f, 195f);
                 Image img = p.AddComponent<Image>();
-                img.sprite = AcademyUIArt.GetChamferedPanel(cols[i], AcademyUIArt.InkDark, 6, 2);
-                img.type = Image.Type.Sliced;
-                MakeTxt(p.transform, "Lbl", ui, 22, FontStyle.Bold, tCols[i], TextAnchor.MiddleCenter,
-                    new Vector2(0.08f, 0.10f), new Vector2(0.92f, 0.90f)).text = names[i];
+                if (folderSp != null)
+                {
+                    img.sprite = folderSp;
+                    img.preserveAspect = true;
+                    img.color = cols[i];
+                }
+                else
+                {
+                    img.sprite = AcademyUIArt.GetChamferedPanel(cols[i], AcademyUIArt.InkDark, 6, 2);
+                    img.type = Image.Type.Sliced;
+                }
+                MakeTxt(p.transform, "Lbl", ui, 21, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter,
+                    new Vector2(0.10f, 0.14f), new Vector2(0.90f, 0.78f)).text = names[i];
 
                 DraggableDeskPaper drag = p.AddComponent<DraggableDeskPaper>();
                 drag.paperIndex = i;
@@ -1021,15 +1096,23 @@ namespace ExamPanic.Gameplay
                 stainImgs[i].raycastTarget = false;
             }
 
-            // Folded white napkin visual cursor
+            // Illustrated folded white cloth napkin cursor
             GameObject nap = new GameObject("NapkinCursor");
             nap.transform.SetParent(coffeeRoot.transform, false);
             napkinCursorRt = nap.AddComponent<RectTransform>();
             napkinCursorRt.anchorMin = new Vector2(0.5f, 0.5f); napkinCursorRt.anchorMax = new Vector2(0.5f, 0.5f);
-            napkinCursorRt.sizeDelta = new Vector2(72f, 56f);
-            napkinCursorRt.localRotation = Quaternion.Euler(0f, 0f, -15f);
+            napkinCursorRt.sizeDelta = new Vector2(88f, 88f);
             Image napImg = nap.AddComponent<Image>();
-            napImg.sprite = AcademyUIArt.GetChamferedPanel(Color.white, new Color(0.75f, 0.78f, 0.82f), 4, 2);
+            Sprite napSp = AcademyUIArt.GetMinigameSprite("Prop_Napkin");
+            if (napSp != null)
+            {
+                napImg.sprite = napSp;
+                napImg.preserveAspect = true;
+            }
+            else
+            {
+                napImg.sprite = AcademyUIArt.GetChamferedPanel(Color.white, new Color(0.75f, 0.78f, 0.82f), 4, 2);
+            }
             napImg.raycastTarget = false;
         }
 
@@ -1155,6 +1238,21 @@ namespace ExamPanic.Gameplay
                 MakeTxt(btnGO.transform, "Lbl", ui, 20, FontStyle.Bold, AcademyUIArt.PaperCream,
                     TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = $"HOLD {bandNames[i]}";
             }
+
+            // Illustrated glass beaker outline overlay!
+            Sprite beakerSp = AcademyUIArt.GetMinigameSprite("Prop_Beaker");
+            if (beakerSp != null)
+            {
+                GameObject bkOver = new GameObject("BeakerGlassOverlay");
+                bkOver.transform.SetParent(beaker.transform, false);
+                RectTransform boRt = bkOver.AddComponent<RectTransform>();
+                boRt.anchorMin = new Vector2(-0.14f, -0.06f); boRt.anchorMax = new Vector2(1.14f, 1.08f);
+                boRt.offsetMin = boRt.offsetMax = Vector2.zero;
+                Image boImg = bkOver.AddComponent<Image>();
+                boImg.sprite = beakerSp;
+                boImg.preserveAspect = true;
+                boImg.raycastTarget = false;
+            }
         }
 
         private void BuildIceCreamPanel(Transform parent, Font disp, Font ui)
@@ -1166,41 +1264,52 @@ namespace ExamPanic.Gameplay
             bg.sprite = AcademyUIArt.GetChamferedPanel(new Color(0.95f, 0.92f, 0.85f), AcademyUIArt.Navy, 10, 3);
             bg.type = Image.Type.Sliced;
 
-            // Golden Waffle Cone at bottom center
+            // Illustrated Golden Waffle Cone at bottom center
             GameObject cone = new GameObject("WaffleCone");
             cone.transform.SetParent(iceRoot.transform, false);
             RectTransform cRt = cone.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.anchoredPosition = new Vector2(0f, -135f);
-            cRt.sizeDelta = new Vector2(90f, 105f);
+            cRt.anchoredPosition = new Vector2(0f, -130f);
+            cRt.sizeDelta = new Vector2(105f, 125f);
             Image cImg = cone.AddComponent<Image>();
-            cImg.sprite = AcademyUIArt.GetChamferedPanel(new Color(0.84f, 0.63f, 0.32f), new Color(0.55f, 0.38f, 0.16f), 14, 3);
-            cImg.type = Image.Type.Sliced;
-            MakeTxt(cone.transform, "ConeLbl", ui, 16, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "CONE";
+            Sprite coneSp = AcademyUIArt.GetMinigameSprite("Prop_Cone");
+            if (coneSp != null)
+            {
+                cImg.sprite = coneSp;
+                cImg.preserveAspect = true;
+            }
+            else
+            {
+                cImg.sprite = AcademyUIArt.GetChamferedPanel(new Color(0.84f, 0.63f, 0.32f), new Color(0.55f, 0.38f, 0.16f), 14, 3);
+                cImg.type = Image.Type.Sliced;
+            }
 
+            Sprite scoopSp = AcademyUIArt.GetMinigameSprite("Prop_Scoop");
             for (int i = 0; i < 3; i++)
             {
                 GameObject sc = new GameObject($"StackedScoop_{i}");
                 sc.transform.SetParent(iceRoot.transform, false);
                 iceStackedScoops[i] = sc.AddComponent<RectTransform>();
                 iceStackedScoops[i].anchorMin = new Vector2(0.5f, 0.5f); iceStackedScoops[i].anchorMax = new Vector2(0.5f, 0.5f);
-                iceStackedScoops[i].sizeDelta = new Vector2(78f, 64f);
+                iceStackedScoops[i].sizeDelta = new Vector2(82f, 76f);
                 iceStackedImgs[i] = sc.AddComponent<Image>();
-                iceStackedImgs[i].sprite = AcademyUIArt.GetRoundedPill(Color.white, AcademyUIArt.InkDark, 28, 2);
+                if (scoopSp != null) { iceStackedImgs[i].sprite = scoopSp; iceStackedImgs[i].preserveAspect = true; }
+                else iceStackedImgs[i].sprite = AcademyUIArt.GetRoundedPill(Color.white, AcademyUIArt.InkDark, 28, 2);
                 sc.SetActive(false);
             }
 
-            // Swinging overhead scoop
+            // Illustrated swinging overhead scoop
             GameObject sw = new GameObject("SwingingScoop");
             sw.transform.SetParent(iceRoot.transform, false);
             iceSwingerRt = sw.AddComponent<RectTransform>();
             iceSwingerRt.anchorMin = new Vector2(0.5f, 0.5f); iceSwingerRt.anchorMax = new Vector2(0.5f, 0.5f);
-            iceSwingerRt.sizeDelta = new Vector2(78f, 64f);
+            iceSwingerRt.sizeDelta = new Vector2(84f, 78f);
             iceSwingerImg = sw.AddComponent<Image>();
-            iceSwingerImg.sprite = AcademyUIArt.GetRoundedPill(Color.white, AcademyUIArt.InkDark, 28, 3);
+            if (scoopSp != null) { iceSwingerImg.sprite = scoopSp; iceSwingerImg.preserveAspect = true; }
+            else iceSwingerImg.sprite = AcademyUIArt.GetRoundedPill(Color.white, AcademyUIArt.InkDark, 28, 3);
 
             Button dropBtn = MakePillBtn(iceRoot.transform, "DropScoopBtn", disp, AcademyUIArt.PostItYellow, AcademyUIArt.InkDark,
-                new Vector2(0.68f, 0.08f), new Vector2(0.95f, 0.28f), "DROP SCOOP");
+                new Vector2(0.68f, 0.08f), new Vector2(0.95f, 0.28f), "DROP SCOOP [SPACE]");
             dropBtn.onClick.AddListener(DropCurrentScoop);
         }
 
@@ -1292,84 +1401,169 @@ namespace ExamPanic.Gameplay
             petMeterFill.type = Image.Type.Filled;
             petMeterFill.fillMethod = Image.FillMethod.Horizontal;
 
-            // --- 7A: MOCHI (Wide Gentle Stroke Path) ---
-            mochiModeObj = new GameObject("MochiGentleStroke");
+            // --- 7A: MOCHI (Illustrated Calico Cat + Restored Smooth Rhythmic Purr Marker Bar!) ---
+            mochiModeObj = new GameObject("MochiPurrMarker");
             mochiModeObj.transform.SetParent(petRoot.transform, false);
             RectTransform mRt = mochiModeObj.AddComponent<RectTransform>();
-            mRt.anchorMin = new Vector2(0.08f, 0.20f); mRt.anchorMax = new Vector2(0.92f, 0.80f);
+            mRt.anchorMin = new Vector2(0.06f, 0.16f); mRt.anchorMax = new Vector2(0.94f, 0.84f);
             mRt.offsetMin = mRt.offsetMax = Vector2.zero;
-            mochiZoneRt = mRt;
 
-            GameObject pinkBand = new GameObject("WidePinkStrokeBand");
-            pinkBand.transform.SetParent(mochiModeObj.transform, false);
-            RectTransform pb = pinkBand.AddComponent<RectTransform>();
-            pb.anchorMin = new Vector2(0.12f, 0.24f); pb.anchorMax = new Vector2(0.88f, 0.76f);
-            pb.offsetMin = pb.offsetMax = Vector2.zero;
-            Image pbImg = pinkBand.AddComponent<Image>();
-            pbImg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.98f, 0.78f, 0.84f, 0.85f), new Color(0.86f, 0.44f, 0.58f), 42, 3);
-            pbImg.type = Image.Type.Sliced;
-            MakeTxt(pinkBand.transform, "MochiLbl", ui, 24, FontStyle.Bold, AcademyUIArt.InkDark,
-                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "SLIDE CURSOR SLOWLY ACROSS MOCHI'S BACK";
+            GameObject mArt = new GameObject("MochiIllustration");
+            mArt.transform.SetParent(mochiModeObj.transform, false);
+            RectTransform maRt = mArt.AddComponent<RectTransform>();
+            maRt.anchorMin = new Vector2(0.24f, 0.30f); maRt.anchorMax = new Vector2(0.76f, 0.98f);
+            maRt.offsetMin = maRt.offsetMax = Vector2.zero;
+            mochiPortraitImg = mArt.AddComponent<Image>();
+            mochiPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Mochi_Calm");
+            mochiPortraitImg.preserveAspect = true;
+            mochiPortraitImg.raycastTarget = false;
 
-            // --- 7B: SHADOW (Sniff & Treat Bowl Match) ---
+            // Smooth Marker Bar (Wide Cozy 40% Green/Gold Purr Zone!)
+            GameObject mTrack = new GameObject("MochiPurrTrack");
+            mTrack.transform.SetParent(mochiModeObj.transform, false);
+            RectTransform mtRt = mTrack.AddComponent<RectTransform>();
+            mtRt.anchorMin = new Vector2(0.06f, 0.04f); mtRt.anchorMax = new Vector2(0.94f, 0.26f);
+            mtRt.offsetMin = mtRt.offsetMax = Vector2.zero;
+            Image mtBg = mTrack.AddComponent<Image>();
+            mtBg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 22, 3);
+            mtBg.type = Image.Type.Sliced;
+
+            GameObject purrZone = new GameObject("WideCozyPurrZone");
+            purrZone.transform.SetParent(mTrack.transform, false);
+            RectTransform pzRt = purrZone.AddComponent<RectTransform>();
+            pzRt.anchorMin = new Vector2(0.30f, 0.14f); pzRt.anchorMax = new Vector2(0.70f, 0.86f);
+            pzRt.offsetMin = pzRt.offsetMax = Vector2.zero;
+            Image pzImg = purrZone.AddComponent<Image>();
+            pzImg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.24f, 0.68f, 0.44f, 0.92f), AcademyUIArt.PostItYellow, 14, 3);
+            pzImg.type = Image.Type.Sliced;
+            MakeTxt(purrZone.transform, "ZoneLbl", ui, 15, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "PURR ZONE";
+
+            GameObject mMarker = new GameObject("PawMarker");
+            mMarker.transform.SetParent(mTrack.transform, false);
+            mochiMarkerRt = mMarker.AddComponent<RectTransform>();
+            mochiMarkerRt.sizeDelta = new Vector2(44f, 44f);
+            Image mmImg = mMarker.AddComponent<Image>();
+            mmImg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.PostItYellow, AcademyUIArt.InkDark, 22, 3);
+            MakeTxt(mMarker.transform, "Star", disp, 20, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "*";
+
+            // --- 7B: SHADOW (Illustrated Tuxedo Cat + Craving Bubble + 3 Illustrated Ceramic Bowls!) ---
             shadowModeObj = new GameObject("ShadowTreatMatch");
             shadowModeObj.transform.SetParent(petRoot.transform, false);
             RectTransform shRt = shadowModeObj.AddComponent<RectTransform>();
-            shRt.anchorMin = new Vector2(0.06f, 0.20f); shRt.anchorMax = new Vector2(0.94f, 0.80f);
+            shRt.anchorMin = new Vector2(0.05f, 0.16f); shRt.anchorMax = new Vector2(0.95f, 0.84f);
             shRt.offsetMin = shRt.offsetMax = Vector2.zero;
 
-            shadowCravingText = MakeTxt(shadowModeObj.transform, "Craving", ui, 24, FontStyle.Bold, AcademyUIArt.Navy,
-                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.66f), new Vector2(0.96f, 0.94f));
+            GameObject shArt = new GameObject("ShadowIllustration");
+            shArt.transform.SetParent(shadowModeObj.transform, false);
+            RectTransform saRt = shArt.AddComponent<RectTransform>();
+            saRt.anchorMin = new Vector2(0.14f, 0.42f); saRt.anchorMax = new Vector2(0.56f, 0.98f);
+            saRt.offsetMin = saRt.offsetMax = Vector2.zero;
+            shadowPortraitImg = shArt.AddComponent<Image>();
+            shadowPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Shadow_Curious");
+            shadowPortraitImg.preserveAspect = true;
+            shadowPortraitImg.raycastTarget = false;
 
-            string[] bowls = { "FRESH SALMON", "GOLDEN TUNA", "CRISPY SARDINE" };
+            // Thought Bubble showing desired bowl icon!
+            GameObject bubble = new GameObject("ShadowCravingBubble");
+            bubble.transform.SetParent(shadowModeObj.transform, false);
+            RectTransform bbRt = bubble.AddComponent<RectTransform>();
+            bbRt.anchorMin = new Vector2(0.56f, 0.48f); bbRt.anchorMax = new Vector2(0.92f, 0.96f);
+            bbRt.offsetMin = bbRt.offsetMax = Vector2.zero;
+            Image bbBg = bubble.AddComponent<Image>();
+            bbBg.sprite = AcademyUIArt.GetRoundedPill(Color.white, AcademyUIArt.Navy, 22, 3);
+            bbBg.type = Image.Type.Sliced;
+
+            GameObject thIcon = new GameObject("CravingIcon");
+            thIcon.transform.SetParent(bubble.transform, false);
+            RectTransform tiRt = thIcon.AddComponent<RectTransform>();
+            tiRt.anchorMin = new Vector2(0.06f, 0.16f); tiRt.anchorMax = new Vector2(0.42f, 0.86f);
+            tiRt.offsetMin = tiRt.offsetMax = Vector2.zero;
+            shadowThoughtIconImg = thIcon.AddComponent<Image>();
+            shadowThoughtIconImg.preserveAspect = true;
+
+            shadowCravingText = MakeTxt(bubble.transform, "Craving", ui, 18, FontStyle.Bold, AcademyUIArt.Navy,
+                TextAnchor.MiddleLeft, new Vector2(0.44f, 0.10f), new Vector2(0.94f, 0.90f));
+
+            string[] bowls = { "[1] SALMON BITE", "[2] WARM MILK", "[3] TUNA CRUNCH" };
+            string[] bowlSprites = { "Bowl_Salmon", "Bowl_Milk", "Bowl_Tuna" };
             for (int i = 0; i < 3; i++)
             {
-                float x0 = 0.05f + i * 0.315f;
+                float x0 = 0.04f + i * 0.315f;
                 GameObject b = new GameObject($"Bowl_{i}");
                 b.transform.SetParent(shadowModeObj.transform, false);
                 RectTransform br = b.AddComponent<RectTransform>();
-                br.anchorMin = new Vector2(x0, 0.12f); br.anchorMax = new Vector2(x0 + 0.27f, 0.58f);
+                br.anchorMin = new Vector2(x0, 0.02f); br.anchorMax = new Vector2(x0 + 0.285f, 0.38f);
                 br.offsetMin = br.offsetMax = Vector2.zero;
                 shadowBowlBgs[i] = b.AddComponent<Image>();
-                shadowBowlBgs[i].sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 22, 3);
+                shadowBowlBgs[i].sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PaperCream, AcademyUIArt.BrassGold, 10, 3);
                 shadowBowlBgs[i].type = Image.Type.Sliced;
                 shadowBowlBtns[i] = b.AddComponent<Button>();
                 int captured = i;
                 shadowBowlBtns[i].onClick.AddListener(() => OnClickShadowBowl(captured));
-                MakeTxt(b.transform, "Lbl", disp, 24, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = bowls[i];
+
+                GameObject bImgGO = new GameObject("BowlArt");
+                bImgGO.transform.SetParent(b.transform, false);
+                RectTransform biRt = bImgGO.AddComponent<RectTransform>();
+                biRt.anchorMin = new Vector2(0.14f, 0.34f); biRt.anchorMax = new Vector2(0.86f, 0.94f);
+                biRt.offsetMin = biRt.offsetMax = Vector2.zero;
+                Image bArt = bImgGO.AddComponent<Image>();
+                bArt.sprite = AcademyUIArt.GetMinigameSprite(bowlSprites[i]);
+                bArt.preserveAspect = true;
+                bArt.raycastTarget = false;
+
+                MakeTxt(b.transform, "Lbl", disp, 19, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter,
+                    new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.34f)).text = bowls[i];
             }
 
-            // --- 7C: BARNABY (Small Snappy Golden Catch Ring!) ---
+            // --- 7C: BARNABY (Illustrated Leaping Pup + Arched Biscuit Toss + Tight 14% Gold Catch Ring!) ---
             barnabyModeObj = new GameObject("BarnabyTreatCatch");
             barnabyModeObj.transform.SetParent(petRoot.transform, false);
             RectTransform bnRt = barnabyModeObj.AddComponent<RectTransform>();
-            bnRt.anchorMin = new Vector2(0.08f, 0.22f); bnRt.anchorMax = new Vector2(0.92f, 0.78f);
+            bnRt.anchorMin = new Vector2(0.06f, 0.16f); bnRt.anchorMax = new Vector2(0.94f, 0.84f);
             bnRt.offsetMin = bnRt.offsetMax = Vector2.zero;
+
+            GameObject bnArt = new GameObject("BarnabyIllustration");
+            bnArt.transform.SetParent(barnabyModeObj.transform, false);
+            RectTransform baRt = bnArt.AddComponent<RectTransform>();
+            baRt.anchorMin = new Vector2(0.24f, 0.30f); baRt.anchorMax = new Vector2(0.76f, 0.98f);
+            baRt.offsetMin = baRt.offsetMax = Vector2.zero;
+            barnabyPortraitImg = bnArt.AddComponent<Image>();
+            barnabyPortraitImg.sprite = AcademyUIArt.GetMinigameSprite("Pet_Barnaby_Ready");
+            barnabyPortraitImg.preserveAspect = true;
+            barnabyPortraitImg.raycastTarget = false;
 
             GameObject track = new GameObject("CatchTrack");
             track.transform.SetParent(barnabyModeObj.transform, false);
             RectTransform tr = track.AddComponent<RectTransform>();
-            tr.anchorMin = new Vector2(0.04f, 0.34f); tr.anchorMax = new Vector2(0.96f, 0.66f);
+            tr.anchorMin = new Vector2(0.06f, 0.04f); tr.anchorMax = new Vector2(0.94f, 0.26f);
             tr.offsetMin = tr.offsetMax = Vector2.zero;
             Image trBg = track.AddComponent<Image>();
-            trBg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 26, 3);
+            trBg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 22, 3);
             trBg.type = Image.Type.Sliced;
 
             GameObject ring = new GameObject("SmallCatchRing");
             ring.transform.SetParent(track.transform, false);
             barnabyRingRt = ring.AddComponent<RectTransform>();
             Image ringImg = ring.AddComponent<Image>();
-            ringImg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.96f, 0.81f, 0.34f, 0.35f), AcademyUIArt.PostItYellow, 18, 4);
+            ringImg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.96f, 0.81f, 0.34f, 0.45f), AcademyUIArt.PostItYellow, 14, 4);
             ringImg.type = Image.Type.Sliced;
 
             GameObject treat = new GameObject("BouncingBiscuit");
             treat.transform.SetParent(track.transform, false);
             barnabyTreatRt = treat.AddComponent<RectTransform>();
-            barnabyTreatRt.sizeDelta = new Vector2(72f, 36f);
+            barnabyTreatRt.sizeDelta = new Vector2(76f, 48f);
             Image treatImg = treat.AddComponent<Image>();
-            treatImg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.88f, 0.68f, 0.38f), AcademyUIArt.InkDark, 14, 2);
-            treatImg.type = Image.Type.Sliced;
-            MakeTxt(treat.transform, "TreatTxt", ui, 15, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "TREAT";
+            Sprite biscSp = AcademyUIArt.GetMinigameSprite("Prop_Biscuit");
+            if (biscSp != null)
+            {
+                treatImg.sprite = biscSp;
+                treatImg.preserveAspect = true;
+            }
+            else
+            {
+                treatImg.sprite = AcademyUIArt.GetRoundedPill(new Color(0.88f, 0.68f, 0.38f), AcademyUIArt.InkDark, 14, 2);
+                MakeTxt(treat.transform, "TreatTxt", ui, 15, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "TREAT";
+            }
         }
 
         private static RectTransform Stretch(GameObject go)

@@ -126,6 +126,9 @@ namespace ExamPanic.Gameplay
             if (GetComponent<MirrorFocusUI>() == null) gameObject.AddComponent<MirrorFocusUI>();
             if (GetComponent<InteractiveCheatMiniUI>() == null) gameObject.AddComponent<InteractiveCheatMiniUI>();
             if (GetComponent<SchoolAtmosphereAndVFX>() == null) gameObject.AddComponent<SchoolAtmosphereAndVFX>();
+            if (GetComponent<FirstPersonCarryRig>() == null) gameObject.AddComponent<FirstPersonCarryRig>();
+            if (GetComponent<PrincipalOfficeStealth>() == null) gameObject.AddComponent<PrincipalOfficeStealth>();
+            if (GetComponent<NeighborPeekOverlayUI>() == null) gameObject.AddComponent<NeighborPeekOverlayUI>();
             if (GetComponent<ExamPhaseController>() == null) gameObject.AddComponent<ExamPhaseController>();
         }
 
@@ -160,6 +163,7 @@ namespace ExamPanic.Gameplay
             PrepPuzzleUI.Instance?.Close();
             InteractiveCheatMiniUI.Instance?.Close();
             SeatingChartUI.Instance?.Close();
+            PrincipalOfficeStealth.Instance?.ClosePersuasion();
             BathroomPhoneUI.Instance?.Close();
             MirrorFocusUI.Instance?.Close();
             ExamPaperUI.Instance?.HideImmediate();
@@ -198,6 +202,9 @@ namespace ExamPanic.Gameplay
             StudentRegistry.Instance?.GenerateForRun(CurrentSeed, CurrentDeal.TheoryId, TodayConfig.HasNotice(DailyNoticeKind.MixedPapers), "B2");
             TodayConfig.ApplyToSceneDoors();
             PrepPuzzleUI.Instance?.ResetForNewRun(CurrentDeal);
+            PrincipalOfficeStealth.Instance?.ResetForNewRun();
+            PrepInteractable.ResetLibraryCartPlacements();
+            FirstPersonCarryRig.Instance?.RefreshCarryVisuals();
 
             ResetPlayerToCorridorStart();
             PrepTimeRemaining = prepDurationSeconds;
@@ -384,6 +391,7 @@ namespace ExamPanic.Gameplay
             PrepPuzzleUI.Instance?.Close();
             InteractiveCheatMiniUI.Instance?.Close();
             SeatingChartUI.Instance?.Close();
+            PrincipalOfficeStealth.Instance?.ClosePersuasion();
             BathroomPhoneUI.Instance?.Close();
             MirrorFocusUI.Instance?.Close();
             ExamPaperUI.Instance?.HideImmediate();
@@ -573,6 +581,7 @@ namespace ExamPanic.Gameplay
             if (StartMenuUI.Instance != null && StartMenuUI.Instance.IsOpen) return true;
             if (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive) return true;
             if (SeatingChartUI.Instance != null && SeatingChartUI.Instance.IsOpen) return true;
+            if (PrincipalOfficeStealth.Instance != null && PrincipalOfficeStealth.Instance.IsPersuasionOpen) return true;
             if (PrepPuzzleUI.Instance != null && PrepPuzzleUI.Instance.IsOpen) return true;
             if (InteractiveCheatMiniUI.Instance != null && InteractiveCheatMiniUI.Instance.IsOpen) return true;
             if (BathroomPhoneUI.Instance != null && BathroomPhoneUI.Instance.IsOpen) return true;

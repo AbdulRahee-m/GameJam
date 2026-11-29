@@ -232,11 +232,25 @@ namespace ExamPanic.Gameplay
             sheetImg.color = th.ivory;
             sheetImg.raycastTarget = false;
 
-            // Crisp top Teal rule
+            // Crisp top Teal rule + Official Westwood Crest Seal
             MakeRule(sheet.transform, th.teal, new Vector2(0.06f, 0.855f), new Vector2(0.94f, 0.862f));
 
-            headlineText = MakeTxt(sheet.transform, "Headline", th.displayFont, 38, FontStyle.Bold, th.ink,
-                TextAnchor.MiddleLeft, new Vector2(0.06f, 0.87f), new Vector2(0.76f, 0.96f));
+            Sprite crestSp = AcademyUIArt.GetWestwoodCrestSprite();
+            if (crestSp != null)
+            {
+                GameObject seal = new GameObject("WestwoodReportCrest");
+                seal.transform.SetParent(sheet.transform, false);
+                RectTransform seRt = seal.AddComponent<RectTransform>();
+                seRt.anchorMin = new Vector2(0.055f, 0.872f); seRt.anchorMax = new Vector2(0.135f, 0.972f);
+                seRt.offsetMin = Vector2.zero; seRt.offsetMax = Vector2.zero;
+                Image seImg = seal.AddComponent<Image>();
+                seImg.sprite = crestSp;
+                seImg.preserveAspect = true;
+                seImg.raycastTarget = false;
+            }
+
+            headlineText = MakeTxt(sheet.transform, "Headline", th.displayFont, 34, FontStyle.Bold, th.ink,
+                TextAnchor.MiddleLeft, new Vector2(crestSp != null ? 0.145f : 0.06f, 0.87f), new Vector2(0.76f, 0.96f));
 
             // Brick Red (#9E3E35) Tilted Grading-Pencil Stamp (clears ruled table cleanly!)
             GameObject stamp = new GameObject("BrickRedStamp");

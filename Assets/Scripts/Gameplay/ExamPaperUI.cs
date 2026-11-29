@@ -140,11 +140,12 @@ namespace ExamPanic.Gameplay
                 for (int o = 0; o < 3; o++)
                 {
                     string box = ExamQuestionItem.Boxes[o];
-                    optTexts[i, o].text = $"{box}.  {blk.question.PlayerOptionForBox(box)}";
-
                     bool isPicked = blk.selectedBox == box;
                     bool isInkedBox = blk.inkedBox == box;
                     bool isConfirmed = blk.IsAnswerKnown && box == blk.question.playerBox;
+
+                    string pencilHint = (isConfirmed && !blk.IsInked) ? "  [Peeked]" : "";
+                    optTexts[i, o].text = $"{box}.  {blk.question.PlayerOptionForBox(box)}{pencilHint}";
 
                     Color c;
                     if (blk.IsInked) c = isInkedBox ? ColInked : ColLocked;
@@ -224,8 +225,22 @@ namespace ExamPanic.Gameplay
             hdrBar.AddComponent<Image>().color = AcademyUIArt.Navy;
 
             headerText = MakeTxt(hdrBar.transform, "Hdr", disp, 30, FontStyle.Bold, AcademyUIArt.PostItYellow,
-                new Vector2(0.03f, 0.08f), new Vector2(0.97f, 0.92f));
+                new Vector2(0.06f, 0.08f), new Vector2(0.97f, 0.92f));
             headerText.text = "WESTWOOD ACADEMY  —  FINAL EXAMINATION PAPER";
+
+            Sprite crestSp = AcademyUIArt.GetWestwoodCrestSprite();
+            if (crestSp != null)
+            {
+                GameObject cObj = new GameObject("PaperHeaderCrest");
+                cObj.transform.SetParent(hdrBar.transform, false);
+                RectTransform crRt = cObj.AddComponent<RectTransform>();
+                crRt.anchorMin = new Vector2(0.012f, 0.08f); crRt.anchorMax = new Vector2(0.055f, 0.92f);
+                crRt.offsetMin = crRt.offsetMax = Vector2.zero;
+                Image crImg = cObj.AddComponent<Image>();
+                crImg.sprite = crestSp;
+                crImg.preserveAspect = true;
+                crImg.raycastTarget = false;
+            }
 
             theoryText = MakeTxt(card.transform, "Theory", font, 19, FontStyle.Bold, AcademyUIArt.Navy,
                 new Vector2(0.035f, 0.868f), new Vector2(0.965f, 0.914f));

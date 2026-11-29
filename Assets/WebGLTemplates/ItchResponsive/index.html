@@ -10,9 +10,9 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #162F39;
+      background: #162B47;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #F5EBD7;
+      color: #F6EFE0;
     }
     #unity-container {
       position: fixed;
@@ -22,14 +22,15 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #162F39;
+      background: #162B47;
     }
     #unity-canvas {
       width: 100%;
       height: 100%;
       display: block;
-      background: #162F39;
+      background: #162B47;
       cursor: pointer;
+      outline: none;
     }
     #loading-overlay {
       position: fixed;
@@ -39,49 +40,56 @@
       align-items: center;
       justify-content: center;
       gap: 16px;
-      background: #162F39;
+      background: radial-gradient(circle at 50% 40%, #1F3D66 0%, #112238 100%);
       z-index: 10;
       transition: opacity 0.35s ease;
     }
     #loading-title {
-      font-size: 32px;
-      font-weight: 800;
-      letter-spacing: 3px;
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: 4px;
       text-transform: uppercase;
-      color: #F5EBD7;
+      color: #F6CE55;
     }
     #loading-bar-bg {
-      width: min(340px, 76vw);
-      height: 6px;
-      background: rgba(52, 107, 107, 0.45);
+      width: min(360px, 78vw);
+      height: 8px;
+      background: rgba(246, 239, 224, 0.16);
+      border: 1px solid #D6A84E;
+      border-radius: 4px;
       overflow: hidden;
     }
     #loading-bar-fill {
       width: 0%;
       height: 100%;
-      background: #B7873E;
+      background: #F6CE55;
       transition: width 0.12s linear;
     }
     #loading-status {
       font-size: 13px;
-      color: #C6D1BA;
+      color: #F6EFE0;
+      opacity: 0.88;
     }
-    /* Positioned top-left so it NEVER overlaps the top-right Countdown Clock! */
+    /* Top-center subtle pill so it NEVER overlaps Top-Left Crest, Top-Right Clock, or Bottom HUD! */
     #fullscreen-btn {
       position: fixed;
-      left: 14px;
-      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      top: 8px;
       z-index: 20;
-      padding: 6px 11px;
-      border: 1px solid rgba(245, 235, 215, 0.32);
-      border-radius: 3px;
-      background: rgba(22, 47, 57, 0.82);
-      color: #F5EBD7;
-      font-size: 12px;
-      font-weight: 600;
+      padding: 4px 12px;
+      border: 1px solid rgba(214, 168, 78, 0.55);
+      border-radius: 4px;
+      background: rgba(22, 43, 71, 0.72);
+      color: #F6EFE0;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
       cursor: pointer;
+      opacity: 0.72;
+      transition: opacity 0.18s ease, border-color 0.18s ease;
     }
-    #fullscreen-btn:hover { border-color: #B7873E; color: #F5EBD7; background: rgba(52, 107, 107, 0.85); }
+    #fullscreen-btn:hover { opacity: 1; border-color: #F6CE55; background: rgba(22, 43, 71, 0.94); }
   </style>
 </head>
 <body>
@@ -102,6 +110,14 @@
     const barFill = document.querySelector("#loading-bar-fill");
     const statusTxt = document.querySelector("#loading-status");
     const fsBtn = document.querySelector("#fullscreen-btn");
+
+    // Prevent itch.io iframe page scrolling / tabbing away when using Space, Tab, or Arrow keys!
+    window.addEventListener("keydown", (e) => {
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+    canvas.addEventListener("pointerdown", () => { canvas.focus(); });
 
     const config = {
       dataUrl: "Build/{{{ DATA_FILENAME }}}",

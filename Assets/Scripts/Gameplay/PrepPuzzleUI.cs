@@ -645,11 +645,26 @@ namespace ExamPanic.Gameplay
             bottleNotchText = MakeTxt(bottleRoot.transform, "Notches", th.displayFont, 28, FontStyle.Bold, AcademyUIArt.Navy,
                 TextAnchor.MiddleCenter, new Vector2(0f, 0.72f), new Vector2(1f, 0.86f));
 
+            // Illustrated Soda Bottle sprite on the left of the pressure gauge!
+            Sprite bottleSp = AcademyUIArt.GetMinigameSprite("Prop_Bottle");
+            if (bottleSp != null)
+            {
+                GameObject bIcon = new GameObject("IllustratedBottle");
+                bIcon.transform.SetParent(bottleRoot.transform, false);
+                RectTransform biRt = bIcon.AddComponent<RectTransform>();
+                biRt.anchorMin = new Vector2(0.01f, 0.28f); biRt.anchorMax = new Vector2(0.17f, 0.86f);
+                biRt.offsetMin = biRt.offsetMax = Vector2.zero;
+                Image biImg = bIcon.AddComponent<Image>();
+                biImg.sprite = bottleSp;
+                biImg.preserveAspect = true;
+                biImg.raycastTarget = false;
+            }
+
             // Chamfered Navy & Brass Foam Pressure Tube
             GameObject neckBg = new GameObject("BottleNeck");
             neckBg.transform.SetParent(bottleRoot.transform, false);
             RectTransform nRt = neckBg.AddComponent<RectTransform>();
-            nRt.anchorMin = new Vector2(0.12f, 0.44f); nRt.anchorMax = new Vector2(0.88f, 0.66f);
+            nRt.anchorMin = new Vector2(bottleSp != null ? 0.19f : 0.12f, 0.44f); nRt.anchorMax = new Vector2(0.94f, 0.66f);
             nRt.offsetMin = Vector2.zero; nRt.offsetMax = Vector2.zero;
             Image nbImg = neckBg.AddComponent<Image>();
             nbImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 10, 3);

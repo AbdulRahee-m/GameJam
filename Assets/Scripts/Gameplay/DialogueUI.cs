@@ -39,7 +39,9 @@ namespace ExamPanic.Gameplay
         private Text topStatusPillText;
         private Text speakerText;
         private Text bodyText;
-        private Text iconGlyphText;
+        private Image portraitFrameImg;
+        private Image portraitFaceImg;
+        private Image speakerTagBgImg;
         private Text continueHintText;
         private RectTransform continueRt;
 
@@ -115,11 +117,28 @@ namespace ExamPanic.Gameplay
         private void SetSpeakerBadge(string speaker)
         {
             speakerText.text = speaker;
-            string up = (speaker ?? "").ToUpperInvariant();
-            if (up.Contains("CAT")) iconGlyphText.text = "🐾";
-            else if (up.Contains("INVIGILATOR") || up.Contains("SPOT") || up.Contains("WARNING")) iconGlyphText.text = "!";
-            else if (up.Contains("NOTICE") || up.Contains("SLIP") || up.Contains("LOUNGE")) iconGlyphText.text = "📄";
-            else iconGlyphText.text = "👥";
+            bool warn = AcademyUIArt.IsWarningSpeaker(speaker);
+            if (portraitFaceImg != null)
+            {
+                Sprite sp = AcademyUIArt.GetSpeakerPortraitSprite(speaker);
+                portraitFaceImg.sprite = sp;
+                portraitFaceImg.enabled = sp != null;
+                portraitFaceImg.color = Color.white;
+            }
+            if (portraitFrameImg != null)
+            {
+                portraitFrameImg.sprite = AcademyUIArt.GetChamferedPanel(
+                    AcademyUIArt.Navy,
+                    warn ? AcademyUIArt.AlertRed : AcademyUIArt.BrassGold,
+                    8, 3);
+            }
+            if (speakerTagBgImg != null)
+            {
+                speakerTagBgImg.sprite = AcademyUIArt.GetChamferedPanel(
+                    warn ? AcademyUIArt.AlertRed : AcademyUIArt.PostItYellow,
+                    AcademyUIArt.InkDark, 8, 2);
+                speakerText.color = warn ? Color.white : AcademyUIArt.InkDark;
+            }
         }
 
         private IEnumerator RunSequenceRoutine(DialogueLine[] lines, Action onComplete)
@@ -267,13 +286,22 @@ namespace ExamPanic.Gameplay
             GameObject miniBadge = new GameObject("MiniLogo");
             miniBadge.transform.SetParent(topBannerRoot.transform, false);
             RectTransform mbRt = miniBadge.AddComponent<RectTransform>();
-            mbRt.anchorMin = new Vector2(0f, 0.05f); mbRt.anchorMax = new Vector2(0.16f, 0.95f);
+            mbRt.anchorMin = new Vector2(0f, -0.08f); mbRt.anchorMax = new Vector2(0.19f, 1.06f);
             mbRt.offsetMin = Vector2.zero; mbRt.offsetMax = Vector2.zero;
-            mbRt.localRotation = Quaternion.Euler(0f, 0f, 2f);
             Image mbImg = miniBadge.AddComponent<Image>();
-            mbImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PostItYellow, AcademyUIArt.BrassGold, 19);
+            Sprite logoSp = AcademyUIArt.GetOfficialLogoSprite();
+            if (logoSp != null)
+            {
+                mbImg.sprite = logoSp;
+                mbImg.preserveAspect = true;
+                mbImg.color = Color.white;
+            }
+            else
+            {
+                mbImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PostItYellow, AcademyUIArt.BrassGold, 19);
+                MakeTxt(miniBadge.transform, "LogoTxt", th.displayFont, 24, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "EXAM\nPANIC";
+            }
             mbImg.raycastTarget = false;
-            MakeTxt(miniBadge.transform, "LogoTxt", th.displayFont, 24, FontStyle.Bold, AcademyUIArt.InkDark, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = "EXAM\nPANIC";
 
             GameObject pill = new GameObject("TopStatusPill");
             pill.transform.SetParent(topBannerRoot.transform, false);
@@ -314,38 +342,46 @@ namespace ExamPanic.Gameplay
             cpImg.preserveAspect = true;
             cpImg.raycastTarget = false;
 
-            // Dark-Navy Square Speaker Icon Badge on Left
-            GameObject iconBox = new GameObject("SpeakerIconBadge");
+            // Framed Character Portrait Polaroid on Left (replaces empty emoji square!)
+            GameObject iconBox = new GameObject("SpeakerPortraitFrame");
             iconBox.transform.SetParent(card.transform, false);
             RectTransform ibRt = iconBox.AddComponent<RectTransform>();
-            ibRt.anchorMin = new Vector2(0.045f, 0.22f); ibRt.anchorMax = new Vector2(0.145f, 0.78f);
+            ibRt.anchorMin = new Vector2(0.032f, 0.14f); ibRt.anchorMax = new Vector2(0.162f, 0.88f);
             ibRt.offsetMin = Vector2.zero; ibRt.offsetMax = Vector2.zero;
-            Image ibImg = iconBox.AddComponent<Image>();
-            ibImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 8, 2);
-            ibImg.type = Image.Type.Sliced;
-            ibImg.raycastTarget = false;
-            iconGlyphText = MakeTxt(iconBox.transform, "Glyph", th.displayFont, 34, FontStyle.Bold, AcademyUIArt.PaperCream, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
-            iconGlyphText.text = "👥";
+            ibRt.localRotation = Quaternion.Euler(0f, 0f, -2.0f);
+            portraitFrameImg = iconBox.AddComponent<Image>();
+            portraitFrameImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 8, 3);
+            portraitFrameImg.type = Image.Type.Sliced;
+            portraitFrameImg.raycastTarget = false;
 
-            // Overlapping Yellow Chamfered Speaker Nameplate centered at Top Edge!
+            GameObject faceGO = new GameObject("PortraitFace");
+            faceGO.transform.SetParent(iconBox.transform, false);
+            RectTransform fRt = faceGO.AddComponent<RectTransform>();
+            fRt.anchorMin = new Vector2(0.07f, 0.07f); fRt.anchorMax = new Vector2(0.93f, 0.93f);
+            fRt.offsetMin = Vector2.zero; fRt.offsetMax = Vector2.zero;
+            portraitFaceImg = faceGO.AddComponent<Image>();
+            portraitFaceImg.preserveAspect = true;
+            portraitFaceImg.raycastTarget = false;
+
+            // Overlapping Chamfered Speaker Nameplate centered at Top Edge!
             GameObject tag = new GameObject("YellowSpeakerTag");
             tag.transform.SetParent(card.transform, false);
             RectTransform tgRt = tag.AddComponent<RectTransform>();
-            tgRt.anchorMin = new Vector2(0.5f, 1f); tgRt.anchorMax = new Vector2(0.5f, 1f);
+            tgRt.anchorMin = new Vector2(0.52f, 1f); tgRt.anchorMax = new Vector2(0.52f, 1f);
             tgRt.pivot = new Vector2(0.5f, 0.5f);
             tgRt.anchoredPosition = new Vector2(0f, 6f);
-            tgRt.sizeDelta = new Vector2(340f, 44f);
-            Image tgImg = tag.AddComponent<Image>();
-            tgImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PostItYellow, AcademyUIArt.InkDark, 8, 2);
-            tgImg.type = Image.Type.Sliced;
-            tgImg.raycastTarget = false;
+            tgRt.sizeDelta = new Vector2(360f, 44f);
+            speakerTagBgImg = tag.AddComponent<Image>();
+            speakerTagBgImg.sprite = AcademyUIArt.GetChamferedPanel(AcademyUIArt.PostItYellow, AcademyUIArt.InkDark, 8, 2);
+            speakerTagBgImg.type = Image.Type.Sliced;
+            speakerTagBgImg.raycastTarget = false;
 
-            speakerText = MakeTxt(tag.transform, "SpeakerName", th.displayFont, 26, FontStyle.Bold, AcademyUIArt.InkDark,
+            speakerText = MakeTxt(tag.transform, "SpeakerName", th.displayFont, 25, FontStyle.Bold, AcademyUIArt.InkDark,
                 TextAnchor.MiddleCenter, new Vector2(0.05f, 0f), new Vector2(0.95f, 1f));
 
             // Crisp Dark-Navy Dialogue Body
             bodyText = MakeTxt(card.transform, "DialogueBody", th.uiFont, 22, FontStyle.Bold, AcademyUIArt.InkDark,
-                TextAnchor.MiddleCenter, new Vector2(0.16f, 0.18f), new Vector2(0.95f, 0.80f));
+                TextAnchor.MiddleLeft, new Vector2(0.185f, 0.16f), new Vector2(0.955f, 0.82f));
             bodyText.lineSpacing = 1.15f;
 
             // Bouncing dark-navy ▼ chevron at bottom center

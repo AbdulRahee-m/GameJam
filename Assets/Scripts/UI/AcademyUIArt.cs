@@ -310,5 +310,67 @@ namespace ExamPanic.UI
             tex.Apply();
             return tex;
         }
+
+        // ==================== v6 WEBGL-SAFE SPRITE & PORTRAIT LOADER ====================
+
+        public static Sprite LoadResourceSprite(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            string key = "res_" + resourcePath;
+            if (spriteCache.TryGetValue(key, out Sprite cached) && cached != null)
+                return cached;
+
+            Sprite sp = Resources.Load<Sprite>(resourcePath);
+            if (sp == null)
+            {
+                Texture2D tex = Resources.Load<Texture2D>(resourcePath);
+                if (tex != null)
+                {
+                    tex.filterMode = FilterMode.Bilinear;
+                    tex.wrapMode = TextureWrapMode.Clamp;
+                    sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                }
+            }
+
+            if (sp != null) spriteCache[key] = sp;
+            return sp;
+        }
+
+        public static Sprite GetOfficialLogoSprite()  => LoadResourceSprite("UI/Brand/Logo_ExamPanic");
+        public static Sprite GetWestwoodCrestSprite() => LoadResourceSprite("UI/Brand/Crest_Westwood");
+        public static Sprite GetNoticeIconSprite()    => LoadResourceSprite("UI/Brand/Icon_Notice");
+        public static Sprite GetWarningIconSprite()   => LoadResourceSprite("UI/Brand/Icon_Warning");
+        public static Sprite GetBookIconSprite()      => LoadResourceSprite("UI/Brand/Icon_Book");
+        public static Sprite GetMinigameSprite(string spriteName) => LoadResourceSprite("UI/Minigames/" + spriteName);
+
+        public static bool IsWarningSpeaker(string speaker)
+        {
+            string up = (speaker ?? "").ToUpperInvariant();
+            return up.Contains("WARNING") || up.Contains("INVIGILATOR") || up.Contains("STERLING") ||
+                   up.Contains("CHLOE") || up.Contains("PRINCIPAL") || up.Contains("HALE") ||
+                   up.Contains("SPOT") || up.Contains("CAUGHT");
+        }
+
+        public static Sprite GetSpeakerPortraitSprite(string speaker)
+        {
+            string up = (speaker ?? "").ToUpperInvariant();
+            if (up.Contains("TESSA") || up.Contains("CLASSMATE")) return LoadResourceSprite("UI/Portraits/Portrait_Tessa");
+            if (up.Contains("PRINCIPAL") || up.Contains("HALE") || up.Contains("SOPHIE")) return LoadResourceSprite("UI/Portraits/Portrait_Principal");
+            if (up.Contains("STERLING") || up.Contains("INVIGILATOR") || up.Contains("PROCTOR") || up.Contains("LEO") || up.Contains("SAM")) return LoadResourceSprite("UI/Portraits/Portrait_Sterling");
+            if (up.Contains("CHLOE") || up.Contains("MINA") || up.Contains("ZOE")) return LoadResourceSprite("UI/Portraits/Portrait_Chloe");
+            if (up.Contains("MAYA") || up.Contains("HANA")) return LoadResourceSprite("UI/Portraits/Portrait_Maya");
+            if (up.Contains("KAI") || up.Contains("MARCUS") || up.Contains("LIAM") || up.Contains("NOAH")) return LoadResourceSprite("UI/Portraits/Portrait_Kai");
+            if (up.Contains("NAIR") || up.Contains("NADIA")) return LoadResourceSprite("UI/Portraits/Portrait_Nair");
+            if (up.Contains("YUKI")) return LoadResourceSprite("UI/Portraits/Portrait_Yuki");
+            if (up.Contains("SATO") || up.Contains("RINA") || up.Contains("DEV")) return LoadResourceSprite("UI/Portraits/Portrait_Sato");
+            if (up.Contains("MERCER") || up.Contains("EVA") || up.Contains("VANCE")) return LoadResourceSprite("UI/Portraits/Portrait_Mercer");
+            if (up.Contains("MOCHI")) return LoadResourceSprite("UI/Portraits/Portrait_Mochi");
+            if (up.Contains("SHADOW")) return LoadResourceSprite("UI/Portraits/Portrait_Shadow");
+            if (up.Contains("BARNABY")) return LoadResourceSprite("UI/Portraits/Portrait_Barnaby");
+            if (up.Contains("WARNING") || up.Contains("SPOT") || up.Contains("ALERT") || up.Contains("HEIST")) return GetWarningIconSprite();
+            if (up.Contains("NOTICE") || up.Contains("SLIP") || up.Contains("LOUNGE") || up.Contains("BOARD") || up.Contains("CHIME") || up.Contains("TROPHY") || up.Contains("CLOCK")) return GetNoticeIconSprite();
+            if (up.Contains("YOU")) return LoadResourceSprite("UI/Portraits/Portrait_You");
+            return LoadResourceSprite("UI/Portraits/Portrait_You") ?? GetWestwoodCrestSprite();
+        }
     }
 }

@@ -112,54 +112,49 @@ namespace ExamPanic.Gameplay
             cRt.anchorMin = new Vector2(0.035f, 0.06f); cRt.anchorMax = new Vector2(0.42f, 0.90f);
             cRt.offsetMin = Vector2.zero; cRt.offsetMax = Vector2.zero;
 
-            // 1. Torn Cream Paper Patch ("EXAM") tilted -4 deg
-            GameObject examPatch = new GameObject("ExamPaperPatch");
-            examPatch.transform.SetParent(col.transform, false);
-            RectTransform epRt = examPatch.AddComponent<RectTransform>();
-            epRt.anchorMin = new Vector2(0.02f, 0.69f); epRt.anchorMax = new Vector2(0.62f, 0.93f);
-            epRt.offsetMin = Vector2.zero; epRt.offsetMax = Vector2.zero;
-            epRt.localRotation = Quaternion.Euler(0f, 0f, 3.5f);
-            Image epImg = examPatch.AddComponent<Image>();
-            epImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PaperCream, new Color(0.84f, 0.80f, 0.72f), 7);
-            epImg.raycastTarget = false;
-            AddDropShadow(examPatch);
+            // 1. Official Illustrated EXAM PANIC Game Logo (replaces raw patches & missing alarm emoji!)
+            Sprite officialLogo = AcademyUIArt.GetOfficialLogoSprite();
+            if (officialLogo != null)
+            {
+                GameObject logoGO = new GameObject("OfficialExamPanicLogo");
+                logoGO.transform.SetParent(col.transform, false);
+                RectTransform lRt = logoGO.AddComponent<RectTransform>();
+                lRt.anchorMin = new Vector2(-0.02f, 0.54f); lRt.anchorMax = new Vector2(0.95f, 0.96f);
+                lRt.offsetMin = Vector2.zero; lRt.offsetMax = Vector2.zero;
+                Image lImg = logoGO.AddComponent<Image>();
+                lImg.sprite = officialLogo;
+                lImg.preserveAspect = true;
+                lImg.color = Color.white;
+                lImg.raycastTarget = false;
+            }
+            else
+            {
+                GameObject examPatch = new GameObject("ExamPaperPatch");
+                examPatch.transform.SetParent(col.transform, false);
+                RectTransform epRt = examPatch.AddComponent<RectTransform>();
+                epRt.anchorMin = new Vector2(0.02f, 0.69f); epRt.anchorMax = new Vector2(0.62f, 0.93f);
+                epRt.offsetMin = Vector2.zero; epRt.offsetMax = Vector2.zero;
+                epRt.localRotation = Quaternion.Euler(0f, 0f, 3.5f);
+                Image epImg = examPatch.AddComponent<Image>();
+                epImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PaperCream, new Color(0.84f, 0.80f, 0.72f), 7);
+                epImg.raycastTarget = false;
+                AddDropShadow(examPatch);
+                MakeTxt(examPatch.transform, "ExamTxt", th.displayFont, 106, FontStyle.Bold, AcademyUIArt.Navy,
+                    TextAnchor.MiddleCenter, new Vector2(0.04f, 0.08f), new Vector2(0.96f, 0.94f)).text = "EXAM";
 
-            Text examTxt = MakeTxt(examPatch.transform, "ExamTxt", th.displayFont, 106, FontStyle.Bold, AcademyUIArt.Navy,
-                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.08f), new Vector2(0.96f, 0.94f));
-            examTxt.text = "EXAM";
-
-            // Brass Paperclip on top-left corner of EXAM patch
-            GameObject clip = new GameObject("BrassPaperclip");
-            clip.transform.SetParent(examPatch.transform, false);
-            RectTransform cpRt = clip.AddComponent<RectTransform>();
-            cpRt.anchorMin = new Vector2(0.04f, 0.72f); cpRt.anchorMax = new Vector2(0.18f, 1.15f);
-            cpRt.offsetMin = Vector2.zero; cpRt.offsetMax = Vector2.zero;
-            cpRt.localRotation = Quaternion.Euler(0f, 0f, -22f);
-            Image cpImg = clip.AddComponent<Image>();
-            cpImg.sprite = AcademyUIArt.GetPaperclipSprite();
-            cpImg.preserveAspect = true;
-            cpImg.raycastTarget = false;
-
-            // 2. Overlapping Post-It Yellow Tape Banner ("PANIC") tilted slightly
-            GameObject panicPatch = new GameObject("PanicTapePatch");
-            panicPatch.transform.SetParent(col.transform, false);
-            RectTransform ppRt = panicPatch.AddComponent<RectTransform>();
-            ppRt.anchorMin = new Vector2(0.14f, 0.56f); ppRt.anchorMax = new Vector2(0.70f, 0.73f);
-            ppRt.offsetMin = Vector2.zero; ppRt.offsetMax = Vector2.zero;
-            ppRt.localRotation = Quaternion.Euler(0f, 0f, 1.5f);
-            Image ppImg = panicPatch.AddComponent<Image>();
-            ppImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PostItYellow, AcademyUIArt.BrassGold, 23);
-            ppImg.raycastTarget = false;
-            AddDropShadow(panicPatch);
-
-            Text panicTxt = MakeTxt(panicPatch.transform, "PanicTxt", th.displayFont, 88, FontStyle.Bold, AcademyUIArt.InkDark,
-                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.96f));
-            panicTxt.text = "PANIC";
-
-            // Comic spark lines next to PANIC
-            Text sparks = MakeTxt(col.transform, "Sparks", th.displayFont, 38, FontStyle.Bold, AcademyUIArt.PostItYellow,
-                TextAnchor.MiddleLeft, new Vector2(0.71f, 0.62f), new Vector2(0.88f, 0.88f));
-            sparks.text = "⏰\n≡";
+                GameObject panicPatch = new GameObject("PanicTapePatch");
+                panicPatch.transform.SetParent(col.transform, false);
+                RectTransform ppRt = panicPatch.AddComponent<RectTransform>();
+                ppRt.anchorMin = new Vector2(0.14f, 0.56f); ppRt.anchorMax = new Vector2(0.70f, 0.73f);
+                ppRt.offsetMin = Vector2.zero; ppRt.offsetMax = Vector2.zero;
+                ppRt.localRotation = Quaternion.Euler(0f, 0f, 1.5f);
+                Image ppImg = panicPatch.AddComponent<Image>();
+                ppImg.sprite = AcademyUIArt.GetTornPaper(AcademyUIArt.PostItYellow, AcademyUIArt.BrassGold, 23);
+                ppImg.raycastTarget = false;
+                AddDropShadow(panicPatch);
+                MakeTxt(panicPatch.transform, "PanicTxt", th.displayFont, 88, FontStyle.Bold, AcademyUIArt.InkDark,
+                    TextAnchor.MiddleCenter, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.96f)).text = "PANIC";
+            }
 
             // 3. Tagline + Short Yellow Rule
             Text tag = MakeTxt(col.transform, "Tagline", th.uiFont, 26, FontStyle.Bold, AcademyUIArt.PaperCream,
