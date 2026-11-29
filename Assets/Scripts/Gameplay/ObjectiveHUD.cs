@@ -38,6 +38,7 @@ namespace ExamPanic.Gameplay
 
         private GameObject examMetersBox;
         private GameObject controlsPanel;
+        private Text controlsTitleText;
         private Text controlsText;
         private float controlsRefreshTimer;
         private Image writtenFill, memoryFill, suspicionFill;
@@ -434,10 +435,20 @@ namespace ExamPanic.Gameplay
             if (controlsPanel == null) return;
 
             GameFlowManager flow = GameFlowManager.Instance;
-            bool seated = flow != null && flow.CurrentExamSubstate == ExamSubstate.Seated;
+            if (flow == null) { controlsPanel.SetActive(false); return; }
+
+            ExamSubstate sub = flow.CurrentExamSubstate;
+            if (sub == ExamSubstate.AwayInWashroom || sub == ExamSubstate.ReturningToSeat)
+            {
+                RefreshWashroomControls(ex);
+                return;
+            }
+
+            bool seated = sub == ExamSubstate.Seated;
             controlsPanel.SetActive(seated);
             if (!seated) return;
 
+            controlsTitleText.text = "AT YOUR DESK";
             CheatInventory inv = CheatInventory.Instance;
             InvigilatorAI ai = InvigilatorAI.Instance;
             List<string> rows = new List<string>();
@@ -477,6 +488,44 @@ namespace ExamPanic.Gameplay
             rows.Add("[A]/[D]  Lean left / right    [S]  Act innocent");
             if (ExamPaperDeal.IsPassingScore(ex.ExamScorePercent))
                 rows.Add("[ENTER]  Hand in and leave early");
+
+            controlsText.text = string.Join("\n", rows);
+        }
+
+        /// <summary>
+        /// The same card, away from the desk. Everything out here is a proximity [E], so without
+        /// this the whole excursion is invisible: you have 30 seconds and no list of what is in
+        /// the room worth walking to.
+        /// </summary>
+        private void RefreshWashroomControls(ExamPhaseController ex)
+        {
+            controlsPanel.SetActive(true);
+            controlsTitleText.text = "WASHROOM PASS";
+
+            CheatInventory inv = CheatInventory.Instance;
+            List<string> rows = new List<string>();
+
+            if (inv != null && inv.HasStashedPhone && inv.PhoneBatteryAnswersLeft > 0)
+                rows.Add($"[E]  Cistern — phone ({inv.PhoneBatteryAnswersLeft} answers)");
+
+            if (ex.CanReadMirror2) rows.Add("[E]  Hold — mirror slip");
+            if (ex.CanReadMirror3) rows.Add("[E]  Hold — bonus mirror slip");
+
+            if (inv != null && inv.HasStashedBook && !inv.RetrievedStashedBook)
+                rows.Add("[E]  Bin — your hidden textbook");
+            if (inv != null && inv.HasStashedNote && !inv.RetrievedStashedNote)
+                rows.Add("[E]  Plant — your hidden note");
+
+            if (rows.Count == 0)
+                rows.Add("Nothing left in here. Get back to your seat.");
+
+            rows.Add("");
+            rows.Add("[E]  Your chair — end the pass early");
+
+            if (ex.PassOverdueTriggered)
+                rows.Add("OVERDUE — he is coming. Hide everything.");
+            else
+                rows.Add($"Back before the pass runs out ({Mathf.CeilToInt(ex.PassTimeRemaining)}s).");
 
             controlsText.text = string.Join("\n", rows);
         }
@@ -809,9 +858,9 @@ namespace ExamPanic.Gameplay
             ccBg.type = Image.Type.Sliced;
             ccBg.raycastTarget = false;
 
-            MakeText(controlsPanel.transform, "Title", th.uiFont, 14, FontStyle.Bold, AcademyUIArt.PostItYellow,
-                TextAnchor.MiddleLeft, new Vector2(0.06f, 0.915f), new Vector2(0.94f, 0.97f))
-                .text = "AT YOUR DESK";
+            controlsTitleText = MakeText(controlsPanel.transform, "Title", th.uiFont, 14, FontStyle.Bold,
+                AcademyUIArt.PostItYellow, TextAnchor.MiddleLeft, new Vector2(0.06f, 0.915f), new Vector2(0.94f, 0.97f));
+            controlsTitleText.text = "AT YOUR DESK";
 
             controlsText = MakeText(controlsPanel.transform, "Keys", th.uiFont, 15, FontStyle.Bold,
                 AcademyUIArt.PaperCream, TextAnchor.UpperLeft, new Vector2(0.06f, 0.03f), new Vector2(0.94f, 0.90f));
