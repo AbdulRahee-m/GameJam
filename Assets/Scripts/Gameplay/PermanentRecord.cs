@@ -44,6 +44,7 @@ namespace ExamPanic.Gameplay
         {
             sessionExamDay = 1;
             sessionTheories.Clear();
+            LastTheorySat = "";
         }
 
         // ===================== THEORIES SAT THIS SESSION =====================
@@ -55,13 +56,17 @@ namespace ExamPanic.Gameplay
 
         public static IReadOnlyList<string> TheoriesSatThisSession => sessionTheories;
 
+        /// <summary>Yesterday's subject. Past five days this is the only thing still barred.</summary>
+        public static string LastTheorySat { get; private set; } = "";
+
         public static bool HasSatTheory(string theoryId) =>
             !string.IsNullOrEmpty(theoryId) && sessionTheories.Contains(theoryId);
 
         public static void NoteTheorySat(string theoryId)
         {
-            if (!string.IsNullOrEmpty(theoryId) && !sessionTheories.Contains(theoryId))
-                sessionTheories.Add(theoryId);
+            if (string.IsNullOrEmpty(theoryId)) return;
+            if (!sessionTheories.Contains(theoryId)) sessionTheories.Add(theoryId);
+            LastTheorySat = theoryId;
         }
 
         public static void AdvanceToNextExamDay()

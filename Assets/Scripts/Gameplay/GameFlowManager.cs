@@ -580,19 +580,29 @@ namespace ExamPanic.Gameplay
         }
 
         /// <summary>
-        /// Today's subject, chosen from the theories this playthrough has not used yet. Three exam
-        /// days against five theories means a repeat is always avoidable; if somebody gets past
-        /// five days the pool reopens rather than failing to deal a paper.
+        /// Today's subject.
+        ///
+        /// While this playthrough still has unused theories — which covers the whole three-day
+        /// game, and the first five days of Endless Finals — it draws from those, so no paper is
+        /// ever a rerun of one you have already prepared for.
+        ///
+        /// Past five days there is nothing left to be fresh, so repeats are allowed, with one
+        /// rule kept: never the same subject two days running. Sitting BANANA on Thursday and
+        /// again on Friday would hand the player the textbook they are still carrying.
         /// </summary>
         private string PickTheoryForToday()
         {
             var bank = ExamTheoryBank.All;
 
-            List<string> fresh = new List<string>();
+            List<string> pool = new List<string>();
             foreach (ExamTheory t in bank)
-                if (!PermanentRecord.HasSatTheory(t.id)) fresh.Add(t.id);
+                if (!PermanentRecord.HasSatTheory(t.id)) pool.Add(t.id);
 
-            List<string> pool = fresh.Count > 0 ? fresh : new List<string>();
+            if (pool.Count == 0)
+                foreach (ExamTheory t in bank)
+                    if (t.id != PermanentRecord.LastTheorySat) pool.Add(t.id);
+
+            // Only reachable with a single-theory bank; better one repeat than no paper at all.
             if (pool.Count == 0)
                 foreach (ExamTheory t in bank) pool.Add(t.id);
 
