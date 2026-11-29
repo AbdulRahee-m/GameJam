@@ -26,6 +26,8 @@ namespace ExamPanic.Gameplay
         private Text recordStatsText;
         private Text ctaLabel;
         private InputField nameInputField;
+        private Image threeDayBorderImg, endlessBorderImg;
+        private Text threeDayTxt, endlessTxt;
         private Image boyBorderImg;
         private Image girlBorderImg;
         private Text boyBadgeTxt;
@@ -58,6 +60,7 @@ namespace ExamPanic.Gameplay
             if (ctaLabel != null) ctaLabel.text = $"START EXAM DAY {day}";
             if (nameInputField != null) nameInputField.SetTextWithoutNotify(PlayerProfileManager.PlayerName);
             RefreshAvatarSelectionVisuals();
+            RefreshModeButtons();
 
             canvas.gameObject.SetActive(true);
         }
@@ -240,11 +243,20 @@ namespace ExamPanic.Gameplay
                 PlayerAvatarGender.Girl, new Vector2(0.785f, 0.08f), new Vector2(0.96f, 0.75f),
                 out girlBorderImg, out girlBadgeTxt);
 
+            // 3b. GAME MODE — three days and out, or keep dealing papers.
+            MakeTxt(col.transform, "ModeHdr", th.uiFont, 12, FontStyle.Bold, AcademyUIArt.MutedSlate,
+                TextAnchor.MiddleCenter, new Vector2(0.07f, 0.252f), new Vector2(0.93f, 0.272f)).text = "GAME LENGTH";
+
+            BuildModeButton(col.transform, th, "ModeThreeDay", "3 EXAM DAYS", false,
+                new Vector2(0.07f, 0.216f), new Vector2(0.495f, 0.254f), out threeDayBorderImg, out threeDayTxt);
+            BuildModeButton(col.transform, th, "ModeEndless", "ENDLESS", true,
+                new Vector2(0.505f, 0.216f), new Vector2(0.93f, 0.254f), out endlessBorderImg, out endlessTxt);
+
             // 4. Clean Elevated Warm Amber Primary CTA Button
             GameObject cta = new GameObject("StartCTA_Button");
             cta.transform.SetParent(col.transform, false);
             RectTransform ctaRt = cta.AddComponent<RectTransform>();
-            ctaRt.anchorMin = new Vector2(0.07f, 0.130f); ctaRt.anchorMax = new Vector2(0.93f, 0.238f);
+            ctaRt.anchorMin = new Vector2(0.07f, 0.118f); ctaRt.anchorMax = new Vector2(0.93f, 0.210f);
             ctaRt.offsetMin = Vector2.zero; ctaRt.offsetMax = Vector2.zero;
             Image ctaImg = cta.AddComponent<Image>();
             ctaImg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PostItYellow, new Color(0.78f, 0.56f, 0.16f, 1f), 12, 2);
@@ -264,6 +276,49 @@ namespace ExamPanic.Gameplay
             keys.text = "Enter · Start     E · Interact     R · Ring Bell     Space · Skip";
 
             go.SetActive(false);
+        }
+
+        private void BuildModeButton(Transform parent, ExamPanicUITheme th, string name, string label,
+            bool endless, Vector2 aMin, Vector2 aMax, out Image borderImg, out Text labelTxt)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = aMin; rt.anchorMax = aMax;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+
+            borderImg = go.AddComponent<Image>();
+            borderImg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PaperCream, AcademyUIArt.Hairline, 10, 2);
+            borderImg.type = Image.Type.Sliced;
+
+            Button b = go.AddComponent<Button>();
+            b.targetGraphic = borderImg;
+            b.onClick.AddListener(() =>
+            {
+                PermanentRecord.EndlessMode = endless;
+                AudioManager.Instance?.PlayDialogueBlip();
+                RefreshModeButtons();
+            });
+
+            labelTxt = MakeTxt(go.transform, "Lbl", th.uiFont, 15, FontStyle.Bold, AcademyUIArt.InkDark,
+                TextAnchor.MiddleCenter, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.96f));
+            labelTxt.text = label;
+        }
+
+        private void RefreshModeButtons()
+        {
+            if (threeDayBorderImg == null || endlessBorderImg == null) return;
+            bool endless = PermanentRecord.EndlessMode;
+
+            threeDayBorderImg.sprite = AcademyUIArt.GetRoundedCard(
+                endless ? AcademyUIArt.PaperCream : AcademyUIArt.PostItYellow,
+                endless ? AcademyUIArt.Hairline : AcademyUIArt.BrassGold, 10, endless ? 1 : 3);
+            endlessBorderImg.sprite = AcademyUIArt.GetRoundedCard(
+                endless ? AcademyUIArt.PostItYellow : AcademyUIArt.PaperCream,
+                endless ? AcademyUIArt.BrassGold : AcademyUIArt.Hairline, 10, endless ? 3 : 1);
+
+            if (threeDayTxt != null) threeDayTxt.text = endless ? "3 EXAM DAYS" : "3 EXAM DAYS  *";
+            if (endlessTxt != null) endlessTxt.text = endless ? "ENDLESS  *" : "ENDLESS";
         }
 
         private void BuildAvatarChoiceButton(Transform parent, ExamPanicUITheme th, string name, string label,

@@ -59,6 +59,23 @@ namespace ExamPanic.Gameplay
         /// <summary>Yesterday's subject. Past five days this is the only thing still barred.</summary>
         public static string LastTheorySat { get; private set; } = "";
 
+        // ===================== GAME MODE =====================
+        // Three Days is the intended arc: sit three papers, graduate or do not. Endless keeps
+        // dealing them. Stored as a preference so the menu opens on whatever you played last.
+
+        private const string KeyEndless = "EP_EndlessMode";
+
+        public static bool EndlessMode
+        {
+            get => PlayerPrefs.GetInt(KeyEndless, 0) == 1;
+            set { PlayerPrefs.SetInt(KeyEndless, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>The last exam day of a Three Day run. Endless never reaches it.</summary>
+        public const int FinalExamDay = 3;
+
+        public static bool IsFinalDay => !EndlessMode && ExamDayNumber >= FinalExamDay;
+
         public static bool HasSatTheory(string theoryId) =>
             !string.IsNullOrEmpty(theoryId) && sessionTheories.Contains(theoryId);
 

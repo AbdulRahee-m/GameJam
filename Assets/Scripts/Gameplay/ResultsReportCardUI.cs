@@ -70,7 +70,8 @@ namespace ExamPanic.Gameplay
                 // One shared curve, so the stamp here can never disagree with the Permanent Record.
                 grade = ExamPaperDeal.GradeLetterForScore(s.FinalScorePercent, s.TeacherWarnings);
 
-                if (s.ExamDayNumber == 3)      headline = "WESTWOOD ACADEMY GRADUATE — DIPLOMA EARNED!";
+                if (!PermanentRecord.EndlessMode && s.ExamDayNumber >= PermanentRecord.FinalExamDay)
+                                               headline = "WESTWOOD ACADEMY GRADUATE — DIPLOMA EARNED!";
                 else if (grade == "S")         headline = "EXAM RECORD — CLEAN PERFECT";
                 else if (grade == "A")         headline = s.FinalScorePercent >= ExamPaperDeal.GradeSMinMarks
                                                             ? "EXAM RECORD — PERFECT"
@@ -81,7 +82,7 @@ namespace ExamPanic.Gameplay
 
             headlineText.text = headline;
             gradeStampText.text = grade;
-            if (s.Passed && s.ExamDayNumber == 3)
+            if (s.Passed && !PermanentRecord.EndlessMode && s.ExamDayNumber >= PermanentRecord.FinalExamDay)
             {
                 string honorTitle = grade == "S" || grade == "A"
                     ? "Valedictorian of Questionable Ethics — You conquered all 3 Finals Days!"
@@ -120,14 +121,26 @@ namespace ExamPanic.Gameplay
 
             canRetryPaper = !s.MissedLateBell;
             rowObjs[0].SetActive(canRetryPaper);
-            if (rowLabels[1] != null)
+
+            // A Three Day run stops at Day 3. There is no next paper to continue to, so the only
+            // way on is back to the menu — which is what makes the diploma an ending.
+            bool runIsOver = !PermanentRecord.EndlessMode &&
+                             Mathf.Max(1, s.ExamDayNumber) >= PermanentRecord.FinalExamDay;
+            if (rowObjs[1] != null) rowObjs[1].SetActive(!runIsOver);
+
+            if (rowLabels[1] != null && !runIsOver)
             {
                 int nextDay = Mathf.Max(1, s.ExamDayNumber) + 1;
-                rowLabels[1].text = nextDay == 3 ? "Continue to Final Day (Day 3)"
-                                  : nextDay > 3  ? $"Continue Endless Finals (Day {nextDay})"
-                                  : $"Continue to Exam Day {nextDay}";
+                rowLabels[1].text = nextDay == PermanentRecord.FinalExamDay
+                                      ? $"Continue to Final Day (Day {nextDay})"
+                                  : PermanentRecord.EndlessMode
+                                      ? $"Continue Endless Finals (Day {nextDay})"
+                                      : $"Continue to Exam Day {nextDay}";
             }
-            selectedIndex = canRetryPaper ? 0 : 1;
+            if (rowLabels[2] != null)
+                rowLabels[2].text = runIsOver ? "Finish — back to the Start Menu" : "Quit to Start Menu";
+
+            selectedIndex = canRetryPaper ? 0 : (runIsOver ? 2 : 1);
             RefreshRowSelection();
             canvas.gameObject.SetActive(true);
         }
@@ -146,13 +159,24 @@ namespace ExamPanic.Gameplay
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
 
-            int minIdx = canRetryPaper ? 0 : 1;
+            // Skip any row that is hidden, so arrowing never lands on "continue" when the
+            // Three Day run has already finished and there is nothing to continue to.
             if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame)
-                SetSelected(Mathf.Min(2, selectedIndex + 1));
+                SetSelected(NextSelectableRow(selectedIndex, +1));
             else if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame)
-                SetSelected(Mathf.Max(minIdx, selectedIndex - 1));
+                SetSelected(NextSelectableRow(selectedIndex, -1));
             else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
                 ActivateSelected();
+        }
+
+        private bool RowSelectable(int i) =>
+            rowObjs[i] != null && rowObjs[i].activeSelf && (i != 0 || canRetryPaper);
+
+        private int NextSelectableRow(int from, int step)
+        {
+            for (int i = from + step; i >= 0 && i <= 2; i += step)
+                if (RowSelectable(i)) return i;
+            return from;
         }
 
         private void SetSelected(int idx)
