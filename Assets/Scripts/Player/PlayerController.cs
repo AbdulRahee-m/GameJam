@@ -93,7 +93,9 @@ namespace ExamPanic.Player
                 UpdateClickBanner();
             }
 
-            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+            // The pause menu owns [ESC] whenever it is up or has just toggled, so one press never
+            // opens the menu and unlocks the cursor in the same frame.
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && !ExamPanic.Gameplay.PauseMenuUI.OwnsEscape)
             {
                 SetCursorLock(!cursorLocked);
             }

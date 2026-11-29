@@ -56,6 +56,7 @@ namespace ExamPanic.EditorTools
             EnsureComp<PrincipalOfficeStealth>(mgr);
             EnsureComp<NeighborPeekOverlayUI>(mgr);
             EnsureComp<CampusEasterEggs>(mgr);
+            EnsureComp<PauseMenuUI>(mgr);
             EnsureComp<VRMFaceLightingTuner>(mgr);
             EnsureComp<ExamPhaseController>(mgr);
             GameFlowManager flow = EnsureComp<GameFlowManager>(mgr);
