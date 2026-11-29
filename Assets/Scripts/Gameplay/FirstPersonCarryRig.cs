@@ -239,12 +239,22 @@ namespace ExamPanic.Gameplay
                 }
             }
 
-            // Press [B] during Prep while holding a textbook to flip it open and study!
-            if (prepOrRush && !uiBlocking && CheatInventory.Instance != null && CheatInventory.Instance.HasCarriedBook)
+            if (prepOrRush && !uiBlocking && CheatInventory.Instance != null)
             {
+                CheatInventory inv = CheatInventory.Instance;
                 Keyboard kb = Keyboard.current;
-                if (kb != null && kb.bKey.wasPressedThisFrame)
-                    TheoryBookReader.Instance?.Open(CheatInventory.Instance.CarriedBookTheoryId, atDesk: false);
+
+                // [Q] swaps which of your carried things is actually in your hands. You can be
+                // holding a textbook, notes, the lost phone and an ice cream all at once.
+                if (kb != null && kb.qKey.wasPressedThisFrame && inv.CarriedSlotCount > 1)
+                {
+                    inv.CycleCarrySlot();
+                    AudioManager.Instance?.PlayDialogueBlip();
+                }
+
+                // [B] still reads the textbook, whether or not it is the selected item.
+                if (kb != null && kb.bKey.wasPressedThisFrame && inv.HasCarriedBook)
+                    TheoryBookReader.Instance?.Open(inv.CarriedBookTheoryId, atDesk: false);
             }
 
             RefreshCarryVisuals();
@@ -257,7 +267,8 @@ namespace ExamPanic.Gameplay
             if (inv == null || flow == null) return;
 
             bool prepOrRush = flow.CurrentPhase == GamePhase.PrepPhase || flow.CurrentPhase == GamePhase.BellRush;
-            string key = $"{prepOrRush}|{inv.CarriedBookTheoryId}|{inv.HasIceCream}|{inv.SneezerSeat}|{inv.HasCarriedPhone}|{inv.CarriedNoteTheoryId}|{inv.Has(CheatTool.LibraryRippedPage)}";
+            inv.ValidateCarrySlot();
+            string key = $"{prepOrRush}|{inv.ActiveCarrySlot}|{inv.CarriedBookTheoryId}|{inv.HasIceCream}|{inv.SneezerSeat}|{inv.HasCarriedPhone}|{inv.CarriedNoteTheoryId}|{inv.Has(CheatTool.LibraryRippedPage)}|{inv.KnowsTodaysTheory}";
             if (key == lastCarryStateKey) return;
             lastCarryStateKey = key;
 
@@ -272,8 +283,10 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
-            // Priority visual: Textbook > Ice Cream > Vibrating Phone > Folded Note
-            if (inv.HasCarriedBook)
+            // Whatever [Q] last selected is what you are actually holding.
+            string swap = inv.CarriedSlotCount > 1 ? "   ·   [Q] swap item" : "";
+
+            if (inv.ActiveCarrySlot == CheatInventory.CarrySlotKind.Book && inv.HasCarriedBook)
             {
                 ExamTheory t = ExamTheoryBank.ById(inv.CarriedBookTheoryId);
                 Color coverCol = GetCoverColorForTheory(inv.CarriedBookTheoryId);
@@ -290,28 +303,44 @@ namespace ExamPanic.Gameplay
                         }
                     }
                 }
-                string hint = !inv.Has(CheatTool.LibraryRippedPage)
-                    ? "Place on Library Cart [E], hide behind Washroom Bin, or [B] Read"
-                    : "Hide behind Washroom Bin [E], plant in Bell Rush, or [B] Read";
-                ObjectiveHUD.Instance?.SetCarryStatus(true, $"Carrying: {(t != null ? t.bookTitle : "Textbook")}", hint, coverCol);
+                // Say plainly whether this is the right book. Hiding the wrong one is a wasted run,
+                // and the player can only know that if they read the slip first.
+                string verdict;
+                if (!inv.KnowsTodaysTheory)
+                    verdict = "You never read the exam slip — no idea if this is the right book.";
+                else if (inv.CarriedBookMatchesToday)
+                    verdict = "This IS today's theory. Next: hide it behind the Washroom Bin [E], or carry it in to tape under your desk.";
+                else
+                    verdict = "WRONG THEORY for today. Swap it at the Library shelf before the bell.";
+
+                ObjectiveHUD.Instance?.SetCarryStatus(true,
+                    $"Carrying: {(t != null ? t.bookTitle : "Textbook")}",
+                    verdict + "   ·   [B] read it" + swap, coverCol);
             }
-            else if (inv.HasIceCream && string.IsNullOrEmpty(inv.SneezerSeat))
+            else if (inv.ActiveCarrySlot == CheatInventory.CarrySlotKind.IceCream && inv.HasIceCream && string.IsNullOrEmpty(inv.SneezerSeat))
             {
                 if (iceCreamVisual != null) iceCreamVisual.SetActive(true);
                 ObjectiveHUD.Instance?.SetCarryStatus(true, "Carrying: Brain-Freeze Ice Cream",
-                    "Hand to any classmate [E] or assign on Principal's Laptop!", new Color(0.96f, 0.72f, 0.78f));
+                    "Next: give it to a classmate on the Principal's Laptop — they sneeze every 20-30s all exam." + swap,
+                    new Color(0.96f, 0.72f, 0.78f));
             }
-            else if (inv.HasCarriedPhone)
+            else if (inv.ActiveCarrySlot == CheatInventory.CarrySlotKind.Phone && inv.HasCarriedPhone)
             {
                 if (phoneVisual != null) phoneVisual.SetActive(true);
                 ObjectiveHUD.Instance?.SetCarryStatus(true, "Carrying: Vibrating Smartphone",
-                    "Hide inside Washroom Toilet Cistern [E] before the bell!", new Color(0.42f, 0.86f, 0.96f));
+                    "Next: hide it in the Washroom Toilet Cistern [E]. Carry it in and a Bag Sweep takes it." + swap,
+                    new Color(0.42f, 0.86f, 0.96f));
             }
-            else if (inv.HasCarriedNote)
+            else if (inv.ActiveCarrySlot == CheatInventory.CarrySlotKind.Note && inv.HasCarriedNote)
             {
                 if (noteVisual != null) noteVisual.SetActive(true);
+                string noteVerdict = !inv.KnowsTodaysTheory
+                    ? "You never read the exam slip — these may be the wrong notes."
+                    : inv.CarriedNoteMatchesToday
+                        ? "Right theory. Next: tuck them under the Washroom Plant [E], or plant them in the Bell Rush."
+                        : "WRONG THEORY. Tear the right ones from Class 102 instead.";
                 ObjectiveHUD.Instance?.SetCarryStatus(true, "Carrying: Revision Notes",
-                    "Tuck under Washroom Plant [E] or plant during Bell Rush!", AcademyUIArt.PostItYellow);
+                    noteVerdict + swap, AcademyUIArt.PostItYellow);
             }
             else
             {

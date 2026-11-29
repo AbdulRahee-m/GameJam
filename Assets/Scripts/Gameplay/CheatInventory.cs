@@ -57,6 +57,15 @@ namespace ExamPanic.Gameplay
         public bool HasStashedBook   => !string.IsNullOrEmpty(StashedBookTheoryId);
         public bool HasStashedNote   => !string.IsNullOrEmpty(StashedNoteTheoryId);
 
+        /// <summary>Today's dealt theory, or empty before a paper exists.</summary>
+        public string TodaysTheoryId =>
+            GameFlowManager.Instance != null && GameFlowManager.Instance.CurrentDeal != null
+                ? GameFlowManager.Instance.CurrentDeal.TheoryId
+                : "";
+
+        public bool CarriedBookMatchesToday => HasCarriedBook && CarriedBookTheoryId == TodaysTheoryId;
+        public bool CarriedNoteMatchesToday => HasCarriedNote && CarriedNoteTheoryId == TodaysTheoryId;
+
         // ===================== PLAN v3: SOCIAL CHEATS & BETRAYAL =====================
         public string BribedAnswerSeat { get; private set; } = "";
         public string BribedAnswerName { get; private set; } = "";
@@ -67,6 +76,93 @@ namespace ExamPanic.Gameplay
         public string BribedDistractionName { get; private set; } = "";
         public DistractionCueKind DistractionCue { get; private set; } = DistractionCueKind.None;
         public bool BribedDistractionFired { get; private set; }
+
+        // ===================== CARRY SLOTS =====================
+        // You can be holding a textbook, a note, the lost phone and an ice cream at once. Only one
+        // is in your hands at a time, and [Q] cycles between them; interactions act on that one.
+
+        public enum CarrySlotKind { None, Book, Note, Phone, IceCream }
+
+        public CarrySlotKind ActiveCarrySlot { get; private set; } = CarrySlotKind.None;
+
+        public bool HoldsSlot(CarrySlotKind slot) => slot switch
+        {
+            CarrySlotKind.Book     => HasCarriedBook,
+            CarrySlotKind.Note     => HasCarriedNote,
+            CarrySlotKind.Phone    => HasCarriedPhone,
+            CarrySlotKind.IceCream => HasIceCream && string.IsNullOrEmpty(SneezerSeat),
+            _ => false
+        };
+
+        public int CarriedSlotCount
+        {
+            get
+            {
+                int n = 0;
+                if (HoldsSlot(CarrySlotKind.Book)) n++;
+                if (HoldsSlot(CarrySlotKind.Note)) n++;
+                if (HoldsSlot(CarrySlotKind.Phone)) n++;
+                if (HoldsSlot(CarrySlotKind.IceCream)) n++;
+                return n;
+            }
+        }
+
+        private static readonly CarrySlotKind[] SlotOrder =
+        {
+            CarrySlotKind.Book, CarrySlotKind.Note, CarrySlotKind.Phone, CarrySlotKind.IceCream
+        };
+
+        /// <summary>Move to the next thing actually in your hands. Safe to call with nothing held.</summary>
+        public void CycleCarrySlot()
+        {
+            int start = System.Array.IndexOf(SlotOrder, ActiveCarrySlot);
+            for (int step = 1; step <= SlotOrder.Length; step++)
+            {
+                CarrySlotKind candidate = SlotOrder[(start + step + SlotOrder.Length) % SlotOrder.Length];
+                if (HoldsSlot(candidate)) { ActiveCarrySlot = candidate; OnInventoryChanged?.Invoke(); return; }
+            }
+            ActiveCarrySlot = CarrySlotKind.None;
+            OnInventoryChanged?.Invoke();
+        }
+
+        /// <summary>Keeps the active slot pointing at something real after a pickup or a hand-off.</summary>
+        public void ValidateCarrySlot(CarrySlotKind preferred = CarrySlotKind.None)
+        {
+            if (preferred != CarrySlotKind.None && HoldsSlot(preferred)) { ActiveCarrySlot = preferred; return; }
+            if (HoldsSlot(ActiveCarrySlot)) return;
+
+            foreach (CarrySlotKind s in SlotOrder)
+                if (HoldsSlot(s)) { ActiveCarrySlot = s; return; }
+
+            ActiveCarrySlot = CarrySlotKind.None;
+        }
+
+        // ===================== ONE-SHOT EXAM CONSUMABLES =====================
+        // The crib sheet, the UV crib and the under-desk textbook are each good for exactly one
+        // look. Unlimited holds made them strictly better than every risky method in the game.
+
+        public bool CribSheetSpent { get; private set; }
+        public bool UVCribSpent { get; private set; }
+        public bool UnderDeskBookSpent { get; private set; }
+
+        public void SpendCribSheet()     { CribSheetSpent = true;     OnInventoryChanged?.Invoke(); }
+        public void SpendUVCrib()        { UVCribSpent = true;        OnInventoryChanged?.Invoke(); }
+        public void SpendUnderDeskBook() { UnderDeskBookSpent = true; OnInventoryChanged?.Invoke(); }
+
+        // ===================== UV CRIB WRITTEN ON YOUR ARM =====================
+        // Crafting the ink is not enough. You have to know what today's paper is about, and you
+        // have to get to a washroom mirror during Prep to actually write anything down.
+
+        public bool UVCribWritten { get; private set; }
+        public List<int> UVCribBlocks { get; private set; } = new List<int>();
+
+        public void WriteUVCrib(List<int> blockIndices)
+        {
+            UVCribWritten = true;
+            UVCribBlocks.Clear();
+            if (blockIndices != null) UVCribBlocks.AddRange(blockIndices);
+            OnInventoryChanged?.Invoke();
+        }
 
         public bool HasIceCream { get; private set; }
         public string SneezerSeat { get; private set; } = "";
@@ -161,6 +257,12 @@ namespace ExamPanic.Gameplay
             ConfiscatedMirrorSeats.Clear();
             LoungeHints.Clear();
             LoungeHintQuestionIds.Clear();
+            ActiveCarrySlot = CarrySlotKind.None;
+            CribSheetSpent = false;
+            UVCribSpent = false;
+            UnderDeskBookSpent = false;
+            UVCribWritten = false;
+            UVCribBlocks.Clear();
             CatsFedThisRun.Clear();
             ExplorationCalmBonus = 0f;
 
@@ -190,6 +292,9 @@ namespace ExamPanic.Gameplay
             BribedDistractionFired = false;
             BribedAnswerUsesLeft = string.IsNullOrEmpty(BribedAnswerSeat) ? 0 : 3;
             PhoneBatteryAnswersLeft = 3;
+            CribSheetSpent = false;
+            UVCribSpent = false;
+            UnderDeskBookSpent = false;
             ConfiscatedMirrorSeats.Clear();
         }
 
@@ -233,6 +338,7 @@ namespace ExamPanic.Gameplay
         {
             if (string.IsNullOrEmpty(theoryId)) return;
             CarriedBookTheoryId = theoryId;
+            ValidateCarrySlot(CarrySlotKind.Book);
             OnInventoryChanged?.Invoke();
         }
 
@@ -240,6 +346,7 @@ namespace ExamPanic.Gameplay
         {
             if (string.IsNullOrEmpty(theoryId)) return;
             CarriedNoteTheoryId = theoryId;
+            ValidateCarrySlot(CarrySlotKind.Note);
             OnInventoryChanged?.Invoke();
         }
 
@@ -339,6 +446,7 @@ namespace ExamPanic.Gameplay
         public void PickUpLostPhone()
         {
             HasCarriedPhone = true;
+            ValidateCarrySlot(CarrySlotKind.Phone);
             OnInventoryChanged?.Invoke();
         }
 
@@ -403,6 +511,7 @@ namespace ExamPanic.Gameplay
         public void AcquireIceCream()
         {
             HasIceCream = true;
+            ValidateCarrySlot(CarrySlotKind.IceCream);
             OnInventoryChanged?.Invoke();
         }
 

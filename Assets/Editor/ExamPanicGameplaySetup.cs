@@ -93,6 +93,7 @@ namespace ExamPanic.EditorTools
             wired += WireProp("Lounge_MidSnackTable", PrepInteractionKind.GrabCanteenIceCream,"Scoop Brain-Freeze Ice Cream", 0.0f);
             wired += WireProp("Sci_Bench_3",          PrepInteractionKind.CraftScienceUVInk,  "Mix UV Penlight Ink", 0.0f);
             wired += WireProp("Toilet_1",             PrepInteractionKind.StashPhoneCistern,  "Washroom Toilet Cistern (Phone)", 0.0f);
+            wired += WireProp("MirrorFrame_1",        PrepInteractionKind.WriteUVCrib,        "Write UV Crib on Your Arm", 0.0f);
             wired += WireProp("Exam_BackCabL",        PrepInteractionKind.BellRushPlantSpot,  "Plant Carried Items (Bell Rush)", 0.0f);
 
             // 3 Rotating Lost Phone spots

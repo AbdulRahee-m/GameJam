@@ -548,9 +548,9 @@ namespace ExamPanic.Gameplay
                 next = ExamAction.TippingToKai;
             else if (kb.sKey.isPressed || (mouse != null && mouse.rightButton.isPressed))
                 next = ExamAction.ActInnocent;
-            else if (kb.digit1Key.isPressed && inv != null && inv.Has(CheatTool.LibraryRippedPage))
+            else if (kb.digit1Key.isPressed && inv != null && inv.Has(CheatTool.LibraryRippedPage) && !inv.CribSheetSpent)
                 next = ExamAction.CribSheet;
-            else if (kb.digit2Key.isPressed && inv != null && inv.Has(CheatTool.ScienceLabUVInk))
+            else if (kb.digit2Key.isPressed && inv != null && inv.UVCribWritten && !inv.UVCribSpent)
                 next = ExamAction.UVPenlight;
             else if (kb.digit4Key.isPressed && inv != null && inv.Has(CheatTool.Class102WaterBottle))
                 next = ExamAction.WaterBottle;
@@ -720,7 +720,8 @@ namespace ExamPanic.Gameplay
                     }
                     else
                     {
-                        NeighborFeedbackText = "Your Library Crib blocks are already written!";
+                        inv.SpendCribSheet();
+                        NeighborFeedbackText = "Nothing left on the ripped page worth reading. Tuck it away.";
                     }
 
                     rustleCooldown -= dt;
@@ -736,8 +737,20 @@ namespace ExamPanic.Gameplay
 
                 case ExamAction.UVPenlight:
                 {
-                    AddUnwrittenMemory(ActiveBlockIndex, dt * 3.5f);
-                    NeighborFeedbackText = $"UV Penlight: {CurrentBlock.question.clueText}";
+                    // Only what you actually wrote on your arm at the washroom mirror, and only
+                    // until it is all transferred — then the ink is smudged and gone.
+                    int uvBlock = FindFirstUnfinished(inv.UVCribBlocks);
+                    if (uvBlock >= 0)
+                    {
+                        ActiveBlockIndex = uvBlock;
+                        AddUnwrittenMemory(uvBlock, dt * 4.0f);
+                        NeighborFeedbackText = $"UV ink on your arm (Question {uvBlock + 1}): {ActiveDeal.Blocks[uvBlock].question.clueText}";
+                    }
+                    else
+                    {
+                        inv.SpendUVCrib();
+                        NeighborFeedbackText = "Everything you wrote on your arm is on the paper. The ink is spent.";
+                    }
                     break;
                 }
 
@@ -908,8 +921,39 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
+            if (inv.UnderDeskBookSpent)
+            {
+                NeighborFeedbackText = "You have had your look. Taking it out again is pushing your luck too far.";
+                return;
+            }
+
+            // Grabbing a book without checking the slip is a real risk, and this is where it bites.
+            if (inv.UnderDeskBookTheoryId != ActiveDeal.TheoryId)
+            {
+                ExamTheory wrong = ExamTheoryBank.ById(inv.UnderDeskBookTheoryId);
+                inv.SpendUnderDeskBook();
+                NeighborFeedbackText = wrong != null
+                    ? $"This is {wrong.professor}'s {wrong.displayName} textbook. Today's paper is {ActiveDeal.TheoryDisplayName}. Useless."
+                    : "Wrong textbook. Nothing in here is on today's paper.";
+                AudioManager.Instance?.PlayTeacherAlert();
+                return;
+            }
+
             if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.UsedStashedBook = true;
             TheoryBookReader.Instance?.Open(inv.UnderDeskBookTheoryId, atDesk: true);
+            inv.SpendUnderDeskBook();
+        }
+
+        /// <summary>First listed block that still has no ink and no confirmed answer, or -1.</summary>
+        private int FindFirstUnfinished(List<int> blocks)
+        {
+            if (blocks == null || ActiveDeal == null) return -1;
+            foreach (int idx in blocks)
+            {
+                ExamBlockState b = ActiveDeal.BlockAt(idx);
+                if (b != null && !b.IsInked && !b.IsAnswerKnown) return idx;
+            }
+            return -1;
         }
 
         /// <summary>A half-finished line is scrubbed out - partial writing never counts.</summary>

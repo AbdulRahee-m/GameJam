@@ -12,6 +12,7 @@ namespace ExamPanic.Gameplay
         DistractPrincipal,
         RipLibraryPage,         // Library Returns Cart puzzle
         CraftScienceUVInk,      // Science Lab UV Penlight interactive micro-puzzle
+        WriteUVCrib,            // Washroom Mirror 1 -> write the ink crib on your arm (needs today's theory!)
         GrabLoungePrankRemote,
         CopyClass102Bottle,     // Kai's Shaken Bottle puzzle
         SplashWashroomWater,
@@ -236,6 +237,9 @@ namespace ExamPanic.Gameplay
                     return !inv.HasIceCream && string.IsNullOrEmpty(inv.SneezerSeat);
                 case PrepInteractionKind.CraftScienceUVInk:
                     return !inv.Has(CheatTool.ScienceLabUVInk);
+                case PrepInteractionKind.WriteUVCrib:
+                    // Mixing the ink is not the cheat. Knowing what to write with it is.
+                    return inv.Has(CheatTool.ScienceLabUVInk) && inv.KnowsTodaysTheory && !inv.UVCribWritten;
                 default:
                     return false;
             }
@@ -307,6 +311,8 @@ namespace ExamPanic.Gameplay
                     return "[E] Stack Brain-Freeze Ice Cream";
                 case PrepInteractionKind.BellRushPlantSpot:
                     return "[E] Plant Carried Items Under Desk";
+                case PrepInteractionKind.WriteUVCrib:
+                    return "[E] Write Today's Answers on Your Arm (UV Ink)";
                 case PrepInteractionKind.PetSchoolCat:
                 {
                     SchoolCatEasterEgg pet = GetComponent<SchoolCatEasterEgg>();
@@ -374,6 +380,9 @@ namespace ExamPanic.Gameplay
                     break;
                 case PrepInteractionKind.BellRushPlantSpot:
                     DoBellRushPlant();
+                    break;
+                case PrepInteractionKind.WriteUVCrib:
+                    DoWriteUVCrib();
                     break;
                 case PrepInteractionKind.PetSchoolCat:
                     InteractiveCheatMiniUI.Instance?.Open(MiniPuzzleKind.PetSchoolCat, DoFinishPetCat, catName);
@@ -587,6 +596,38 @@ namespace ExamPanic.Gameplay
                 "She's definitely setting these three today:\n• " + string.Join("\n• ", hints) +
                 "\nKept on your checklist, and starred in the Library textbook.",
                 6.5f
+            );
+        }
+
+        /// <summary>
+        /// Washroom Mirror 1 during Prep. Mixing UV ink in the Science Lab only gets you a pen —
+        /// this is where it becomes a cheat, and only if you read the slip and know what today's
+        /// paper is about. Two questions, one look, and the ink is gone.
+        /// </summary>
+        private void DoWriteUVCrib()
+        {
+            ExamPaperDeal deal = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentDeal : null;
+            CheatInventory inv = CheatInventory.Instance;
+            if (deal == null || inv == null) return;
+
+            System.Random rng = new System.Random(deal.Seed ^ 0x55AA);
+            List<int> pool = new List<int>();
+            for (int i = 0; i < ExamPaperDeal.BlockCount; i++) pool.Add(i);
+            ShuffleIndices(pool, rng);
+
+            List<int> chosen = pool.GetRange(0, Mathf.Min(2, pool.Count));
+            chosen.Sort();
+            inv.WriteUVCrib(chosen);
+
+            AudioManager.Instance?.PlayPickupSuccess();
+            SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.9f);
+
+            string list = string.Join(" and ", chosen.ConvertAll(i => $"Q{i + 1}"));
+            DialogueUI.Instance?.ShowInnerThought(
+                "YOU",
+                $"Sleeve up, pen out. {list} go on the forearm in invisible ink.\n" +
+                "Hold [2] at the desk to light it up — one look before it smudges.",
+                5.2f
             );
         }
 
