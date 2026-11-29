@@ -534,17 +534,20 @@ namespace ExamPanic.Gameplay
             if (deal == null) return;
 
             List<string> hints = new List<string>();
+            List<string> ids = new List<string>();
             for (int i = 0; i < Mathf.Min(3, ExamPaperDeal.BlockCount); i++)
             {
                 ExamQuestionItem q = deal.Blocks[i].question;
-                hints.Add($"Q{i + 1} ({q.shapeWordTab}): Teacher circled \"{q.shortPrompt}\"");
+                hints.Add($"Q{i + 1} · {q.shapeWordTab} — \"{q.shortPrompt}\"");
+                ids.Add(q.id);
             }
-            CheatInventory.Instance?.AddLoungeHints(hints);
+            CheatInventory.Instance?.AddLoungeHints(hints, ids);
             AudioManager.Instance?.PlayPickupSuccess();
             SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.8f);
             DialogueUI.Instance?.ShowInnerThought(
                 "LOUNGE GOSSIP & COFFEE NOTES",
-                "She's definitely setting these three today:\n• " + string.Join("\n• ", hints) + "\nStudy those pages hardest in the Library!",
+                "She's definitely setting these three today:\n• " + string.Join("\n• ", hints) +
+                "\nKept on your checklist, and starred in the Library textbook.",
                 6.5f
             );
         }

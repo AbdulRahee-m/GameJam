@@ -144,8 +144,21 @@ namespace ExamPanic.Gameplay
             {
                 (theory.bookTitle.ToUpperInvariant(), $"{theory.professor}\n\n{theory.bookBlurb}\n\n\n[A] / [D] turn pages     [B] or [ESC] close")
             };
+            // If you wiped the coffee stains in the Teachers' Room, the pages she circled are
+            // marked here. That is the whole point of the lounge favour: ten passages, 300
+            // seconds, and now you know which three to actually read.
+            CheatInventory inv = CheatInventory.Instance;
             foreach (ExamQuestionItem q in theory.questions)
-                entries.Add((q.shapeWordTab.ToUpperInvariant(), q.bookPassage));
+            {
+                bool circled = inv != null && inv.IsCircledByTeacher(q.id);
+                string heading = circled
+                    ? "* " + q.shapeWordTab.ToUpperInvariant() + " *"
+                    : q.shapeWordTab.ToUpperInvariant();
+                string body = circled
+                    ? q.bookPassage + "\n\n(She circled this one in her notes.)"
+                    : q.bookPassage;
+                entries.Add((heading, body));
+            }
 
             for (int i = 0; i < entries.Count; i += 2)
             {

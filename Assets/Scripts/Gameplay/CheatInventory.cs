@@ -87,7 +87,11 @@ namespace ExamPanic.Gameplay
         public List<string> ConfiscatedMirrorSeats { get; private set; } = new List<string>();
 
         // ===================== PLAN v3: LOUNGE HINTS & CATS EASTER EGG =====================
+        /// <summary>One readable line per circled question, kept so the HUD can show them all run.</summary>
         public List<string> LoungeHints { get; private set; } = new List<string>();
+
+        /// <summary>The ids behind those lines, so the textbook can mark the pages she circled.</summary>
+        public HashSet<string> LoungeHintQuestionIds { get; private set; } = new HashSet<string>();
         public HashSet<string> CatsFedThisRun { get; private set; } = new HashSet<string>();
         public int CatsFedCount => CatsFedThisRun.Count;
         public float ExplorationCalmBonus { get; private set; }
@@ -156,6 +160,7 @@ namespace ExamPanic.Gameplay
             PlacedMirrorSeats.Clear();
             ConfiscatedMirrorSeats.Clear();
             LoungeHints.Clear();
+            LoungeHintQuestionIds.Clear();
             CatsFedThisRun.Clear();
             ExplorationCalmBonus = 0f;
 
@@ -441,12 +446,21 @@ namespace ExamPanic.Gameplay
             }
         }
 
-        public void AddLoungeHints(List<string> hints)
+        public void AddLoungeHints(List<string> hints, List<string> questionIds = null)
         {
             LoungeHints.Clear();
             if (hints != null) LoungeHints.AddRange(hints);
+
+            LoungeHintQuestionIds.Clear();
+            if (questionIds != null)
+                foreach (string qid in questionIds)
+                    if (!string.IsNullOrEmpty(qid)) LoungeHintQuestionIds.Add(qid);
+
             Unlock(CheatTool.LoungeHintsRead);
         }
+
+        public bool IsCircledByTeacher(string questionId) =>
+            !string.IsNullOrEmpty(questionId) && LoungeHintQuestionIds.Contains(questionId);
 
         public bool FeedCat(string catName)
         {

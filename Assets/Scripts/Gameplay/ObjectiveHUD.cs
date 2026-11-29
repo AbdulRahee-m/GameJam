@@ -29,6 +29,8 @@ namespace ExamPanic.Gameplay
 
         // Bottom-Left Panel (immediately right of 236px circular minimap!)
         private GameObject prepFavorsBox;
+        private GameObject loungeHintsPanel;
+        private Text loungeHintsText;
         private Text favorBottleText;
         private Text favorLibraryText;
         private Text prepSubText;
@@ -148,6 +150,7 @@ namespace ExamPanic.Gameplay
 
             prepFavorsBox.SetActive(phase == GamePhase.PrepPhase || phase == GamePhase.BellRush);
             examMetersBox.SetActive(phase == GamePhase.ExamPhase);
+            RefreshLoungeHintCard();
 
             if (phase == GamePhase.PrepPhase)
             {
@@ -233,6 +236,9 @@ namespace ExamPanic.Gameplay
         public void RefreshPrepFavors()
         {
             if (CheatInventory.Instance == null || GameFlowManager.Instance == null) return;
+
+            RefreshLoungeHintCard();
+
             if (GameFlowManager.Instance.CurrentPhase == GamePhase.BellRush) return;
 
             ExamPanicUITheme th = ExamPanicUITheme.Current;
@@ -246,6 +252,23 @@ namespace ExamPanic.Gameplay
 
             favorLibraryText.text = (gotLib ? "[DONE]  " : "[ ]  ") + "Library — Carry books to cart";
             favorLibraryText.color = gotLib ? th.lightTeal : AcademyUIArt.PaperCream;
+        }
+
+        /// <summary>
+        /// Keeps the circled-question card in sync. It shows from the moment you wipe the stains
+        /// until the bell, which is exactly the window in which the information is useful.
+        /// </summary>
+        private void RefreshLoungeHintCard()
+        {
+            if (loungeHintsPanel == null) return;
+
+            CheatInventory inv = CheatInventory.Instance;
+            GamePhase phase = GameFlowManager.Instance.CurrentPhase;
+            bool prepWindow = phase == GamePhase.PrepPhase || phase == GamePhase.BellRush;
+            bool show = prepWindow && inv != null && inv.LoungeHints.Count > 0;
+
+            loungeHintsPanel.SetActive(show);
+            if (show) loungeHintsText.text = string.Join("\n", inv.LoungeHints);
         }
 
         private void UpdatePrepSubLine()
@@ -627,6 +650,32 @@ namespace ExamPanic.Gameplay
 
             prepSubText = MakeText(prepFavorsBox.transform, "SubLine", th.uiFont, 14, FontStyle.Bold, new Color(0.75f, 0.80f, 0.88f),
                 TextAnchor.MiddleLeft, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.28f));
+
+            // 2A-1b. Teacher's circled questions, from the coffee-stained lounge notes.
+            // These used to exist only as a 6.5s popup, so the one piece of information that tells
+            // you which library passages to read hardest was gone before you reached the Library.
+            loungeHintsPanel = new GameObject("TeacherCircledQuestions");
+            loungeHintsPanel.transform.SetParent(go.transform, false);
+            RectTransform lhRt = loungeHintsPanel.AddComponent<RectTransform>();
+            lhRt.anchorMin = new Vector2(0f, 0f); lhRt.anchorMax = new Vector2(0f, 0f);
+            lhRt.pivot = new Vector2(0f, 0f);
+            lhRt.anchoredPosition = new Vector2(meterLeftX, inset + 244f);
+            lhRt.sizeDelta = new Vector2(440f, 126f);
+            Image lhBg = loungeHintsPanel.AddComponent<Image>();
+            lhBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.PostItYellow, 12, 2);
+            lhBg.type = Image.Type.Sliced;
+            lhBg.raycastTarget = false;
+
+            MakeText(loungeHintsPanel.transform, "Title", th.uiFont, 14, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleLeft, new Vector2(0.05f, 0.76f), new Vector2(0.95f, 0.96f))
+                .text = "SHE CIRCLED THESE — READ THESE PAGES HARDEST";
+
+            loungeHintsText = MakeText(loungeHintsPanel.transform, "Lines", th.uiFont, 14, FontStyle.Normal,
+                AcademyUIArt.PaperCream, TextAnchor.UpperLeft, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.74f));
+            loungeHintsText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            loungeHintsText.verticalOverflow = VerticalWrapMode.Truncate;
+
+            loungeHintsPanel.SetActive(false);
 
             // 2A-2. Physical Carrying In Hands Badge
             carryPillPanel = new GameObject("CarryingInHandsPill");
