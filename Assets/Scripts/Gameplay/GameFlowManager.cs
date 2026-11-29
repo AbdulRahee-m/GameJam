@@ -34,6 +34,14 @@ namespace ExamPanic.Gameplay
 
         /// <summary>A bribed classmate turned you in — possibly before the exam even started.</summary>
         public bool ReportedByClassmate;
+
+        /// <summary>Found with the phone in your hand. The one offence with no explaining away.</summary>
+        public bool CaughtWithPhone;
+
+        /// <summary>Any ending where the paper never counted: caught, reported, absent, locked out.</summary>
+        public bool Disqualified =>
+            CaughtWithPhone || CaughtRedHanded || CaughtWithMirrorNote || ReportedByClassmate ||
+            MissedLateBell || AbsentAtBell;
         public bool CaughtWithMirrorNote;
         public bool MissedLateBell;
         public bool AbsentAtBell;
@@ -490,8 +498,7 @@ namespace ExamPanic.Gameplay
 
         public static string ComputeGradeLetter(ExamRunSummary s)
         {
-            if (s.MissedLateBell || s.AbsentAtBell || s.CaughtWithMirrorNote || s.CaughtRedHanded ||
-                s.ReportedByClassmate || !s.Passed) return "F";
+            if (s.Disqualified || !s.Passed) return "F";
             return ExamPaperDeal.GradeLetterForScore(s.FinalScorePercent, s.TeacherWarnings);
         }
 

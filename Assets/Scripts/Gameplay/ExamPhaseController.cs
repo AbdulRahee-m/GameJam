@@ -1623,6 +1623,7 @@ namespace ExamPanic.Gameplay
                 Passed = passed,
                 CaughtRedHanded = caught,
                 ReportedByClassmate = led.BetrayedByBribedClassmate,
+                CaughtWithPhone = led.CaughtWithPhone,
                 CaughtWithMirrorNote = caughtWithMirror,
                 MissedLateBell = false,
                 AbsentAtBell = absentAtBell,

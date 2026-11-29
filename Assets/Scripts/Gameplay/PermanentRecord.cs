@@ -15,6 +15,7 @@ namespace ExamPanic.Gameplay
         private const string KeyBestScore    = "EP_BestScore";
         private const string KeyBestGrade    = "EP_BestGrade";
         private const string KeyCatsFedTotal = "EP_CatsFedTotal";
+        private const string KeyDisqualified = "EP_Disqualifications";
 
         // Session-scoped Exam Day counter: EVERY fresh game launch / restart begins cleanly on Day #1,
         // then advances Day #1 -> Day #2 -> Day #3 within the session when moving to the Next Exam Day!
@@ -34,6 +35,9 @@ namespace ExamPanic.Gameplay
         public static int BestScore     => PlayerPrefs.GetInt(KeyBestScore, 0);
         public static string BestGrade  => PlayerPrefs.GetString(KeyBestGrade, "—");
         public static int CatsFedTotal  => PlayerPrefs.GetInt(KeyCatsFedTotal, 0);
+
+        /// <summary>Lifetime count of runs that ended in disqualification. Worn as a badge.</summary>
+        public static int Disqualifications => PlayerPrefs.GetInt(KeyDisqualified, 0);
 
         public static void ResetSessionDay()
         {
@@ -62,6 +66,10 @@ namespace ExamPanic.Gameplay
                 PlayerPrefs.SetInt(KeyStreak, 0);
             }
 
+            // Failing the paper and being thrown out of it are not the same thing.
+            if (summary.Disqualified)
+                PlayerPrefs.SetInt(KeyDisqualified, Disqualifications + 1);
+
             int rounded = Mathf.RoundToInt(summary.FinalScorePercent);
             if (rounded > BestScore)
                 PlayerPrefs.SetInt(KeyBestScore, rounded);
@@ -83,7 +91,8 @@ namespace ExamPanic.Gameplay
             if (TotalRuns <= 0)
                 return $"EXAM DAY #{ExamDayNumber}  ·  Fresh transcript";
 
-            return $"EXAM DAY #{ExamDayNumber}  ·  Best {BestGrade} ({BestScore}/100)  ·  Streak {WinStreak}  ·  Cats fed {CatsFedTotal}";
+            string dq = Disqualifications > 0 ? $"  ·  Disqualified {Disqualifications}x" : "";
+            return $"EXAM DAY #{ExamDayNumber}  ·  Best {BestGrade} ({BestScore}/100)  ·  Streak {WinStreak}{dq}  ·  Cats fed {CatsFedTotal}";
         }
 
         private static int GradeRank(string g)
