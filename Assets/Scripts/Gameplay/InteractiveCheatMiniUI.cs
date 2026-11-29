@@ -1216,13 +1216,29 @@ namespace ExamPanic.Gameplay
                 uvLayerFills[i].type = Image.Type.Filled;
                 uvLayerFills[i].fillMethod = Image.FillMethod.Vertical;
 
-                // Etched target fill line
+                // The stop window, drawn where it actually is. UpdateScienceUVPour locks the reagent
+                // anywhere in 0.74..1.04 of the band, so a single hairline was under-reporting it.
+                GameObject zone = new GameObject($"TargetZone_{i}");
+                zone.transform.SetParent(beaker.transform, false);
+                RectTransform zRt = zone.AddComponent<RectTransform>();
+                zRt.anchorMin = new Vector2(0.06f, y0 + 0.28f * 0.74f);
+                zRt.anchorMax = new Vector2(0.94f, y0 + 0.28f);
+                zRt.offsetMin = zRt.offsetMax = Vector2.zero;
+                Image zImg = zone.AddComponent<Image>();
+                zImg.sprite = ExamPanicUITheme.WhiteSprite;
+                zImg.color = new Color(AcademyUIArt.PostItYellow.r, AcademyUIArt.PostItYellow.g, AcademyUIArt.PostItYellow.b, 0.22f);
+                zImg.raycastTarget = false;
+
+                // Etched target fill line at the ideal stop (0.88).
                 GameObject line = new GameObject($"TargetLine_{i}");
                 line.transform.SetParent(beaker.transform, false);
                 RectTransform lRt = line.AddComponent<RectTransform>();
-                lRt.anchorMin = new Vector2(0.02f, y0 + 0.24f); lRt.anchorMax = new Vector2(0.98f, y0 + 0.255f);
+                lRt.anchorMin = new Vector2(0.02f, y0 + 0.28f * 0.88f - 0.006f);
+                lRt.anchorMax = new Vector2(0.98f, y0 + 0.28f * 0.88f + 0.006f);
                 lRt.offsetMin = lRt.offsetMax = Vector2.zero;
-                line.AddComponent<Image>().color = AcademyUIArt.PostItYellow;
+                Image lImg = line.AddComponent<Image>();
+                lImg.color = AcademyUIArt.PostItYellow;
+                lImg.raycastTarget = false;
 
                 // Hold-to-pour Dropper button at bottom
                 float bx0 = 0.08f + i * 0.295f;
@@ -1239,11 +1255,17 @@ namespace ExamPanic.Gameplay
                     TextAnchor.MiddleCenter, Vector2.zero, Vector2.one).text = $"HOLD {bandNames[i]}";
             }
 
-            // Illustrated glass beaker outline overlay!
+            // Illustrated glass beaker, as a BACKDROP.
+            //
+            // This used to be created last, which made it the last sibling and therefore the last
+            // thing drawn — an opaque painted flask sitting squarely on top of all three liquid
+            // bands and their target lines, so the pour level was invisible. It goes behind them
+            // now, and is dimmed, because the artwork already depicts a flask full of blue liquid
+            // and would otherwise read as a level of its own.
             Sprite beakerSp = AcademyUIArt.GetMinigameSprite("Prop_Beaker");
             if (beakerSp != null)
             {
-                GameObject bkOver = new GameObject("BeakerGlassOverlay");
+                GameObject bkOver = new GameObject("BeakerGlassBackdrop");
                 bkOver.transform.SetParent(beaker.transform, false);
                 RectTransform boRt = bkOver.AddComponent<RectTransform>();
                 boRt.anchorMin = new Vector2(-0.14f, -0.06f); boRt.anchorMax = new Vector2(1.14f, 1.08f);
@@ -1252,6 +1274,8 @@ namespace ExamPanic.Gameplay
                 boImg.sprite = beakerSp;
                 boImg.preserveAspect = true;
                 boImg.raycastTarget = false;
+                boImg.color = new Color(1f, 1f, 1f, 0.34f);
+                bkOver.transform.SetAsFirstSibling();
             }
         }
 
