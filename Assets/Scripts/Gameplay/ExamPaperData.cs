@@ -179,6 +179,9 @@ namespace ExamPanic.Gameplay
 
         /// <summary>A bribed classmate turned you in. Ends the run wherever it happens.</summary>
         public bool BetrayedByBribedClassmate;
+
+        /// <summary>Found in the washroom with the phone out when the pass ran out.</summary>
+        public bool CaughtWithPhone;
         public bool TookWashroomPass;
         public bool ReadMirrorSlip1;
         public bool ReadMirrorSlip2;

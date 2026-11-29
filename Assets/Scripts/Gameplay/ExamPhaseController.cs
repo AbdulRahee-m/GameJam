@@ -142,6 +142,13 @@ namespace ExamPanic.Gameplay
         private int tapCodeRemainingTaps;
         private float betrayalCooldown;
 
+        /// <summary>
+        /// Shared by [G] and [T]. Both are the same classmate sticking their neck out, so they draw
+        /// on one pool of three favours and cannot be fired back to back.
+        /// </summary>
+        private const float BribeRequestCooldownSeconds = 20f;
+        private float bribeRequestCooldown;
+
         // Scene refs & camera rig
         private Transform playerTransform;
         private CharacterController playerCC;
@@ -264,6 +271,7 @@ namespace ExamPanic.Gameplay
             heistProgress = 0f;
             tapCodeListening = false;
             betrayalCooldown = 0f;
+            bribeRequestCooldown = 0f;
 
             SeatPlayerAtDeskTransform();
             BuildFirstPersonDeskAndCheatProps();
@@ -1413,9 +1421,27 @@ namespace ExamPanic.Gameplay
             }
         }
 
+        /// <summary>
+        /// True while the stashed phone is out in the washroom. There is no stowing it — the pass
+        /// clock runs the whole time it is open, so letting it expire means being found with it.
+        /// </summary>
+        public bool IsPhoneOutInWashroom =>
+            IsAway && BathroomPhoneUI.Instance != null && BathroomPhoneUI.Instance.IsOpen;
+
         public void OnTeacherFoundInWashroom(bool noteWasExposed)
         {
             if (!examRunning || caughtSequenceRunning) return;
+
+            // A phone cannot be folded into a sleeve. Found holding it, there is no clean recovery.
+            if (IsPhoneOutInWashroom)
+            {
+                BathroomPhoneUI.Instance.Close();
+                if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.CaughtWithPhone = true;
+                StartCoroutine(RunCaughtDramaticRoutine(
+                    caughtWithMirrorNote: false,
+                    customBark: "A PHONE?! IN MY RESTROOM, DURING MY EXAM?! HAND IT OVER. YOU ARE DONE."));
+                return;
+            }
 
             if (noteWasExposed)
             {
@@ -1840,6 +1866,7 @@ namespace ExamPanic.Gameplay
             if (inv == null) return;
 
             if (betrayalCooldown > 0f) betrayalCooldown -= dt;
+            if (bribeRequestCooldown > 0f) bribeRequestCooldown -= dt;
 
             // 1. THE SNEEZER RHYTHM LOOP (2s 'snff... snff...' telegraph -> ACHOO! -> 5.2s distraction!)
             if (!string.IsNullOrEmpty(inv.SneezerSeat))
@@ -1932,28 +1959,46 @@ namespace ExamPanic.Gameplay
             }
         }
 
-        private void TryUseBribedGenius()
+        /// <summary>
+        /// One gate for both ways of leaning on a bribed classmate. [G] and [T] are the same person
+        /// taking the same risk, so they share the three favours and the cooldown between them.
+        /// </summary>
+        private bool CanAskBribedClassmate(CheatInventory inv)
         {
-            CheatInventory inv = CheatInventory.Instance;
             if (inv == null || string.IsNullOrEmpty(inv.BribedAnswerSeat))
             {
                 NeighborFeedbackText = "No classmate bribed! Check the Principal's Laptop during Prep.";
-                return;
+                return false;
             }
             if (inv.BribedTargetBetrayed)
             {
                 NeighborFeedbackText = $"{inv.BribedAnswerName} already ratted you out and refuses to look your way!";
-                return;
+                return false;
             }
-            if (!inv.ConsumeBribedAnswerUse())
+            if (inv.BribedAnswerUsesLeft <= 0)
             {
-                NeighborFeedbackText = $"{inv.BribedAnswerName} already gave you 3 answers — they won't risk more!";
-                return;
+                NeighborFeedbackText = $"{inv.BribedAnswerName} already risked it 3 times — they are done helping you.";
+                return false;
             }
+            if (bribeRequestCooldown > 0f)
+            {
+                NeighborFeedbackText = $"{inv.BribedAnswerName} is still facing front — give it {Mathf.CeilToInt(bribeRequestCooldown)}s before asking again.";
+                return false;
+            }
+            return true;
+        }
+
+        private void TryUseBribedGenius()
+        {
+            CheatInventory inv = CheatInventory.Instance;
+            if (!CanAskBribedClassmate(inv)) return;
             if (CurrentBlock == null) return;
 
             // Asking is the risk. They may turn you in instead of answering.
             if (BribedTargetBetraysOnRequest()) return;
+
+            inv.ConsumeBribedAnswerUse();
+            bribeRequestCooldown = BribeRequestCooldownSeconds;
 
             StudentProfile sp = StudentRegistry.Instance?.GetBySeat(inv.BribedAnswerSeat);
             TriggerSeatNpcReaction(inv.BribedAnswerSeat, StudentReactionPose.AnglePaperShow, 3.0f);
@@ -1978,15 +2023,19 @@ namespace ExamPanic.Gameplay
         private void TryTriggerTapCode()
         {
             CheatInventory inv = CheatInventory.Instance;
-            if (inv == null || !inv.TapCodeEnabled || inv.BribedTargetBetrayed)
+            if (inv == null || !inv.TapCodeEnabled)
             {
                 NeighborFeedbackText = "No Tap Code agreed! Bribe a classmate & set Tap Code on the Principal's Laptop during Prep.";
                 return;
             }
+            if (!CanAskBribedClassmate(inv)) return;
             if (CurrentBlock == null || tapCodeListening) return;
 
-            // Tapping at them is asking them, so it carries the same betrayal roll as [G].
+            // Tapping at them is asking them, so it costs a favour and carries the same betrayal roll as [G].
             if (BribedTargetBetraysOnRequest()) return;
+
+            inv.ConsumeBribedAnswerUse();
+            bribeRequestCooldown = BribeRequestCooldownSeconds;
 
             DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
             float noiseMult = cfg != null ? cfg.NoiseRadiusMultiplier : 1f;

@@ -232,7 +232,7 @@ namespace ExamPanic.Gameplay
             inv.SetBribedAnswerTarget(sel.SeatCode, sel.Name);
             inv.SetTapCode(false);
             AudioManager.Instance?.PlayPickupSuccess();
-            SetFeedback($"Deal struck! Press [G] in the exam for {sel.Name} ({sel.AveragePercent}%) to angle their paper (3 uses)!", false);
+            SetFeedback($"Deal struck! {sel.Name} ({sel.AveragePercent}%) will help 3 times — [G] to angle their paper or [T] to tap, 20s apart.", false);
             onCompletedAction?.Invoke();
             RefreshAll();
         }
@@ -434,10 +434,10 @@ namespace ExamPanic.Gameplay
             // Button 1: Bribe for Answers
             bool alreadyBribed = inv != null && inv.BribedAnswerSeat == sel.SeatCode;
             btnBribeAnswer.interactable = !sel.IsPlayerSeat && !alreadyBribed;
-            btnBribeTitle.text = alreadyBribed ? $"1. BRIBED ({inv.BribedAnswerUsesLeft} uses left)" : "1. BRIBE FOR ANSWERS";
+            btnBribeTitle.text = alreadyBribed ? $"1. BRIBED ({inv.BribedAnswerUsesLeft} favours left)" : "1. BRIBE FOR ANSWERS";
             btnBribeSub.text = alreadyBribed
-                ? "Press [G] in the exam to angle their paper!"
-                : $"[G] x3 + Tap Code [T]  —  {riskPct}% they report you on the spot";
+                ? "[G] angle their paper or [T] tap — 20s between asks"
+                : $"3 favours shared by [G] and [T]  —  {riskPct}% they report you on the spot";
             btnBribeCost.text = alreadyBribed ? "READY" : $"${sel.AnswerBribeCost}";
 
             // Clean inline Tap Code flip (ONLY visible when you have bribed this classmate!)

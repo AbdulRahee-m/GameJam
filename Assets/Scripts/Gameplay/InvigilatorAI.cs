@@ -475,9 +475,11 @@ namespace ExamPanic.Gameplay
                     bool canSee = HasUnobstructedSightToMovingPlayer();
                     if (canSee && ExamPhaseController.Instance != null)
                     {
-                        if (ExamPhaseController.Instance.IsHoldingExposedMirrorNote)
+                        if (ExamPhaseController.Instance.IsHoldingExposedMirrorNote ||
+                            ExamPhaseController.Instance.IsPhoneOutInWashroom)
                         {
-                            // 0.7s readable dwell of unobstructed sight while holding unfolded mirror note -> CAUGHT!
+                            // 0.7s readable dwell of unobstructed sight while holding an unfolded
+                            // mirror note OR the stashed phone -> CAUGHT! (The handler tells them apart.)
                             exposedDwellTimer += Time.deltaTime;
                             UpdateAlertSign("!!!", new Color(1f, 0.10f, 0.10f));
                             if (exposedDwellTimer >= 0.70f)
