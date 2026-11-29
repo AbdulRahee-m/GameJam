@@ -47,9 +47,18 @@ namespace ExamPanic.Gameplay
             tex.Apply();
 
             Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                     ?? Shader.Find("Universal Render Pipeline/Unlit")
                      ?? Shader.Find("Particles/Standard Unlit")
-                     ?? Shader.Find("Sprites/Default");
-            softDotMat = new Material(sh);
+                     ?? Shader.Find("Sprites/Default")
+                     ?? Shader.Find("UI/Default");
+            if (sh == null)
+            {
+                softDotMat = new Material(Shader.Find("Hidden/InternalErrorShader"));
+            }
+            else
+            {
+                softDotMat = new Material(sh);
+            }
             if (softDotMat.HasProperty("_BaseMap")) softDotMat.SetTexture("_BaseMap", tex);
             if (softDotMat.HasProperty("_MainTex")) softDotMat.SetTexture("_MainTex", tex);
             if (softDotMat.HasProperty("_Surface")) softDotMat.SetFloat("_Surface", 1f); // Transparent
@@ -118,7 +127,9 @@ namespace ExamPanic.Gameplay
 
             var vel = ambientDustPS.velocityOverLifetime;
             vel.enabled = true;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.02f, 0.02f);
             vel.y = new ParticleSystem.MinMaxCurve(-0.04f, 0.06f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.02f, 0.02f);
 
             var rend = go.GetComponent<ParticleSystemRenderer>();
             rend.sharedMaterial = softDotMat;

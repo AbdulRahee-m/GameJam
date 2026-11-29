@@ -38,6 +38,16 @@ namespace ExamPanic.EditorTools
             PlayerSettings.WebGL.powerPreference = WebGLPowerPreference.HighPerformance;
             PlayerSettings.WebGL.template = "PROJECT:ItchResponsive";
 
+            // 2b. Preserve all runtime Shader.Find(...) shaders in AlwaysIncludedShaders so WebGL never returns null!
+            EnsureAlwaysIncludedShaders(new[]
+            {
+                "Universal Render Pipeline/Lit",
+                "Universal Render Pipeline/Unlit",
+                "Universal Render Pipeline/Particles/Unlit",
+                "Sprites/Default",
+                "UI/Default"
+            });
+
             // 3. Apply WebGL-only texture overrides to BOTH SchoolGame.unity dependencies AND dynamic Resources/UI sprites!
             HashSet<string> candidatePaths = new HashSet<string>(AssetDatabase.GetDependencies(MainScenePath, true));
             if (AssetDatabase.IsValidFolder("Assets/Resources/UI"))
@@ -169,6 +179,42 @@ namespace ExamPanic.EditorTools
                 $"  • WebGL Audio: {totalAudio} clips checked (AAC WebGL override, voices mono) — updated {updatedAudio} importers.\n" +
                 $"  • Quality Profile: WebGL uses tuned Mobile_RPAsset (100% scale, 2x MSAA, 2048 main shadow, 0 additional punctual shadow maps); PC stays untouched."
             );
+        }
+
+        private static void EnsureAlwaysIncludedShaders(string[] shaderNames)
+        {
+            UnityEngine.Object graphicsSettingsObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("ProjectSettings/GraphicsSettings.asset");
+            if (graphicsSettingsObj == null) return;
+            SerializedObject serialized = new SerializedObject(graphicsSettingsObj);
+            SerializedProperty listProp = serialized.FindProperty("m_AlwaysIncludedShaders");
+            if (listProp == null || !listProp.isArray) return;
+
+            HashSet<Shader> existing = new HashSet<Shader>();
+            for (int i = 0; i < listProp.arraySize; i++)
+            {
+                Shader s = listProp.GetArrayElementAtIndex(i).objectReferenceValue as Shader;
+                if (s != null) existing.Add(s);
+            }
+
+            int added = 0;
+            foreach (string name in shaderNames)
+            {
+                Shader sh = Shader.Find(name);
+                if (sh != null && !existing.Contains(sh))
+                {
+                    int idx = listProp.arraySize;
+                    listProp.InsertArrayElementAtIndex(idx);
+                    listProp.GetArrayElementAtIndex(idx).objectReferenceValue = sh;
+                    existing.Add(sh);
+                    added++;
+                }
+            }
+
+            if (added > 0)
+            {
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                Debug.Log($"[WebGLItchOptimizer] Added {added} runtime shader(s) to GraphicsSettings.m_AlwaysIncludedShaders for WebGL.");
+            }
         }
 
         [MenuItem("Exam Panic/Build WebGL for itch.io")]
