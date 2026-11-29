@@ -12,7 +12,6 @@ namespace ExamPanic.Gameplay
         DistractPrincipal,
         RipLibraryPage,         // Library Returns Cart puzzle
         CraftScienceUVInk,      // Science Lab UV Penlight interactive micro-puzzle
-        WriteUVCrib,            // Washroom Mirror 1 -> write the ink crib on your arm (needs today's theory!)
         GrabLoungePrankRemote,
         CopyClass102Bottle,     // Kai's Shaken Bottle puzzle
         SplashWashroomWater,
@@ -32,7 +31,15 @@ namespace ExamPanic.Gameplay
         StashPhoneCistern,      // Washroom Toilet_1 -> stash phone in Prep, open BathroomPhoneUI in Exam pass!
         GrabCanteenIceCream,    // Student Lounge snack table -> IceCreamScoop puzzle (for Sneezer!)
         BellRushPlantSpot,      // Exam Hall radiator/desk during 35s Bell Rush -> plant immune to Bag Sweep!
-        PetSchoolCat            // Cute School Cat Easter Egg -> PetSchoolCat rhythm minigame + heart VFX!
+        PetSchoolCat,           // Cute School Cat Easter Egg -> PetSchoolCat rhythm minigame + heart VFX!
+
+        // APPEND ONLY BELOW THIS LINE.
+        //
+        // PrepInteractable.kind is a serialized field on 43 objects in SchoolGame.unity, and Unity
+        // stores an enum as its integer index. Inserting a value in the middle silently repoints
+        // every object after it — the library cart starts running the bottle puzzle, the cat runs
+        // the bell-rush plant, and the whole school comes apart. Adding at the end is safe.
+        WriteUVCrib             // Washroom Mirror 1 -> write the ink crib on your arm (needs today's theory!)
     }
 
     public class PrepInteractable : MonoBehaviour

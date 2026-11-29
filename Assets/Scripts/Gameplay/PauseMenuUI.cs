@@ -171,9 +171,19 @@ namespace ExamPanic.Gameplay
             BuildUI();
         }
 
+        private void OnDisable()
+        {
+            // Never leave the game frozen because this object went away while paused.
+            if (IsOpen) { IsOpen = false; Time.timeScale = savedTimeScale <= 0f ? 1f : savedTimeScale; }
+        }
+
         private void Update()
         {
             if (escapeGuard > 0f) escapeGuard -= Time.unscaledDeltaTime;
+
+            // Belt and braces: a zero time scale with no menu up is always a bug, and an
+            // unrecoverable one for the player.
+            if (!IsOpen && Time.timeScale <= 0f) Time.timeScale = 1f;
 
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
