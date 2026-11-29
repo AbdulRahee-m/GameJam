@@ -19,6 +19,7 @@ namespace ExamPanic.Gameplay
         public int Col;                // 0..3 (1..4)
         public string Name;
         public string VrmModelKey;     // Exact 3D VRM model key sitting in this seat (100% portrait match!)
+        public string SceneNpcSeatCode;// Original scene NPC_ExamStudent_<code > suffix for this student
         public int AveragePercent;     // 54..99
         public int DisciplinaryRating; // 1 (spotless) .. 10 (suspended twice)
         public string TheoryId;        // Usually today's theory; may differ on Mixed Papers!
@@ -182,6 +183,7 @@ namespace ExamPanic.Gameplay
                     Col = c,
                     Name = isPlayer ? PlayerProfileManager.PlayerName : name,
                     VrmModelKey = modelKey,
+                    SceneNpcSeatCode = isPlayer ? "" : (code == "A1" ? "B2" : code),
                     AveragePercent = isPlayer ? 58 : avg,
                     DisciplinaryRating = isPlayer ? 6 : disc,
                     TheoryId = theory,
@@ -203,21 +205,24 @@ namespace ExamPanic.Gameplay
             StudentProfile dst = GetBySeat(targetSeatCode);
             if (cur == null || dst == null || cur == dst) return false;
 
-            // Swap occupant info + exact VRM model key cleanly
+            // Swap occupant info + exact VRM model key + scene NPC identity cleanly
             string dstName = dst.Name;
             string dstModel = dst.VrmModelKey;
+            string dstSceneNpc = dst.SceneNpcSeatCode;
             int dstAvg = dst.AveragePercent;
             int dstDisc = dst.DisciplinaryRating;
             string dstTheory = dst.TheoryId;
 
             dst.Name = PlayerProfileManager.PlayerName;
             dst.VrmModelKey = "";
+            dst.SceneNpcSeatCode = "";
             dst.AveragePercent = 58;
             dst.DisciplinaryRating = 6;
             dst.IsPlayerSeat = true;
 
             cur.Name = dstName;
             cur.VrmModelKey = dstModel;
+            cur.SceneNpcSeatCode = dstSceneNpc;
             cur.AveragePercent = dstAvg;
             cur.DisciplinaryRating = dstDisc;
             cur.TheoryId = dstTheory;

@@ -23,19 +23,87 @@ namespace ExamPanic.Gameplay
         /// <summary>True while this menu owns [ESC], so the player controller leaves it alone.</summary>
         public static bool OwnsEscape => Instance != null && (Instance.IsOpen || Instance.escapeGuard > 0f);
 
-        private enum Tab { Cheats, Controls }
+        private enum Tab { ExamHelp, Cheats, Controls }
 
         private Canvas canvas;
+        private RectTransform viewportRect;
         private RectTransform scrollContent;
         private Text bodyText;
         private Text tabTitle;
+        private Image examHelpTabBg;
         private Image cheatsTabBg;
         private Image controlsTabBg;
-        private Tab activeTab = Tab.Cheats;
+        private Text examHelpTabLabel;
+        private Text cheatsTabLabel;
+        private Text controlsTabLabel;
+        private Sprite pillNavySprite;
+        private Sprite pillActiveSprite;
+        private Sprite pillResumeSprite;
+        private Sprite pillRestartSprite;
+        private Tab activeTab = Tab.ExamHelp;
+        private GamePhase lastOpenedPhase = GamePhase.StartMenu;
         private float escapeGuard;
+        private bool wasBlockedLastFrame;
         private float scrollY;
         private float maxScroll;
         private float savedTimeScale = 1f;
+
+        // ===================== EXAM-TIME CHEATING HELP PAGE =====================
+        // Exact "Press [KEY] -> how it works -> watch out" guide for players who hit [ESC] mid-exam.
+        private static readonly (string key, string title, string howTo, string watchOut)[] ExamHelpEntries =
+        {
+            ("P  +  SPACE", "QUESTION PAPER & INKING ANSWERS",
+             "Press [P] to lift your question paper and click boxes A, B, or C. Ticking is free and reversible, and peeked/confirmed answers glow sage green. Close the paper with [P] or [ESC], then hold [SPACE] for 1.35 seconds to ink the ticked answer onto your sheet.",
+             "While the paper is up, the clock and Mr. Sterling keep moving and you cannot see the room. Releasing [SPACE] early scrubs the half-written line — partial writing scores zero."),
+
+            ("A  /  D", "LEAN & PEEK AT NEIGHBORS",
+             "Hold [A] (or [Q]) to lean left toward Kai, or [D] (or [E]) to lean right toward Maya/Tessa. Keep holding while their sheet is exposed to fill your Memory bar and confirm the exact answer on [P].",
+             "Visibly cheating the entire time! Maya periodically covers her sheet with her arm — wait ~2s for her page flip. Solid wall on the left if you sit at A1."),
+
+            ("S  /  RMB", "ACT INNOCENT",
+             "Hold [S] or Right Mouse Button to duck your head over your own sheet and rapidly bleed Suspicion back down when Mr. Sterling scans or marches past your row.",
+             "Stops peeking and writing while held, so drop back into [S] the instant you hear a warning turn or see '?' overhead."),
+
+            ("1", "HOLD — LIBRARY CRIB SHEET",
+             "Unlocked by stacking books / sorting the Library Returns Cart during Prep. Hold [1] at your desk to read the ripped bookmark clues for up to 2 exam questions.",
+             "Single-use once its answers are memorized. Paper rustling makes noise that draws Mr. Sterling's stare — much louder during Silent Hall sections!"),
+
+            ("2", "HOLD — UV PENLIGHT ARM CRIB",
+             "Requires two Prep steps: mix invisible ink at Science Lab Bench 3, then write on your arm at a Washroom Mirror (after reading today's exam slip). Hold [2] at your desk to light up 2 exam answers.",
+             "Single-use once read. Much quieter than paper, but if Mr. Sterling is standing close (< 4.2m) the purple glow spikes Suspicion fast."),
+
+            ("4", "HOLD — KAI'S WATER BOTTLE LABEL",
+             "Unlocked by helping Kai open his shaken bottle in Class 102 during Prep. Hold [4] at your desk to inspect the tiny answer strip printed inside the label.",
+             "Looks harmless for short glances (< 2.2 seconds), but staring at a water bottle while Mr. Sterling watches you builds Suspicion."),
+
+            ("B", "PULL OUT UNDER-DESK TEXTBOOK",
+             "If you carried a Library textbook into the Exam Hall (or planted it during Bell Rush), press [B] at your desk to flip it open in your lap and turn pages with [A]/[D].",
+             "One look only, and it counts as blatant visible cheating the whole time it is open. Passages state facts in prose — memorize the figure and tick it yourself on [P]."),
+
+            ("M", "PEER INTO PLACED DESK MIRROR",
+             "Stick up to 2 compact mirrors on classmates' desks using Tab 2 of Principal Hale's Laptop during Prep. Press [M] in the exam, then use Mouse Wheel or [A]/[D] to hold the ring inside the sweet spot ([TAB] switches mirrors).",
+             "One answer per mirror — once resolved, that glass is spent. Overcast weather makes the reflection blurrier, and Mr. Sterling confiscates mirrors on high-patrol desks."),
+
+            ("G  /  T", "BRIBED CLASSMATE — PAPER ANGLE & TAP CODE",
+             "Bribe a classmate on Principal Hale's Laptop during Prep. Press [G] to have them angle their sheet toward you, or [T] to request a pencil Tap Code reply (count the audible taps by ear: 1=A, 2=B, 3=C, or inverted if toggled).",
+             "Both keys share 3 total favours with a 20-second cooldown. Every request carries a betrayal roll based on their Disciplinary Rating — if they fold, the run ends immediately!"),
+
+            ("3  /  F", "DISTRACTIONS — PRANK REMOTE & KAI'S FAVOR",
+             "Press [3] to trigger a Lounge Prank Remote charge in the back cabinet. Mid-exam, when Kai whispers for help on a question you wrote, hold [F] to tip your sheet — then tap [F] later for his pencil-case crash distraction.",
+             "Stack two distractions (e.g. Prank Remote + Sneezer, Kai, or Paid Scene) to pull Mr. Sterling away long enough for the Front-Desk Answer Key Heist!"),
+
+            ("K", "HOLD — FRONT-DESK ANSWER KEY HEIST",
+             "ONLY available while Mr. Sterling is actively distracted away from the podium! Hold [K] for ~7.5 seconds to memorize up to 3 exact answers straight off the front-desk master key.",
+             "Extreme risk: if Mr. Sterling finishes inspecting and turns back while you are holding [K], it is instant zero-tolerance expulsion!"),
+
+            ("H", "30-SECOND WASHROOM PASS",
+             "Press [H] to raise your hand (available once per exam, with 40s+ remaining), then press [1]-[4] to pick an excuse (or [5] for a free typo hint, max 2x). Outside, walk to Mirror 2/3 slips, Toilet Cistern phone, Bin textbook, or Plant notes, then press [E] on your Exam Chair to reseat.",
+             "You get 30 seconds sharp. If time expires, Mr. Sterling marches down the hall — stow any mirror note and hide the phone before she sees you, or you are caught on the spot!"),
+
+            ("TAB  /  ENTER", "NEXT QUESTION & EARLY HAND-IN",
+             "Press [TAB] to jump straight to your next unanswered question. Once your Written score clears 45 marks (50%+ passes), press [ENTER] anytime to hand in early and lock in your grade.",
+             "Remember: unused Prep seconds are banked as up to +10 early-bell bonus marks on any clean finish!"),
+        };
 
         // ===================== THE REFERENCE =====================
         // Written as "what it is / how you set it up / how you use it / what it costs", because
@@ -186,10 +254,12 @@ namespace ExamPanic.Gameplay
             if (!IsOpen && Time.timeScale <= 0f) Time.timeScale = 1f;
 
             Keyboard kb = Keyboard.current;
-            if (kb == null) return;
 
             if (IsOpen)
             {
+                wasBlockedLastFrame = false;
+                if (kb == null) return;
+
                 if (kb.escapeKey.wasPressedThisFrame && escapeGuard <= 0f) Close();
 
                 Mouse mouse = Mouse.current;
@@ -203,7 +273,19 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
-            if (kb.escapeKey.wasPressedThisFrame && escapeGuard <= 0f && CanOpenNow()) Open();
+            // Track whether another modal/phase owned the screen entering this frame.
+            // If another modal closed on [ESC] earlier in this same frame, wasBlockedLastFrame is
+            // still true, so PauseMenuUI never hijacks that [ESC] press regardless of Update() order.
+            bool blockedNow = !CanOpenNow();
+            if (wasBlockedLastFrame && !blockedNow)
+            {
+                escapeGuard = Mathf.Max(escapeGuard, 0.25f);
+            }
+            bool allowOpenThisFrame = !blockedNow && !wasBlockedLastFrame;
+            wasBlockedLastFrame = blockedNow;
+
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && escapeGuard <= 0f && allowOpenThisFrame)
+                Open();
         }
 
         /// <summary>Pause is for the world, not for a dialog. Anything already modal keeps [ESC].</summary>
@@ -217,13 +299,18 @@ namespace ExamPanic.Gameplay
 
             if (CutsceneManager.Instance != null && CutsceneManager.Instance.IsPlaying) return false;
             if (StartMenuUI.Instance != null && StartMenuUI.Instance.IsOpen) return false;
+            if (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive) return false;
             if (SeatingChartUI.Instance != null && SeatingChartUI.Instance.IsOpen) return false;
+            if (PrincipalOfficeStealth.Instance != null && PrincipalOfficeStealth.Instance.IsPersuasionOpen) return false;
             if (PrepPuzzleUI.Instance != null && PrepPuzzleUI.Instance.IsOpen) return false;
             if (InteractiveCheatMiniUI.Instance != null && InteractiveCheatMiniUI.Instance.IsOpen) return false;
             if (BathroomPhoneUI.Instance != null && BathroomPhoneUI.Instance.IsOpen) return false;
             if (MirrorFocusUI.Instance != null && MirrorFocusUI.Instance.IsOpen) return false;
             if (ExamPaperUI.Instance != null && ExamPaperUI.Instance.IsOpen) return false;
             if (TheoryBookReader.Instance != null && TheoryBookReader.Instance.IsOpen) return false;
+            if (ExamPhaseController.Instance != null &&
+                (ExamPhaseController.Instance.IsRequestingPass || ExamPhaseController.Instance.IsCaughtSequenceRunning))
+                return false;
             return true;
         }
 
@@ -237,6 +324,14 @@ namespace ExamPanic.Gameplay
             canvas.gameObject.SetActive(true);
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+
+            GamePhase curPhase = GameFlowManager.Instance != null ? GameFlowManager.Instance.CurrentPhase : GamePhase.PrepPhase;
+            if (curPhase != lastOpenedPhase)
+            {
+                activeTab = curPhase == GamePhase.ExamPhase ? Tab.ExamHelp : Tab.Cheats;
+                lastOpenedPhase = curPhase;
+            }
+
             SetTab(activeTab);
             AudioManager.Instance?.PlayDialogueBlip();
         }
@@ -253,6 +348,16 @@ namespace ExamPanic.Gameplay
             Cursor.visible = false;
         }
 
+        /// <summary>Closes without locking the cursor — used when transitioning to menus or results.</summary>
+        public void ForceClose()
+        {
+            if (!IsOpen) return;
+            IsOpen = false;
+            escapeGuard = 0.25f;
+            Time.timeScale = savedTimeScale <= 0f ? 1f : savedTimeScale;
+            if (canvas != null) canvas.gameObject.SetActive(false);
+        }
+
         private void ScrollBy(float delta)
         {
             scrollY = Mathf.Clamp(scrollY + delta, 0f, Mathf.Max(0f, maxScroll));
@@ -262,35 +367,61 @@ namespace ExamPanic.Gameplay
         private void SetTab(Tab tab)
         {
             activeTab = tab;
-            ExamPanicUITheme th = ExamPanicUITheme.Current;
 
-            cheatsTabBg.color = tab == Tab.Cheats ? AcademyUIArt.PostItYellow : new Color(1f, 1f, 1f, 0.07f);
-            controlsTabBg.color = tab == Tab.Controls ? AcademyUIArt.PostItYellow : new Color(1f, 1f, 1f, 0.07f);
+            ApplyTabVisual(examHelpTabBg, examHelpTabLabel, tab == Tab.ExamHelp);
+            ApplyTabVisual(cheatsTabBg,   cheatsTabLabel,   tab == Tab.Cheats);
+            ApplyTabVisual(controlsTabBg, controlsTabLabel, tab == Tab.Controls);
 
-            if (tab == Tab.Cheats)
+            if (tab == Tab.ExamHelp)
             {
-                tabTitle.text = "HOW THE CHEATING WORKS";
+                tabTitle.text = "EXAM CHEATING GUIDE  —  PRESS KEY TO SURVIVE";
+                List<string> parts = new List<string>();
+                foreach (var e in ExamHelpEntries)
+                {
+                    parts.Add(
+                        $"<color=#16243D><b>[{e.key}]   {e.title}</b></color>\n" +
+                        $"<color=#1C5E59><b>HOW:</b></color>  {e.howTo}\n" +
+                        $"<color=#9E3E35><b>WATCH OUT:</b></color>  {e.watchOut}"
+                    );
+                }
+                bodyText.text = string.Join("\n\n\n", parts);
+            }
+            else if (tab == Tab.Cheats)
+            {
+                tabTitle.text = "PREP & SETUP  —  HOW THE CHEATING WORKS";
                 List<string> parts = new List<string>();
                 foreach (var e in CheatEntries)
-                    parts.Add($"<b>{e.title}</b>\n{e.body}");
+                    parts.Add($"<color=#16243D><b>{e.title}</b></color>\n{e.body}");
                 bodyText.text = string.Join("\n\n\n", parts);
             }
             else
             {
-                tabTitle.text = "CONTROLS";
+                tabTitle.text = "ALL CONTROLS";
                 List<string> parts = new List<string>();
                 foreach (var r in ControlRows)
-                    parts.Add($"<b>{r.keys}</b>\n{r.what}");
+                    parts.Add($"<color=#16243D><b>[{r.keys}]</b></color>   {r.what}");
                 bodyText.text = string.Join("\n\n", parts);
             }
 
-            // Let the layout settle, then size the scroll range to the text we just set.
+            // Let the layout settle, then size the scroll range to the actual viewport height.
             Canvas.ForceUpdateCanvases();
             float h = bodyText.preferredHeight;
-            scrollContent.sizeDelta = new Vector2(scrollContent.sizeDelta.x, h + 40f);
-            maxScroll = Mathf.Max(0f, h + 40f - 612f);
+            float vpH = (viewportRect != null && viewportRect.rect.height > 100f) ? viewportRect.rect.height : 604f;
+            scrollContent.sizeDelta = new Vector2(scrollContent.sizeDelta.x, h + 48f);
+            maxScroll = Mathf.Max(0f, h + 48f - vpH);
             scrollY = 0f;
             scrollContent.anchoredPosition = Vector2.zero;
+        }
+
+        private void ApplyTabVisual(Image bg, Text lbl, bool isActive)
+        {
+            if (bg != null)
+            {
+                bg.sprite = isActive ? pillActiveSprite : pillNavySprite;
+                bg.color = Color.white;
+            }
+            if (lbl != null)
+                lbl.color = isActive ? AcademyUIArt.Navy : AcademyUIArt.PaperCream;
         }
 
         // ===================== BUILD =====================
@@ -347,15 +478,25 @@ namespace ExamPanic.Gameplay
                 TextAnchor.MiddleRight, new Vector2(0.55f, 0f), new Vector2(0.97f, 1f))
                 .text = "WESTWOOD ACADEMY  ·  [ESC] resume  ·  wheel / arrows scroll";
 
-            // Left rail
-            BuildRailButton(card.transform, ui, "TabCheats", 0.735f, 0.845f, "HOW TO CHEAT", out cheatsTabBg,
-                () => SetTab(Tab.Cheats));
-            BuildRailButton(card.transform, ui, "TabControls", 0.610f, 0.720f, "CONTROLS", out controlsTabBg,
-                () => SetTab(Tab.Controls));
+            pillNavySprite    = AcademyUIArt.GetRoundedPill(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 14, 2);
+            pillActiveSprite  = AcademyUIArt.GetRoundedPill(AcademyUIArt.PostItYellow, AcademyUIArt.Navy, 14, 2);
+            pillResumeSprite  = AcademyUIArt.GetRoundedPill(new Color(0.14f, 0.45f, 0.30f, 1f), AcademyUIArt.BrassGold, 14, 2);
+            pillRestartSprite = AcademyUIArt.GetRoundedPill(new Color(0.68f, 0.17f, 0.16f, 1f), AcademyUIArt.BrassGold, 14, 2);
 
-            Image ignored;
-            BuildRailButton(card.transform, ui, "BtnResume", 0.120f, 0.230f, "RESUME  [ESC]", out ignored, Close);
-            BuildRailButton(card.transform, ui, "BtnRestart", 0.020f, 0.110f, "RESTART RUN", out ignored,
+            // Left rail (3 cleanly spaced Westwood Atelier reference tabs + Resume/Restart)
+            BuildRailButton(card.transform, ui, "TabExamHelp", 0.745f, 0.845f, "EXAM HELP", pillNavySprite,
+                out examHelpTabBg, out examHelpTabLabel, () => SetTab(Tab.ExamHelp));
+            BuildRailButton(card.transform, ui, "TabCheats", 0.630f, 0.730f, "PREP & SETUP", pillNavySprite,
+                out cheatsTabBg, out cheatsTabLabel, () => SetTab(Tab.Cheats));
+            BuildRailButton(card.transform, ui, "TabControls", 0.515f, 0.615f, "ALL CONTROLS", pillNavySprite,
+                out controlsTabBg, out controlsTabLabel, () => SetTab(Tab.Controls));
+
+            Image ignoredBg;
+            Text ignoredLbl;
+            BuildRailButton(card.transform, ui, "BtnResume", 0.125f, 0.225f, "RESUME  [ESC]", pillResumeSprite,
+                out ignoredBg, out ignoredLbl, Close);
+            BuildRailButton(card.transform, ui, "BtnRestart", 0.025f, 0.110f, "RESTART RUN", pillRestartSprite,
+                out ignoredBg, out ignoredLbl,
                 () => { Time.timeScale = 1f; IsOpen = false; canvas.gameObject.SetActive(false); GameFlowManager.Instance?.RestartFullRun(); });
 
             // Reading pane
@@ -371,11 +512,20 @@ namespace ExamPanic.Gameplay
             tabTitle = MakeTxt(pane.transform, "PaneTitle", disp, 22, FontStyle.Bold, AcademyUIArt.Navy,
                 TextAnchor.MiddleLeft, new Vector2(0.03f, 0.935f), new Vector2(0.97f, 0.995f));
 
+            GameObject rule = new GameObject("PaneTitleRule");
+            rule.transform.SetParent(pane.transform, false);
+            RectTransform rRt = rule.AddComponent<RectTransform>();
+            rRt.anchorMin = new Vector2(0.03f, 0.926f); rRt.anchorMax = new Vector2(0.97f, 0.931f);
+            rRt.offsetMin = rRt.offsetMax = Vector2.zero;
+            Image rImg = rule.AddComponent<Image>();
+            rImg.color = AcademyUIArt.BrassGold;
+            rImg.raycastTarget = false;
+
             GameObject viewport = new GameObject("Viewport");
             viewport.transform.SetParent(pane.transform, false);
-            RectTransform vRt = viewport.AddComponent<RectTransform>();
-            vRt.anchorMin = new Vector2(0.03f, 0.02f); vRt.anchorMax = new Vector2(0.97f, 0.925f);
-            vRt.offsetMin = vRt.offsetMax = Vector2.zero;
+            viewportRect = viewport.AddComponent<RectTransform>();
+            viewportRect.anchorMin = new Vector2(0.03f, 0.02f); viewportRect.anchorMax = new Vector2(0.97f, 0.916f);
+            viewportRect.offsetMin = viewportRect.offsetMax = Vector2.zero;
             viewport.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.01f);
             viewport.AddComponent<Mask>().showMaskGraphic = false;
 
@@ -401,7 +551,8 @@ namespace ExamPanic.Gameplay
         }
 
         private void BuildRailButton(Transform parent, Font ui, string name, float y0, float y1,
-                                     string label, out Image bg, UnityEngine.Events.UnityAction onClick)
+                                     string label, Sprite sprite, out Image bg, out Text lbl,
+                                     UnityEngine.Events.UnityAction onClick)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -410,13 +561,14 @@ namespace ExamPanic.Gameplay
             rt.offsetMin = rt.offsetMax = Vector2.zero;
 
             bg = go.AddComponent<Image>();
-            bg.sprite = AcademyUIArt.GetRoundedPill(AcademyUIArt.Navy, AcademyUIArt.BrassGold, 14, 2);
+            bg.sprite = sprite;
             bg.type = Image.Type.Sliced;
-            bg.color = new Color(1f, 1f, 1f, 0.07f);
+            bg.color = Color.white;
 
             go.AddComponent<Button>().onClick.AddListener(onClick);
-            MakeTxt(go.transform, "Lbl", ui, 18, FontStyle.Bold, AcademyUIArt.PaperCream,
-                TextAnchor.MiddleCenter, new Vector2(0.05f, 0f), new Vector2(0.95f, 1f)).text = label;
+            lbl = MakeTxt(go.transform, "Lbl", ui, 18, FontStyle.Bold, AcademyUIArt.PaperCream,
+                TextAnchor.MiddleCenter, new Vector2(0.05f, 0f), new Vector2(0.95f, 1f));
+            lbl.text = label;
         }
 
         private static void Stretch(RectTransform rt)

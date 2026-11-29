@@ -164,7 +164,21 @@ namespace ExamPanic.Gameplay
             }
         }
 
-        public bool IsMirrorSlip => kind == PrepInteractionKind.WashroomMirror2Slip || kind == PrepInteractionKind.WashroomMirror3BonusSlip;
+        private bool IsPrepUVCribOnMirror2 =>
+            kind == PrepInteractionKind.WashroomMirror2Slip &&
+            GameFlowManager.Instance != null &&
+            GameFlowManager.Instance.CurrentPhase == GamePhase.PrepPhase &&
+            CheatInventory.Instance != null &&
+            CheatInventory.Instance.Has(CheatTool.ScienceLabUVInk) &&
+            CheatInventory.Instance.KnowsTodaysTheory &&
+            !CheatInventory.Instance.UVCribWritten;
+
+        public float EffectiveHoldDuration => IsPrepUVCribOnMirror2 ? 0f : holdDuration;
+
+        public bool IsMirrorSlip =>
+            GameFlowManager.Instance != null &&
+            GameFlowManager.Instance.CurrentPhase == GamePhase.ExamPhase &&
+            (kind == PrepInteractionKind.WashroomMirror2Slip || kind == PrepInteractionKind.WashroomMirror3BonusSlip);
 
         public bool IsAvailable()
         {
@@ -182,8 +196,11 @@ namespace ExamPanic.Gameplay
 
             // --- EXAM WASHROOM PASS EXCURSION INTERACTABLES ---
             if (kind == PrepInteractionKind.WashroomMirror2Slip)
+            {
+                if (IsPrepUVCribOnMirror2) return true;
                 return phase == GamePhase.ExamPhase && GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom &&
                        ExamPhaseController.Instance != null && ExamPhaseController.Instance.CanReadMirror2;
+            }
 
             if (kind == PrepInteractionKind.WashroomMirror3BonusSlip)
                 return phase == GamePhase.ExamPhase && GameFlowManager.Instance.CurrentExamSubstate == ExamSubstate.AwayInWashroom &&
@@ -280,6 +297,7 @@ namespace ExamPanic.Gameplay
                         return $"[E] Place Carried Book on Library Cart ({libraryBooksPlacedOnCart} of 2 placed)";
                     return "[E] Library Returns Cart (Carry a Shelf Book Here, or Sort)";
                 case PrepInteractionKind.WashroomMirror2Slip:
+                    if (IsPrepUVCribOnMirror2) return "[E] Write Today's Answers on Your Arm (UV Ink)";
                     return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror2Prompt() : "Hold [E] Read Slip Behind Mirror 2";
                 case PrepInteractionKind.WashroomMirror3BonusSlip:
                     return ExamPhaseController.Instance != null ? ExamPhaseController.Instance.GetMirror3Prompt() : "Hold [E] Read Kai's Slip Behind Mirror 3";
@@ -354,6 +372,9 @@ namespace ExamPanic.Gameplay
                     break;
                 case PrepInteractionKind.RipLibraryPage:
                     HandleLibraryCartInteraction();
+                    break;
+                case PrepInteractionKind.WashroomMirror2Slip:
+                    if (IsPrepUVCribOnMirror2) DoWriteUVCrib();
                     break;
                 case PrepInteractionKind.ReturnToAssignedChair:
                     ExamPhaseController.Instance?.ReseatFromWashroomPass();
@@ -716,7 +737,11 @@ namespace ExamPanic.Gameplay
             CheatInventory.Instance?.Unlock(CheatTool.ScienceLabUVInk);
             AudioManager.Instance?.PlayPickupSuccess();
             SchoolAtmosphereAndVFX.Instance?.BurstSparkles(transform.position + Vector3.up * 0.7f);
-            DialogueUI.Instance?.ShowInnerThought("YOU", "Perfect mix! The invisible ink will only show under my UV penlight during the exam.", 3.8f);
+            bool knows = CheatInventory.Instance != null && CheatInventory.Instance.KnowsTodaysTheory;
+            string nextStep = knows
+                ? "Perfect mix! Now head to a Washroom Mirror [E] to write today's answers on your arm in invisible ink."
+                : "Perfect mix! Check Ms. Nair's desk slip in Class 102 for today's subject, then write your UV crib at a Washroom Mirror.";
+            DialogueUI.Instance?.ShowInnerThought("YOU", nextStep, 4.8f);
         }
 
         private void DoStashSpot(bool isBook)
@@ -778,6 +803,14 @@ namespace ExamPanic.Gameplay
                     active = (gameObject.name.IndexOf("pigeon", System.StringComparison.OrdinalIgnoreCase) >= 0);
             }
 
+            // 3) Avoid duplicate UV-crib beacons when both Mirror 1 (primary) and Mirror 2 (fallback) are available in Prep!
+            if (active && IsPrepUVCribOnMirror2)
+            {
+                GameObject m1 = GameObject.Find("MirrorFrame_1");
+                if (m1 != null && m1.GetComponent<PrepInteractable>() != null)
+                    active = false;
+            }
+
             beaconObj.SetActive(active);
             if (active)
                 beaconBaseWorldPos = ComputeExactBeaconAnchorPos();
@@ -790,7 +823,9 @@ namespace ExamPanic.Gameplay
                 return transform.position + new Vector3(0.24f, 0.32f, 0f);
 
             // Explicit room-facing offset for wall-mounted Washroom Mirrors so beacon NEVER embeds inside the wall!
-            if (kind == PrepInteractionKind.WashroomMirror2Slip || kind == PrepInteractionKind.WashroomMirror3BonusSlip)
+            if (kind == PrepInteractionKind.WashroomMirror2Slip ||
+                kind == PrepInteractionKind.WashroomMirror3BonusSlip ||
+                kind == PrepInteractionKind.WriteUVCrib)
                 return transform.position + new Vector3(0f, 0.42f, 0.22f);
 
             Renderer[] rends = GetComponentsInChildren<Renderer>(false);

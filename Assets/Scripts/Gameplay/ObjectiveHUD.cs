@@ -8,7 +8,7 @@ namespace ExamPanic.Gameplay
     /// <summary>
     /// Editorial Minimalist Gameplay HUD using shared ExamPanicUITheme:
     /// - Top-Right: Archivo Narrow Bold Countdown Clock (Prep / Late bell / Exam + Pass line + Overdue line)
-    /// - Bottom-Left (immediately right of circular minimap): 3 crisp monotonic Exam meters (Written w/ 60% pass tick, Memory, Suspicion) OR 2 School Run favors
+    /// - Bottom-Left (immediately right of circular minimap): 3 crisp monotonic Exam meters (Written w/ 45-mark fail tick, Memory, Suspicion) OR 2 School Run favors
     /// - Bottom-Right: Single highest-priority sentence-case Action Prompt ("D · Peek right", "Enter · Hand in for a C", etc.)
     /// - Top-Left (Exam only): Compact low-profile paper question note (keeps classroom & teacher clear!)
     /// Updates timer text only when whole displayed seconds change; all decorative UI has raycastTarget = false.
@@ -473,10 +473,10 @@ namespace ExamPanic.Gameplay
                 }
             }
 
-            if (inv != null && inv.HasUnderDeskBook) rows.Add("[B]  Textbook under the desk");
+            if (inv != null && inv.HasUnderDeskBook && !inv.UnderDeskBookSpent) rows.Add("[B]  Textbook under the desk");
             if (inv != null && inv.UsableMirrorSeats.Count > 0) rows.Add($"[M]  Desk mirror ({inv.UsableMirrorSeats.Count} unread)");
-            if (inv != null && inv.Has(CheatTool.LibraryRippedPage)) rows.Add("[1]  Hold — crib sheet");
-            if (inv != null && inv.Has(CheatTool.ScienceLabUVInk)) rows.Add("[2]  Hold — UV penlight");
+            if (inv != null && inv.Has(CheatTool.LibraryRippedPage) && !inv.CribSheetSpent) rows.Add("[1]  Hold — crib sheet");
+            if (inv != null && inv.UVCribWritten && !inv.UVCribSpent) rows.Add("[2]  Hold — UV penlight");
             if (inv != null && inv.Has(CheatTool.Class102WaterBottle)) rows.Add("[4]  Hold — bottle label");
             if (inv != null && inv.DistractionCharges > 0) rows.Add($"[3]  Prank remote ({inv.DistractionCharges})");
             if (ex.KaiState == KaiFavorState.FavorReady) rows.Add("[F]  Kai's pencil-case scene");
@@ -838,35 +838,34 @@ namespace ExamPanic.Gameplay
             emBg.type = Image.Type.Sliced;
             emBg.raycastTarget = false;
 
-            (writtenFill, writtenLabel, writtenSubLabel) = CreateMeterRow(examMetersBox.transform, th, "Written",   0.66f, 0.94f, AcademyUIArt.SageGreen, 0.60f, true);
+            (writtenFill, writtenLabel, writtenSubLabel) = CreateMeterRow(examMetersBox.transform, th, "Written",   0.66f, 0.94f, AcademyUIArt.SageGreen, ExamPaperDeal.FailCeilingMarks / 100f, true);
             (memoryFill,  memoryLabel,  _)               = CreateMeterRow(examMetersBox.transform, th, "Memory",    0.35f, 0.62f, AcademyUIArt.PostItYellow, -1f, false);
             (suspicionFill, suspicionLabel, _)           = CreateMeterRow(examMetersBox.transform, th, "Suspicion", 0.05f, 0.32f, AcademyUIArt.AlertRed, 0.50f, false);
 
             // 2B. BOTTOM-RIGHT "AT YOUR DESK" CONTROLS CARD
-            // Everything you can do right now, and only that. A bribed classmate is worthless if
-            // nothing ever tells you [G] exists, and the list shifts constantly — favours run out,
-            // the mirror gets confiscated, the pass is spent.
+            // Stacked cleanly ABOVE BottomRightActionPrompt (which occupies inset + 16..74) so
+            // neither panel ever overlaps the other.
             controlsPanel = new GameObject("DeskControlsCard");
             controlsPanel.transform.SetParent(go.transform, false);
             RectTransform ccRt = controlsPanel.AddComponent<RectTransform>();
             ccRt.anchorMin = new Vector2(1f, 0f); ccRt.anchorMax = new Vector2(1f, 0f);
             ccRt.pivot = new Vector2(1f, 0f);
-            ccRt.anchoredPosition = new Vector2(-inset, inset + 16f);
-            ccRt.sizeDelta = new Vector2(340f, 300f);
+            ccRt.anchoredPosition = new Vector2(-36f, inset + 86f);
+            ccRt.sizeDelta = new Vector2(390f, 344f);
             Image ccBg = controlsPanel.AddComponent<Image>();
             ccBg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.FrostedSlate, AcademyUIArt.HairlineDark, 14, 1);
             ccBg.type = Image.Type.Sliced;
             ccBg.raycastTarget = false;
 
             controlsTitleText = MakeText(controlsPanel.transform, "Title", th.uiFont, 14, FontStyle.Bold,
-                AcademyUIArt.PostItYellow, TextAnchor.MiddleLeft, new Vector2(0.06f, 0.915f), new Vector2(0.94f, 0.97f));
+                AcademyUIArt.PostItYellow, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.92f), new Vector2(0.95f, 0.975f));
             controlsTitleText.text = "AT YOUR DESK";
 
-            controlsText = MakeText(controlsPanel.transform, "Keys", th.uiFont, 15, FontStyle.Bold,
-                AcademyUIArt.PaperCream, TextAnchor.UpperLeft, new Vector2(0.06f, 0.03f), new Vector2(0.94f, 0.90f));
+            controlsText = MakeText(controlsPanel.transform, "Keys", th.uiFont, 14, FontStyle.Bold,
+                AcademyUIArt.PaperCream, TextAnchor.UpperLeft, new Vector2(0.05f, 0.03f), new Vector2(0.95f, 0.91f));
             controlsText.horizontalOverflow = HorizontalWrapMode.Wrap;
             controlsText.verticalOverflow = VerticalWrapMode.Truncate;
-            controlsText.lineSpacing = 1.12f;
+            controlsText.lineSpacing = 1.10f;
             controlsPanel.SetActive(false);
 
             // 3. TOP-LEFT COMPACT EXAM QUESTION NOTE

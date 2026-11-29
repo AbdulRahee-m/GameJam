@@ -22,6 +22,9 @@ namespace ExamPanic.Gameplay
         private Text gradeStampText;
         private Text statsLeftText;
         private Text statsRightText;
+        private Image roastCardAccent;
+        private Text roastHeaderText;
+        private Text roastBodyText;
 
         private readonly GameObject[] rowObjs = new GameObject[3];
         private readonly Text[] rowPointers = new Text[3];
@@ -31,6 +34,85 @@ namespace ExamPanic.Gameplay
         private int selectedIndex;
         private bool isOpen;
         private float openGuardTimer;
+        private static int roastSequenceIndex;
+
+        // ===================== CONTEXT-AWARE SARCASTIC ROAST POOLS =====================
+        private static readonly string[] RoastCaughtPhone =
+        {
+            "\"Busted on a toilet fighting a Banana Loan pop-up ad. Truly the lowest point in Westwood history.\"",
+            "\"You risked your entire diploma for a 10% battery phone and still lost to a fake close button.\"",
+            "\"Caught mid-scroll in stall #1. Next time try studying instead of downloading 64GB of extra brain RAM.\""
+        };
+
+        private static readonly string[] RoastCaughtMirror =
+        {
+            "\"Stared into a bathroom mirror for 30 seconds and still couldn't see Mr. Sterling standing right behind you.\"",
+            "\"Unfolded an answer key the size of a road map in the school restroom. Master criminal energy.\"",
+            "\"Objects in the washroom mirror are significantly angrier and closer than they appear.\""
+        };
+
+        private static readonly string[] RoastBetrayed =
+        {
+            "\"Paid your lunch money for answers and bought a VIP express ticket straight to Principal Hale.\"",
+            "\"Pro tip: never outsource your academic future to someone with a 9/10 disciplinary record.\"",
+            "\"They pocketed your cash, smiled politely, and speedran straight to the faculty desk. Respect the hustle.\"",
+            "\"You tried to run an underground exam cartel and got taken down before question two.\""
+        };
+
+        private static readonly string[] RoastLateBell =
+        {
+            "\"Five full minutes to walk down one hallway and you still got locked out before touching a pencil.\"",
+            "\"Didn't even fail the exam — failed the doorknob. Westwood's toughest boss fight claimed another victim.\"",
+            "\"Somewhere in Room 102, your desk is sitting empty and somehow scoring higher than you.\""
+        };
+
+        private static readonly string[] RoastAbsentBell =
+        {
+            "\"Legend says you're still hiding in washroom stall #1 waiting for the bell to forgive you.\"",
+            "\"Asked for a 30-second pass and treated it like a permanent relocation. Bold strategy.\"",
+            "\"Mr. Sterling collected every paper except yours, which is currently filing a missing-person report.\""
+        };
+
+        private static readonly string[] RoastCaughtDesk =
+        {
+            "\"You leaned so far over your neighbor's desk you practically needed a boarding pass.\"",
+            "\"Subtlety called. It dropped out of Westwood Academy too.\"",
+            "\"Even the grainy hallway security camera from 2004 captured that in crisp 4K.\"",
+            "\"Mr. Sterling didn't even need to patrol — your neck stretched halfway across Row B like a giraffe.\""
+        };
+
+        private static readonly string[] RoastFailedBlank =
+        {
+            "\"Handed in a paper so blank the exam board considered framing it as minimalist modern art.\"",
+            "\"Zero cheating, barely a drop of ink — thank you for bravely conserving school pencil graphite.\"",
+            "\"You sat in that chair for the entire exam and produced pure, uninterrupted silence. Truly inspiring.\"",
+            "\"Did you forget [P] opens the paper, or were you conducting a peaceful protest against grades?\""
+        };
+
+        private static readonly string[] RoastFailedWrong =
+        {
+            "\"Didn't even get caught cheating and STILL failed. Honestly, that takes rare natural talent.\"",
+            "\"Ticked every box with the reckless confidence of someone who slept through the entire semester.\"",
+            "\"Statistical probability says guessing randomly should do better than that — you beat the math in reverse.\"",
+            "\"Zero disciplinary strikes, zero correct theories. At least your parents can say you failed with integrity.\""
+        };
+
+        private static readonly string[] RoastPassedC =
+        {
+            "\"Survived by half a prayer and a crooked desk mirror. Definitely keep this transcript off the fridge.\"",
+            "\"Passed with a C — officially certified in half of a completely ridiculous theory. Employers are weeping.\"",
+            "\"Scraped past the fail line by a millimeter. Mr. Sterling is squinting at your paper like it owes him money.\"",
+            "\"Technically a pass! The bar was on the floor and you heroically limboed right over it.\""
+        };
+
+        private static readonly string[] RoastPassedHigh =
+        {
+            "\"Somewhere right now, the straight-A kid who studied 14 hours straight just got grounded for a month because YOU beat their score without opening a notebook.\"",
+            "\"You broke the class curve so hard the front-row valedictorian just lost their Wi-Fi privileges. Sleep well tonight.\"",
+            "\"A suspiciously spotless score from someone who woke up five minutes before the bell. Principal Hale is scheduling a UV-light inspection of your forearms.\"",
+            "\"Top of the class without studying a single minute — the honor-roll kid in Row A is currently having an existential crisis in the hallway because of you.\"",
+            "\"Westwood's academic integrity just flatlined, the top student's parents are furious, and somehow you're walking out with honors.\""
+        };
 
         private void Awake()
         {
@@ -119,7 +201,8 @@ namespace ExamPanic.Gameplay
                 $"{s.TeacherWarnings} warnings, {s.CloseCalls} close calls\n" +
                 catStr;
 
-            canRetryPaper = !s.MissedLateBell;
+            canRetryPaper = !s.MissedLateBell && !s.ReportedDuringPrep;
+            ApplyRoastRemark(s, grade);
             rowObjs[0].SetActive(canRetryPaper);
 
             // A Three Day run stops at Day 3. There is no next paper to continue to, so the only
@@ -232,6 +315,83 @@ namespace ExamPanic.Gameplay
             }
         }
 
+        private void ApplyRoastRemark(ExamRunSummary s, string grade)
+        {
+            if (roastHeaderText == null || roastBodyText == null) return;
+
+            ExamPanicUITheme th = ExamPanicUITheme.Current;
+            string header;
+            string[] pool;
+            bool passedStyle = false;
+
+            if (s.CaughtWithPhone)
+            {
+                header = "EXAMINER'S MARGIN NOTE  ·  BATHROOM CONTRABAND";
+                pool = RoastCaughtPhone;
+            }
+            else if (s.CaughtWithMirrorNote)
+            {
+                header = "EXAMINER'S MARGIN NOTE  ·  MIRROR INCIDENT";
+                pool = RoastCaughtMirror;
+            }
+            else if (s.ReportedByClassmate)
+            {
+                header = s.ReportedDuringPrep
+                    ? "PRINCIPAL HALE'S NOTE  ·  PRE-EXAM SNITCHING"
+                    : "EXAMINER'S MARGIN NOTE  ·  CLASSMATE BETRAYAL";
+                pool = RoastBetrayed;
+            }
+            else if (s.MissedLateBell)
+            {
+                header = "EXAMINER'S MARGIN NOTE  ·  TARDINESS";
+                pool = RoastLateBell;
+            }
+            else if (s.AbsentAtBell)
+            {
+                header = "EXAMINER'S MARGIN NOTE  ·  MISSING CANDIDATE";
+                pool = RoastAbsentBell;
+            }
+            else if (s.CaughtRedHanded)
+            {
+                header = "EXAMINER'S MARGIN NOTE  ·  DISCIPLINARY BUST";
+                pool = RoastCaughtDesk;
+            }
+            else if (grade == "F")
+            {
+                if (s.QuestionsWritten == 0 || s.QuestionsBlank >= 5)
+                {
+                    header = "EXAMINER'S MARGIN NOTE  ·  BLINDINGLY BLANK";
+                    pool = RoastFailedBlank;
+                }
+                else
+                {
+                    header = "EXAMINER'S MARGIN NOTE  ·  CONFIDENTLY WRONG";
+                    pool = RoastFailedWrong;
+                }
+            }
+            else if (grade == "C")
+            {
+                header = "EXAMINER'S MARGIN NOTE  ·  BARELY SURVIVED";
+                pool = RoastPassedC;
+                passedStyle = true;
+            }
+            else
+            {
+                header = "WESTWOOD ACADEMIC BOARD  ·  CURVE ALERT";
+                pool = RoastPassedHigh;
+                passedStyle = true;
+            }
+
+            int pick = Mathf.Abs(s.RunSeed + roastSequenceIndex * 7 + s.ExamDayNumber * 13) % pool.Length;
+            roastSequenceIndex++;
+
+            Color accent = passedStyle ? th.teal : th.brickRed;
+            roastHeaderText.text = header;
+            roastHeaderText.color = accent;
+            roastBodyText.text = pool[pick];
+            if (roastCardAccent != null) roastCardAccent.color = accent;
+        }
+
         private void BuildPaperReportCardUI()
         {
             ExamPanicUITheme th = ExamPanicUITheme.Current;
@@ -263,7 +423,7 @@ namespace ExamPanic.Gameplay
             sheet.transform.SetParent(go.transform, false);
             RectTransform cRt = sheet.AddComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0.5f, 0.5f); cRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cRt.sizeDelta = new Vector2(820f, 660f);
+            cRt.sizeDelta = new Vector2(880f, 740f);
             Image sheetImg = sheet.AddComponent<Image>();
             sheetImg.sprite = AcademyUIArt.GetRoundedCard(AcademyUIArt.PaperCream, AcademyUIArt.Hairline, 16, 2);
             sheetImg.type = Image.Type.Sliced;
@@ -273,7 +433,7 @@ namespace ExamPanic.Gameplay
             sh.effectDistance = new Vector2(0f, -10f);
 
             // Crisp top Teal rule + Official Westwood Crest Seal
-            MakeRule(sheet.transform, th.teal, new Vector2(0.06f, 0.855f), new Vector2(0.94f, 0.862f));
+            MakeRule(sheet.transform, th.teal, new Vector2(0.06f, 0.870f), new Vector2(0.94f, 0.876f));
 
             Sprite crestSp = AcademyUIArt.GetWestwoodCrestSprite();
             if (crestSp != null)
@@ -281,7 +441,7 @@ namespace ExamPanic.Gameplay
                 GameObject seal = new GameObject("WestwoodReportCrest");
                 seal.transform.SetParent(sheet.transform, false);
                 RectTransform seRt = seal.AddComponent<RectTransform>();
-                seRt.anchorMin = new Vector2(0.055f, 0.872f); seRt.anchorMax = new Vector2(0.135f, 0.972f);
+                seRt.anchorMin = new Vector2(0.055f, 0.885f); seRt.anchorMax = new Vector2(0.130f, 0.975f);
                 seRt.offsetMin = Vector2.zero; seRt.offsetMax = Vector2.zero;
                 Image seImg = seal.AddComponent<Image>();
                 seImg.sprite = crestSp;
@@ -289,14 +449,15 @@ namespace ExamPanic.Gameplay
                 seImg.raycastTarget = false;
             }
 
-            headlineText = MakeTxt(sheet.transform, "Headline", th.displayFont, 34, FontStyle.Bold, th.ink,
-                TextAnchor.MiddleLeft, new Vector2(crestSp != null ? 0.145f : 0.06f, 0.87f), new Vector2(0.76f, 0.96f));
+            headlineText = MakeTxt(sheet.transform, "Headline", th.displayFont, 32, FontStyle.Bold, th.ink,
+                TextAnchor.MiddleLeft, new Vector2(crestSp != null ? 0.140f : 0.06f, 0.885f), new Vector2(0.76f, 0.968f));
+            headlineText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             // Brick Red (#9E3E35) Tilted Grading-Pencil Stamp (clears ruled table cleanly!)
             GameObject stamp = new GameObject("BrickRedStamp");
             stamp.transform.SetParent(sheet.transform, false);
             RectTransform sRt = stamp.AddComponent<RectTransform>();
-            sRt.anchorMin = new Vector2(0.79f, 0.72f); sRt.anchorMax = new Vector2(0.95f, 0.94f);
+            sRt.anchorMin = new Vector2(0.79f, 0.755f); sRt.anchorMax = new Vector2(0.95f, 0.955f);
             sRt.offsetMin = Vector2.zero; sRt.offsetMax = Vector2.zero;
             sRt.localRotation = Quaternion.Euler(0f, 0f, -10f);
             Image stBorder = stamp.AddComponent<Image>();
@@ -312,35 +473,65 @@ namespace ExamPanic.Gameplay
             stInImg.color = th.ivory;
             stInImg.raycastTarget = false;
 
-            gradeStampText = MakeTxt(stInner.transform, "Grade", th.displayFont, 84, FontStyle.Bold, th.brickRed,
+            gradeStampText = MakeTxt(stInner.transform, "Grade", th.displayFont, 82, FontStyle.Bold, th.brickRed,
                 TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
             gradeStampText.verticalOverflow = VerticalWrapMode.Overflow;
 
             // Recorded true incident note
-            incidentText = MakeTxt(sheet.transform, "Incident", th.uiFont, 20, FontStyle.Bold, th.brickRed,
-                TextAnchor.MiddleLeft, new Vector2(0.06f, 0.71f), new Vector2(0.75f, 0.84f));
+            incidentText = MakeTxt(sheet.transform, "Incident", th.uiFont, 19, FontStyle.Bold, th.brickRed,
+                TextAnchor.MiddleLeft, new Vector2(0.06f, 0.745f), new Vector2(0.76f, 0.862f));
+            incidentText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             // Ruled transcript lines (Teal rules cleanly below stamp!)
             for (int r = 0; r < 5; r++)
             {
-                float y = 0.615f - r * 0.066f;
-                MakeRule(sheet.transform, th.WithAlpha(th.teal, 0.30f), new Vector2(0.06f, y), new Vector2(0.94f, y + 0.004f));
+                float y = 0.678f - r * 0.056f;
+                MakeRule(sheet.transform, th.WithAlpha(th.teal, 0.30f), new Vector2(0.06f, y), new Vector2(0.94f, y + 0.003f));
             }
 
-            statsLeftText = MakeTxt(sheet.transform, "StatsLeft", th.uiFont, 19, FontStyle.Normal, th.teal,
-                TextAnchor.UpperLeft, new Vector2(0.06f, 0.33f), new Vector2(0.50f, 0.675f));
-            statsLeftText.lineSpacing = 1.62f;
+            statsLeftText = MakeTxt(sheet.transform, "StatsLeft", th.uiFont, 18, FontStyle.Normal, th.teal,
+                TextAnchor.UpperLeft, new Vector2(0.06f, 0.415f), new Vector2(0.50f, 0.732f));
+            statsLeftText.lineSpacing = 1.48f;
 
-            statsRightText = MakeTxt(sheet.transform, "StatsRight", th.uiFont, 19, FontStyle.Bold, th.ink,
-                TextAnchor.UpperRight, new Vector2(0.48f, 0.33f), new Vector2(0.94f, 0.675f));
-            statsRightText.lineSpacing = 1.62f;
+            statsRightText = MakeTxt(sheet.transform, "StatsRight", th.uiFont, 18, FontStyle.Bold, th.ink,
+                TextAnchor.UpperRight, new Vector2(0.48f, 0.415f), new Vector2(0.94f, 0.732f));
+            statsRightText.lineSpacing = 1.48f;
 
-            MakeRule(sheet.transform, th.teal, new Vector2(0.06f, 0.33f), new Vector2(0.94f, 0.335f));
+            MakeRule(sheet.transform, th.teal, new Vector2(0.06f, 0.405f), new Vector2(0.94f, 0.410f));
+
+            // Examiner's Margin Note — Sarcastic Post-It Roast Callout Box!
+            GameObject roastBox = new GameObject("ExaminerRoastNote");
+            roastBox.transform.SetParent(sheet.transform, false);
+            RectTransform rbRt = roastBox.AddComponent<RectTransform>();
+            rbRt.anchorMin = new Vector2(0.06f, 0.255f); rbRt.anchorMax = new Vector2(0.94f, 0.392f);
+            rbRt.offsetMin = Vector2.zero; rbRt.offsetMax = Vector2.zero;
+            Image rbImg = roastBox.AddComponent<Image>();
+            rbImg.sprite = AcademyUIArt.GetRoundedCard(new Color(0.99f, 0.96f, 0.82f, 1f), AcademyUIArt.BrassGold, 10, 2);
+            rbImg.type = Image.Type.Sliced;
+            rbImg.raycastTarget = false;
+
+            GameObject accentBar = new GameObject("AccentBar");
+            accentBar.transform.SetParent(roastBox.transform, false);
+            RectTransform abRt = accentBar.AddComponent<RectTransform>();
+            abRt.anchorMin = new Vector2(0.008f, 0.12f); abRt.anchorMax = new Vector2(0.018f, 0.88f);
+            abRt.offsetMin = Vector2.zero; abRt.offsetMax = Vector2.zero;
+            roastCardAccent = accentBar.AddComponent<Image>();
+            roastCardAccent.color = th.brickRed;
+            roastCardAccent.raycastTarget = false;
+
+            roastHeaderText = MakeTxt(roastBox.transform, "RoastHeader", th.uiFont, 13, FontStyle.Bold, th.brickRed,
+                TextAnchor.MiddleLeft, new Vector2(0.035f, 0.68f), new Vector2(0.97f, 0.94f));
+
+            roastBodyText = MakeTxt(roastBox.transform, "RoastBody", th.uiFont, 16, FontStyle.BoldAndItalic, AcademyUIArt.InkDark,
+                TextAnchor.MiddleLeft, new Vector2(0.035f, 0.05f), new Vector2(0.97f, 0.67f));
+            roastBodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            roastBodyText.verticalOverflow = VerticalWrapMode.Truncate;
+            roastBodyText.lineSpacing = 1.12f;
 
             // Same clean selection rows as the Start Menu!
-            BuildActionRow(sheet.transform, 0, "Retry this paper", new Vector2(0.06f, 0.22f), new Vector2(0.66f, 0.31f), th);
-            BuildActionRow(sheet.transform, 1, "New paper",        new Vector2(0.06f, 0.12f), new Vector2(0.66f, 0.21f), th);
-            BuildActionRow(sheet.transform, 2, "Return to menu",   new Vector2(0.06f, 0.03f), new Vector2(0.66f, 0.11f), th);
+            BuildActionRow(sheet.transform, 0, "Retry this paper", new Vector2(0.06f, 0.168f), new Vector2(0.66f, 0.236f), th);
+            BuildActionRow(sheet.transform, 1, "New paper",        new Vector2(0.06f, 0.096f), new Vector2(0.66f, 0.164f), th);
+            BuildActionRow(sheet.transform, 2, "Return to menu",   new Vector2(0.06f, 0.024f), new Vector2(0.66f, 0.092f), th);
 
             go.SetActive(false);
         }

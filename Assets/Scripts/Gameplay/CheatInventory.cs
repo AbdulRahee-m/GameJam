@@ -343,6 +343,36 @@ namespace ExamPanic.Gameplay
             OnInventoryChanged?.Invoke();
         }
 
+        /// <summary>
+        /// Keeps bribed classmate, sneezer, and desk-mirror seat codes synced when the player
+        /// swaps desks with a classmate (moving that classmate into oldPlayerSeat).
+        /// </summary>
+        public void RemapSeatOnPlayerSwap(string oldPlayerSeat, string newPlayerSeat)
+        {
+            if (string.IsNullOrEmpty(oldPlayerSeat) || string.IsNullOrEmpty(newPlayerSeat) || oldPlayerSeat == newPlayerSeat)
+                return;
+
+            if (BribedAnswerSeat == newPlayerSeat) BribedAnswerSeat = oldPlayerSeat;
+            if (BribedDistractionSeat == newPlayerSeat) BribedDistractionSeat = oldPlayerSeat;
+            if (SneezerSeat == newPlayerSeat) SneezerSeat = oldPlayerSeat;
+
+            int mirrorIdx = PlacedMirrorSeats.IndexOf(newPlayerSeat);
+            if (mirrorIdx >= 0)
+            {
+                ExamDeskMirrors.Remove(newPlayerSeat);
+                if (!PlacedMirrorSeats.Contains(oldPlayerSeat))
+                {
+                    PlacedMirrorSeats[mirrorIdx] = oldPlayerSeat;
+                    ExamDeskMirrors.Place(oldPlayerSeat);
+                }
+                else
+                {
+                    PlacedMirrorSeats.RemoveAt(mirrorIdx);
+                }
+            }
+            OnInventoryChanged?.Invoke();
+        }
+
         public bool SpendMoney(int cost)
         {
             if (LunchMoney < cost) return false;

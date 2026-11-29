@@ -1059,13 +1059,13 @@ namespace ExamPanic.EditorTools
             // 3. Create / refresh persistent ACES Tonemapping Global Volume asset so faces & paper never clip to white!
             EnsureGlobalPostProcessingVolume();
 
-            // 4. Restroom zero-conflict placement: Chloe at right-hand 3rd mirror (MirrorFrame_1 at x = -6.15)
-            //    and strip stale WorldPropInteractable from MirrorFrame_1 & Sink_1 so ONLY Chloe occupies the 3rd mirror!
+            // 4. Restroom zero-conflict placement: Chloe at right-hand edge of 3rd mirror (MirrorFrame_1 at x = -6.15)
+            //    so she stands right beside the 3rd mirror without physically blocking MirrorFrame_1's UV Crib raycast!
             GameObject chloe = GameObject.Find("NPC_Washroom_Sink");
             if (chloe != null)
             {
-                chloe.transform.position = new Vector3(-6.15f, 0f, 29.32f);
-                chloe.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                chloe.transform.position = new Vector3(-6.62f, 0f, 29.36f);
+                chloe.transform.rotation = Quaternion.Euler(0f, 165f, 0f);
                 EditorUtility.SetDirty(chloe.transform);
             }
             StripWorldProp("MirrorFrame_1");
@@ -1356,6 +1356,40 @@ namespace ExamPanic.EditorTools
             }
 
             return 1;
+        }
+
+        /// <summary>
+        /// Surgical scene patch for new-updates-v3: attaches PauseMenuUI onto ExamPanic_GameManager,
+        /// wires WriteUVCrib onto MirrorFrame_1, and gives Chloe room at the right edge of Mirror 1
+        /// without disturbing any other serialized scene object.
+        /// </summary>
+        [MenuItem("Exam Panic/Patch v3 Scene Wiring (PauseMenu + UV Mirror)")]
+        public static void PatchNewUpdatesV3SceneWiring()
+        {
+            var scene = EditorSceneManager.OpenScene("Assets/Scenes/SchoolGame.unity", OpenSceneMode.Single);
+
+            GameObject mgr = GameObject.Find("ExamPanic_GameManager");
+            if (mgr != null)
+            {
+                EnsureComp<PauseMenuUI>(mgr);
+                EditorUtility.SetDirty(mgr);
+            }
+
+            WireProp("MirrorFrame_1", PrepInteractionKind.WriteUVCrib, "Write UV Crib on Your Arm", 0.0f);
+            GameObject m1 = GameObject.Find("MirrorFrame_1");
+            if (m1 != null) EditorUtility.SetDirty(m1);
+
+            GameObject chloe = GameObject.Find("NPC_Washroom_Sink");
+            if (chloe != null)
+            {
+                chloe.transform.position = new Vector3(-6.62f, 0f, 29.36f);
+                chloe.transform.rotation = Quaternion.Euler(0f, 165f, 0f);
+                EditorUtility.SetDirty(chloe.transform);
+            }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Debug.Log("[ExamPanicGameplaySetup] Patched SchoolGame.unity: PauseMenuUI + MirrorFrame_1 (WriteUVCrib) + Chloe clearance saved cleanly!");
         }
 
         // ==================== PLAY MODE QA SHORTCUTS ====================

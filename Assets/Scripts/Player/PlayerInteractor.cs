@@ -66,7 +66,7 @@ namespace ExamPanic.Player
                         ExamPhaseController.Instance?.ReleaseMirrorNoteRead();
                     }
                 }
-                else if (currentPrep.holdDuration <= 0.1f)
+                else if (currentPrep.EffectiveHoldDuration <= 0.1f)
                 {
                     if (kb.eKey.wasPressedThisFrame)
                         currentPrep.CompleteInteraction();
@@ -81,7 +81,7 @@ namespace ExamPanic.Player
 
                     if (kb.eKey.isPressed && currentPrep.CanStartHold())
                     {
-                        holdProgress += Time.deltaTime / currentPrep.holdDuration;
+                        holdProgress += Time.deltaTime / currentPrep.EffectiveHoldDuration;
                         SetPrompt(currentPrep.GetPrompt(), false, Mathf.Clamp01(holdProgress));
                         if (holdProgress >= 1f)
                         {

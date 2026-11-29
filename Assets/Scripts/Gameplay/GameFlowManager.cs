@@ -35,6 +35,9 @@ namespace ExamPanic.Gameplay
         /// <summary>A bribed classmate turned you in — possibly before the exam even started.</summary>
         public bool ReportedByClassmate;
 
+        /// <summary>True when a classmate reported you during Prep before you ever sat the exam.</summary>
+        public bool ReportedDuringPrep;
+
         /// <summary>Found with the phone in your hand. The one offence with no explaining away.</summary>
         public bool CaughtWithPhone;
 
@@ -143,6 +146,7 @@ namespace ExamPanic.Gameplay
             if (GetComponent<FirstPersonCarryRig>() == null) gameObject.AddComponent<FirstPersonCarryRig>();
             if (GetComponent<PrincipalOfficeStealth>() == null) gameObject.AddComponent<PrincipalOfficeStealth>();
             if (GetComponent<CampusEasterEggs>() == null) gameObject.AddComponent<CampusEasterEggs>();
+            if (GetComponent<PauseMenuUI>() == null) gameObject.AddComponent<PauseMenuUI>();
             if (GetComponent<VRMFaceLightingTuner>() == null) gameObject.AddComponent<VRMFaceLightingTuner>();
             if (GetComponent<NeighborPeekOverlayUI>() == null) gameObject.AddComponent<NeighborPeekOverlayUI>();
             if (GetComponent<ExamPhaseController>() == null) gameObject.AddComponent<ExamPhaseController>();
@@ -151,6 +155,7 @@ namespace ExamPanic.Gameplay
         private void Start()
         {
             FindExamHallDoors();
+            EnsureWashroomUVMirrorInteractable();
             GameObject p = GameObject.FindWithTag("Player");
             if (p != null)
             {
@@ -161,6 +166,40 @@ namespace ExamPanic.Gameplay
             LockExamHallForPrep(true);
             PermanentRecord.ResetSessionDay();
             OpenStartMenu();
+        }
+
+        /// <summary>
+        /// Guarantees MirrorFrame_1 has the WriteUVCrib interactable even if the scene was not
+        /// re-saved after adding WriteUVCrib, and gives Chloe room at the right edge of Mirror 1
+        /// so she never blocks the mirror raycast.
+        /// </summary>
+        private static void EnsureWashroomUVMirrorInteractable()
+        {
+            GameObject m1 = GameObject.Find("MirrorFrame_1");
+            if (m1 != null)
+            {
+                PrepInteractable pi = m1.GetComponent<PrepInteractable>();
+                if (pi == null)
+                {
+                    pi = m1.AddComponent<PrepInteractable>();
+                    pi.kind = PrepInteractionKind.WriteUVCrib;
+                    pi.promptLabel = "Write UV Crib on Your Arm";
+                    pi.holdDuration = 0f;
+                }
+                if (m1.GetComponentInChildren<Collider>() == null)
+                {
+                    BoxCollider bc = m1.AddComponent<BoxCollider>();
+                    bc.isTrigger = true;
+                    bc.size = new Vector3(1.1f, 1.3f, 8f);
+                }
+            }
+
+            GameObject chloe = GameObject.Find("NPC_Washroom_Sink");
+            if (chloe != null && chloe.transform.position.x > -6.45f)
+            {
+                Vector3 p = chloe.transform.position;
+                chloe.transform.position = new Vector3(-6.62f, p.y, 29.36f);
+            }
         }
 
         private void OnApplicationFocus(bool hasFocus)
@@ -184,6 +223,7 @@ namespace ExamPanic.Gameplay
             MirrorFocusUI.Instance?.Close();
             ExamPaperUI.Instance?.HideImmediate();
             TheoryBookReader.Instance?.HideImmediate();
+            PauseMenuUI.Instance?.ForceClose();
             ResultsReportCardUI.Instance?.Hide();
             StartMenuUI.Instance?.Show(CurrentScenario);
         }
@@ -429,6 +469,7 @@ namespace ExamPanic.Gameplay
             PrincipalOfficeStealth.Instance?.ClosePersuasion();
             BathroomPhoneUI.Instance?.Close();
             MirrorFocusUI.Instance?.Close();
+            PauseMenuUI.Instance?.ForceClose();
             ExamPaperUI.Instance?.HideImmediate();
             ExamTimeRemaining = examDurationSeconds;
             CheatInventory.Instance?.ResetExamConsumablesOnly();
@@ -475,9 +516,11 @@ namespace ExamPanic.Gameplay
             BathroomPhoneUI.Instance?.Close();
             MirrorFocusUI.Instance?.Close();
             InteractiveCheatMiniUI.Instance?.Close();
+            PauseMenuUI.Instance?.ForceClose();
 
             // Apply Bell Bonus to passing/non-caught scores!
-            if (!summary.CaughtRedHanded && !summary.CaughtWithMirrorNote && !summary.MissedLateBell && !summary.AbsentAtBell)
+            if (!summary.CaughtRedHanded && !summary.CaughtWithMirrorNote && !summary.MissedLateBell &&
+                !summary.AbsentAtBell && !summary.ReportedByClassmate)
             {
                 summary.BellBonusMarks = BellBonusMarks;
                 summary.FinalScorePercent = Mathf.Clamp(summary.FinalScorePercent + BellBonusMarks, 0f, 100f);
@@ -533,6 +576,8 @@ namespace ExamPanic.Gameplay
             Ledger.TeacherWarnings = 0;
             Ledger.UsedBottleInk = false;
             Ledger.UsedLibraryInk = false;
+            Ledger.BetrayedByBribedClassmate = false;
+            Ledger.CaughtWithPhone = false;
 
             BeginExamPhase();
         }
@@ -568,6 +613,7 @@ namespace ExamPanic.Gameplay
                 Passed = false,
                 CaughtRedHanded = true,
                 ReportedByClassmate = true,
+                ReportedDuringPrep = true,
                 FinalScorePercent = 0f,
                 ExamTimeLeft = 0f,
                 ScenarioName = CurrentDeal != null ? CurrentDeal.ScenarioDisplayName : "MIXED PAPERS",
@@ -689,6 +735,7 @@ namespace ExamPanic.Gameplay
             if (InteractiveCheatMiniUI.Instance != null && InteractiveCheatMiniUI.Instance.IsOpen) return true;
             if (BathroomPhoneUI.Instance != null && BathroomPhoneUI.Instance.IsOpen) return true;
             if (ExamPaperUI.Instance != null && ExamPaperUI.Instance.IsOpen) return true;
+            if (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsOpen) return true;
 
             return false;
         }

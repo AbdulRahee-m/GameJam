@@ -156,7 +156,9 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
+            string previousSeat = reg.PlayerSeatCode;
             bool moved = reg.MovePlayerToSeat(selectedSeatCode);
+            if (moved) inv.RemapSeatOnPlayerSwap(previousSeat, selectedSeatCode);
             inv.SetAssignedSeat(selectedSeatCode);
             Debug.Log($"[ExamPanic] Seat swap committed: registry={reg.PlayerSeatCode} (moved={moved}), " +
                       $"inventory={inv.AssignedSeatCode}. The hall is re-seated when the exam begins.");

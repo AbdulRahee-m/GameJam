@@ -197,6 +197,10 @@ namespace ExamPanic.Gameplay
         {
             if (AbsentAtBell)
                 return "Absent when papers were collected - never made it back from the corridor.";
+            if (BetrayedByBribedClassmate)
+                return "A classmate you bribed folded and reported you straight to the Invigilator.";
+            if (CaughtWithPhone)
+                return "Overstayed the washroom pass and got caught red-handed holding a smartphone.";
             if (CaughtWithMirrorNote)
                 return "Caught red-handed at the washroom mirror holding the unfolded answer slip.";
             if (caught)

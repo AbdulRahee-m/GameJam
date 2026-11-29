@@ -96,6 +96,7 @@ namespace ExamPanic.Gameplay
 
         private bool examRunning;
         private bool caughtSequenceRunning;
+        public bool IsCaughtSequenceRunning => caughtSequenceRunning;
         private bool warningTriggered;
         private int warningCount;
 
@@ -186,6 +187,10 @@ namespace ExamPanic.Gameplay
         /// <summary>Every exam-hall NPC we relocated this run, with where to put it back.</summary>
         private readonly List<KeyValuePair<GameObject, Vector3>> movedSeatNpcs =
             new List<KeyValuePair<GameObject, Vector3>>();
+
+        /// <summary>Live mapping from current Exam Hall seat code to the 3D classmate sitting there.</summary>
+        private readonly Dictionary<string, GameObject> activeSeatNpcs =
+            new Dictionary<string, GameObject>();
 
         private void Awake()
         {
@@ -334,10 +339,11 @@ namespace ExamPanic.Gameplay
             if (examPaperTex != null) Destroy(examPaperTex);
             if (InvigilatorAI.Instance != null) InvigilatorAI.Instance.StopExamPatrol();
             SetWashroomNpcVisible(true);
-            for (int i = 0; i < movedSeatNpcs.Count; i++)
+            for (int i = movedSeatNpcs.Count - 1; i >= 0; i--)
                 if (movedSeatNpcs[i].Key != null)
                     movedSeatNpcs[i].Key.transform.position = movedSeatNpcs[i].Value;
             movedSeatNpcs.Clear();
+            activeSeatNpcs.Clear();
             if (mainCam != null) mainCam.fieldOfView = 60f;
             if (playerCC != null) playerCC.enabled = true;
         }
@@ -367,6 +373,7 @@ namespace ExamPanic.Gameplay
         {
             if (!examRunning || caughtSequenceRunning) return;
             if (GameFlowManager.Instance != null && GameFlowManager.Instance.IsClockPaused) return;
+            if (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsOpen) return;
 
             float dt = Time.deltaTime;
             examElapsed += dt;
@@ -1017,8 +1024,16 @@ namespace ExamPanic.Gameplay
 
         private int FindMatchingToolBlock(int b1, int b2)
         {
-            if (b1 >= 0 && b1 < ExamPaperDeal.BlockCount && !ActiveDeal.Blocks[b1].IsComplete) return b1;
-            if (b2 >= 0 && b2 < ExamPaperDeal.BlockCount && !ActiveDeal.Blocks[b2].IsComplete) return b2;
+            if (b1 >= 0 && b1 < ExamPaperDeal.BlockCount)
+            {
+                ExamBlockState blk1 = ActiveDeal.Blocks[b1];
+                if (blk1 != null && !blk1.IsInked && !blk1.IsAnswerKnown) return b1;
+            }
+            if (b2 >= 0 && b2 < ExamPaperDeal.BlockCount)
+            {
+                ExamBlockState blk2 = ActiveDeal.Blocks[b2];
+                if (blk2 != null && !blk2.IsInked && !blk2.IsAnswerKnown) return b2;
+            }
             return -1;
         }
 
@@ -1557,17 +1572,23 @@ namespace ExamPanic.Gameplay
             AudioManager.Instance?.PlayPickupSuccess();
 
             string msg = (mirror1Memorized || mirror2Memorized)
-                ? "Made it back to the chair! Your memorized mirror answers are loaded in Brain Buffer — hold [SPACE] to write them down!"
-                : "Back in your seat safely! Keep writing to reach 60+ marks!";
+                ? "Made it back to the chair! Your memorized mirror answers are loaded in Brain Buffer — open [P] to tick and hold [SPACE] to write them down!"
+                : $"Back in your seat safely! Keep writing — anything over {Mathf.RoundToInt(ExamPaperDeal.FailCeilingMarks)} marks passes!";
             DialogueUI.Instance?.ShowInnerThought("YOU", msg, 3.8f);
         }
 
         // ==================== CAUGHT / COMPLETE & ANIMATED 3D PROPS ====================
 
-        private IEnumerator RunCaughtDramaticRoutine(bool caughtWithMirrorNote, string customBark = null)
+        private IEnumerator RunCaughtDramaticRoutine(bool caughtWithMirrorNote, string customBark = null, float barkDelay = 0f)
         {
             caughtSequenceRunning = true;
             IsHoldingExposedMirrorNote = false;
+
+            // Optional brief pause so a preceding classmate betrayal caption & portrait can be read
+            // before the Invigilator's bark replaces DialogueUI.
+            if (barkDelay > 0f)
+                yield return new WaitForSeconds(barkDelay);
+
             AudioManager.Instance?.PlayCaught();
             AudioManager.Instance?.PlayVoiceTeacherCaught();
             TriggerCameraShake(0.65f, 0.22f);
@@ -2161,12 +2182,15 @@ namespace ExamPanic.Gameplay
 
             StartCoroutine(RunCaughtDramaticRoutine(
                 caughtWithMirrorNote: false,
-                customBark: $"{sp.Name.ToUpperInvariant()} JUST TOLD ME EVERYTHING. STAND UP. YOUR EXAM IS OVER."));
+                customBark: $"{sp.Name.ToUpperInvariant()} JUST TOLD ME EVERYTHING. STAND UP. YOUR EXAM IS OVER.",
+                barkDelay: 1.55f));
         }
 
         private void TriggerSeatNpcReaction(string seatCode, StudentReactionPose pose, float dur)
         {
-            GameObject npc = GameObject.Find($"NPC_ExamStudent_{seatCode}");
+            if (string.IsNullOrEmpty(seatCode)) return;
+            if (!activeSeatNpcs.TryGetValue(seatCode, out GameObject npc) || npc == null)
+                npc = GameObject.Find($"NPC_ExamStudent_{seatCode}");
             if (npc == null) return;
             npc.GetComponent<AmbientNPCAnimator>()?.TriggerStudentReaction(pose, dur);
         }
@@ -2217,12 +2241,14 @@ namespace ExamPanic.Gameplay
         /// </summary>
         private void ApplyExamHallSeating(string playerSeatCode)
         {
-            Dictionary<string, GameObject> npcs = ResolveSeatNpcs();
+            // Restore any prior relocation first so retries or repeated swaps start from true scene positions.
+            for (int i = movedSeatNpcs.Count - 1; i >= 0; i--)
+                if (movedSeatNpcs[i].Key != null)
+                    movedSeatNpcs[i].Key.transform.position = movedSeatNpcs[i].Value;
+            movedSeatNpcs.Clear();
+            activeSeatNpcs.Clear();
 
-            // The seat no NPC is named for is the one the player sits in by default.
-            string naturallyEmptySeat = null;
-            foreach (string code in StudentRegistry.SeatCodes)
-                if (!npcs.ContainsKey(code)) { naturallyEmptySeat = code; break; }
+            Dictionary<string, GameObject> npcs = ResolveSeatNpcs();
 
             if (npcs.Count == 0)
             {
@@ -2231,6 +2257,37 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
+            // Primary path: seat every 3D classmate strictly from StudentRegistry.Roster so 3D bodies,
+            // portraits, NeighborPeekOverlayUI, SeatingChartUI, and TriggerSeatNpcReaction ALWAYS agree
+            // regardless of how many seat swaps happened on the Principal's Laptop!
+            StudentRegistry reg = StudentRegistry.Instance;
+            if (reg != null && reg.Roster != null && reg.Roster.Count > 0)
+            {
+                int placedCount = 0;
+                foreach (StudentProfile sp in reg.Roster)
+                {
+                    if (sp == null || sp.IsPlayerSeat || string.IsNullOrEmpty(sp.SceneNpcSeatCode)) continue;
+                    if (!npcs.TryGetValue(sp.SceneNpcSeatCode, out GameObject npc) || npc == null) continue;
+
+                    activeSeatNpcs[sp.SeatCode] = npc;
+                    Vector3 targetPos = SeatChairWorldPos(sp.SeatCode);
+                    if ((npc.transform.position - targetPos).sqrMagnitude > 0.0001f)
+                    {
+                        movedSeatNpcs.Add(new KeyValuePair<GameObject, Vector3>(npc, npc.transform.position));
+                        npc.transform.position = targetPos;
+                    }
+                    placedCount++;
+                }
+
+                Debug.Log($"[ExamPanic] Seating: player at {playerSeatCode}; synced all {placedCount} classmates to StudentRegistry roster.");
+                return;
+            }
+
+            // Fallback when StudentRegistry has not generated a roster yet (e.g. isolated debug jump).
+            string naturallyEmptySeat = null;
+            foreach (string code in StudentRegistry.SeatCodes)
+                if (!npcs.ContainsKey(code)) { naturallyEmptySeat = code; break; }
+
             if (naturallyEmptySeat == null)
             {
                 Debug.LogWarning("[ExamPanic] Seating: every desk already has an NPC, so there is no chair " +
@@ -2238,23 +2295,11 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
-            // Put everyone back on their own desk first, so a retry never inherits the last run's shuffle.
             foreach (var kv in npcs)
-            {
-                Vector3 home = SeatChairWorldPos(kv.Key);
-                if ((kv.Value.transform.position - home).sqrMagnitude > 0.0001f)
-                {
-                    movedSeatNpcs.Add(new KeyValuePair<GameObject, Vector3>(kv.Value, kv.Value.transform.position));
-                    kv.Value.transform.position = home;
-                }
-            }
+                activeSeatNpcs[kv.Key] = kv.Value;
 
             if (playerSeatCode == naturallyEmptySeat)
-            {
-                Debug.Log($"[ExamPanic] Seating: player at {playerSeatCode} (the naturally empty desk) — " +
-                          $"all {npcs.Count} classmates stay put.");
                 return;
-            }
 
             if (!npcs.TryGetValue(playerSeatCode, out GameObject displaced) || displaced == null)
             {
@@ -2265,6 +2310,8 @@ namespace ExamPanic.Gameplay
 
             movedSeatNpcs.Add(new KeyValuePair<GameObject, Vector3>(displaced, displaced.transform.position));
             displaced.transform.position = SeatChairWorldPos(naturallyEmptySeat);
+            activeSeatNpcs.Remove(playerSeatCode);
+            activeSeatNpcs[naturallyEmptySeat] = displaced;
 
             Debug.Log($"[ExamPanic] Seating: player at {playerSeatCode}; moved {displaced.name} " +
                       $"to the free desk at {naturallyEmptySeat}.");
