@@ -21,6 +21,13 @@ namespace ExamPanic.Gameplay
 
         private Canvas canvas;
         private Text batteryText;
+
+        /// <summary>
+        /// The pass clock, repeated on the phone screen. The HUD already counts it down, but this
+        /// canvas sits at sortingOrder 86 against the HUD's 25 and covers the screen — so the one
+        /// moment the player most needs to see the clock was the one moment it was hidden.
+        /// </summary>
+        private Text passClockText;
         private Text statusText;
         private GameObject answersPanel;
         private readonly Button[] qButtons = new Button[ExamPaperDeal.BlockCount];
@@ -112,6 +119,8 @@ namespace ExamPanic.Gameplay
         {
             if (!IsOpen) return;
 
+            RefreshPassClock();
+
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {
@@ -154,6 +163,23 @@ namespace ExamPanic.Gameplay
                     Close();
                 }
             }
+        }
+
+        private void RefreshPassClock()
+        {
+            ExamPhaseController ex = ExamPhaseController.Instance;
+            if (passClockText == null || ex == null) return;
+
+            if (ex.PassOverdueTriggered)
+            {
+                passClockText.text = "PASS EXPIRED — HE IS ON HIS WAY. PUT IT AWAY.";
+                passClockText.color = AcademyUIArt.AlertRed;
+                return;
+            }
+
+            float left = Mathf.Max(0f, ex.PassTimeRemaining);
+            passClockText.text = $"WASHROOM PASS   {left:0.0}s";
+            passClockText.color = left <= 10f ? AcademyUIArt.AlertRed : AcademyUIArt.PostItYellow;
         }
 
         private void TriggerIncomingCall()
@@ -322,6 +348,10 @@ namespace ExamPanic.Gameplay
             Button escBtn = MakeBtn(bezel.transform, "ClosePhone", font, AcademyUIArt.AlertRed,
                 new Vector2(0.74f, 0.915f), new Vector2(0.94f, 0.956f), "HIDE");
             escBtn.onClick.AddListener(Close);
+
+            // The pass clock, full width under the status bar. Ads and calls eat this, not game time.
+            passClockText = MakeTxt(bezel.transform, "PassClock", font, 22, FontStyle.Bold, AcademyUIArt.PostItYellow,
+                TextAnchor.MiddleCenter, new Vector2(0.06f, 0.860f), new Vector2(0.94f, 0.906f));
 
             // Answers Panel (Warm Cream App Feed!)
             answersPanel = new GameObject("AnswersPanel");

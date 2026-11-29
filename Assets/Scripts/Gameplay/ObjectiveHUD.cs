@@ -224,10 +224,10 @@ namespace ExamPanic.Gameplay
                     }
                     else
                     {
-                        int pm = passWhole / 60;
-                        int ps = passWhole % 60;
-                        passLineText.text = $"Pass  {pm:00}:{ps:00}";
-                        passLineText.color = passWhole <= 5 ? th.lightRed : th.ivory;
+                        // The pass is 30 seconds, so mm:ss only ever read "00:" — seconds are clearer,
+                        // and 5s was far too late to start warning on a timer that short.
+                        passLineText.text = $"PASS  {passWhole}s";
+                        passLineText.color = passWhole <= 10 ? th.lightRed : AcademyUIArt.PostItYellow;
                     }
                 }
             }
@@ -571,7 +571,7 @@ namespace ExamPanic.Gameplay
             clockRuleLine.color = AcademyUIArt.PostItYellow;
             clockRuleLine.raycastTarget = false;
 
-            passLineText = MakeText(clockBox.transform, "PassLine", th.uiFont, 16, FontStyle.Bold,
+            passLineText = MakeText(clockBox.transform, "PassLine", th.uiFont, 21, FontStyle.Bold,
                 AcademyUIArt.PostItYellow, TextAnchor.MiddleCenter, new Vector2(0.05f, -0.34f), new Vector2(0.95f, 0.02f));
             passLineText.gameObject.SetActive(false);
 
