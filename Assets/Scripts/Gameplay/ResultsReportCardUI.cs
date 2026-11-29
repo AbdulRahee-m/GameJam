@@ -58,16 +58,24 @@ namespace ExamPanic.Gameplay
             else if (s.AbsentAtBell)        { grade = "F"; headline = "ABSENT WHEN PAPERS WERE COLLECTED"; }
             else if (s.CaughtWithMirrorNote){ grade = "F"; headline = "CAUGHT WITH THE MIRROR NOTE"; }
             else if (s.CaughtRedHanded)     { grade = "F"; headline = "CAUGHT RED-HANDED"; }
-            else if (!s.Passed || s.FinalScorePercent < 60f) { grade = "F"; headline = "FAILED — NEEDED 60 MARKS"; }
-            else if (s.ExamDayNumber == 3)
+            else if (!s.Passed || !ExamPaperDeal.IsPassingScore(s.FinalScorePercent))
             {
-                grade = s.FinalScorePercent >= 99.9f && s.TeacherWarnings == 0 ? "S" : (s.FinalScorePercent >= 90f ? "A" : (s.FinalScorePercent >= 75f ? "B" : "C"));
-                headline = "WESTWOOD ACADEMY GRADUATE — DIPLOMA EARNED!";
+                grade = "F";
+                headline = $"FAILED — {Mathf.RoundToInt(ExamPaperDeal.FailCeilingMarks)} MARKS OR FEWER";
             }
-            else if (s.FinalScorePercent >= 99.9f && s.TeacherWarnings == 0) { grade = "S"; headline = "EXAM RECORD — CLEAN PERFECT"; }
-            else if (s.FinalScorePercent >= 90f)  { grade = "A"; headline = s.FinalScorePercent >= 99.9f ? "EXAM RECORD — PERFECT" : "EXAM RECORD — HONOR ROLL"; }
-            else if (s.FinalScorePercent >= 75f)  { grade = "B"; headline = "EXAM RECORD — PASSED"; }
-            else                                  { grade = "C"; headline = "EXAM RECORD — BARELY PASSED"; }
+            else
+            {
+                // One shared curve, so the stamp here can never disagree with the Permanent Record.
+                grade = ExamPaperDeal.GradeLetterForScore(s.FinalScorePercent, s.TeacherWarnings);
+
+                if (s.ExamDayNumber == 3)      headline = "WESTWOOD ACADEMY GRADUATE — DIPLOMA EARNED!";
+                else if (grade == "S")         headline = "EXAM RECORD — CLEAN PERFECT";
+                else if (grade == "A")         headline = s.FinalScorePercent >= ExamPaperDeal.GradeSMinMarks
+                                                            ? "EXAM RECORD — PERFECT"
+                                                            : "EXAM RECORD — HONOR ROLL";
+                else if (grade == "B")         headline = "EXAM RECORD — PASSED";
+                else                           headline = "EXAM RECORD — BARELY PASSED";
+            }
 
             headlineText.text = headline;
             gradeStampText.text = grade;

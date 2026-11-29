@@ -449,7 +449,7 @@ namespace ExamPanic.Gameplay
             {
                 summary.BellBonusMarks = BellBonusMarks;
                 summary.FinalScorePercent = Mathf.Clamp(summary.FinalScorePercent + BellBonusMarks, 0f, 100f);
-                summary.Passed = summary.FinalScorePercent >= 60f;
+                summary.Passed = ExamPaperDeal.IsPassingScore(summary.FinalScorePercent);
             }
             summary.ExamDayNumber = PermanentRecord.ExamDayNumber;
             summary.DailyNoticeHeadline = TodayConfig != null ? TodayConfig.GetNoticeHeadline() : "STANDARD";
@@ -472,13 +472,10 @@ namespace ExamPanic.Gameplay
             ResultsReportCardUI.Instance?.ShowResults(summary);
         }
 
-        private static string ComputeGradeLetter(ExamRunSummary s)
+        public static string ComputeGradeLetter(ExamRunSummary s)
         {
-            if (s.MissedLateBell || s.AbsentAtBell || s.CaughtWithMirrorNote || s.CaughtRedHanded || !s.Passed || s.FinalScorePercent < 60f) return "F";
-            if (s.FinalScorePercent >= 99.9f && s.TeacherWarnings == 0) return "S";
-            if (s.FinalScorePercent >= 90f) return "A";
-            if (s.FinalScorePercent >= 75f) return "B";
-            return "C";
+            if (s.MissedLateBell || s.AbsentAtBell || s.CaughtWithMirrorNote || s.CaughtRedHanded || !s.Passed) return "F";
+            return ExamPaperDeal.GradeLetterForScore(s.FinalScorePercent, s.TeacherWarnings);
         }
 
         /// <summary>

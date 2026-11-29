@@ -26,6 +26,13 @@ namespace ExamPanic.Gameplay
         private Image resolveBarFill;
 
         private int activeMirrorIdx;
+
+        /// <summary>
+        /// The frame Open() ran. ExamPhaseController opens us from ITS Update, which the scene runs
+        /// before ours, and Keyboard.wasPressedThisFrame stays true for every reader that frame — so
+        /// without this the very [M] that raised the mirror would also drop it, same frame.
+        /// </summary>
+        private int openedFrame = -1;
         private float focusPos = 0.5f;      // 0..1
         private float sweetCenter = 0.5f;   // 0..1
         private float sweetHalfWidth = 0.14f;
@@ -54,6 +61,7 @@ namespace ExamPanic.Gameplay
             }
 
             IsOpen = true;
+            openedFrame = Time.frameCount;
             activeMirrorIdx = 0;
             ResetFocusTarget();
             canvas.gameObject.SetActive(true);
@@ -88,6 +96,7 @@ namespace ExamPanic.Gameplay
         private void Update()
         {
             if (!IsOpen) return;
+            if (Time.frameCount == openedFrame) return; // Never act on the keypress that opened us.
 
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;

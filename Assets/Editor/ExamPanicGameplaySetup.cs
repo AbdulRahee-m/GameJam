@@ -925,7 +925,7 @@ namespace ExamPanic.EditorTools
 
             // --- EXAM HALL (During Bell Rush!) ---
             n += WireWorldProp("ExamHall_Blackboard",    WorldPropActionKind.ReadBoardOrNote,       "Read Exam Hall Chalkboard",       "EXAM HALL RULES",
-                "PROCTOR MR. VICTOR STERLING: Pass Mark 60/100 • Eyes Forward • Raise Hand [H] for 30s Washroom Pass!", "");
+                "PROCTOR MR. VICTOR STERLING: Pass Above 45/100 • Eyes Forward • Raise Hand [H] for 30s Washroom Pass!", "");
             n += WireWorldProp("ExamHall_TimerClock",    WorldPropActionKind.InspectQuip,           "Inspect Proctor's Stopwatch",     "EXAM STOPWATCH",
                 "Ticking down relentlessly... better take my assigned seat before Mr. Sterling locks the door!", "");
 

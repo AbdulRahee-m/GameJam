@@ -34,6 +34,13 @@ namespace ExamPanic.Gameplay
         private readonly List<Spread> spreads = new List<Spread>();
         private int spreadIndex;
         private float reopenGuard;
+
+        /// <summary>
+        /// The frame Open() ran. ExamPhaseController opens us from ITS Update, which the scene runs
+        /// before ours, and Keyboard.wasPressedThisFrame stays true for every reader that frame — so
+        /// without this the very [B] that opened the book would also close it, same frame, invisibly.
+        /// </summary>
+        private int openedFrame = -1;
         private float bobTimer;
 
         private struct Spread
@@ -55,6 +62,7 @@ namespace ExamPanic.Gameplay
         {
             if (reopenGuard > 0f) reopenGuard -= Time.unscaledDeltaTime;
             if (!IsOpen) return;
+            if (Time.frameCount == openedFrame) return; // Never act on the keypress that opened us.
 
             Keyboard kb = Keyboard.current;
             if (kb != null)
@@ -90,6 +98,7 @@ namespace ExamPanic.Gameplay
 
             OpenTheoryId = theoryId;
             IsOpen = true;
+            openedFrame = Time.frameCount;
             IsOpenAtDesk = atDesk;
             spreadIndex = 0;
             bobTimer = 0f;

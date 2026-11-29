@@ -36,7 +36,7 @@ namespace ExamPanic.Gameplay
     /// - Single 5x20-mark scoring model: Sources -> unwrittenMemory; Writing [SPACE] -> writtenMarks (blank writing = 0!)
     /// - Two authored scenarios (Mixed Papers & Silent Hall) drawn live on the 3D exam sheet
     /// - Maya page-flip cadence (guaranteed safe opening 10s!), Kai desk note & pencil-case distraction [F]
-    /// - Early Hand-In [ENTER] at >= 60 marks
+    /// - Early Hand-In [ENTER] once the score clears the fail ceiling
     /// - Signature 30-Second Washroom Pass [H]: Stand up, walk real corridor/doors, hold [E] at Mirror 2/3, stow note, return to chair!
     /// </summary>
     public class ExamPhaseController : MonoBehaviour
@@ -98,6 +98,9 @@ namespace ExamPanic.Gameplay
         private bool caughtSequenceRunning;
         private bool warningTriggered;
         private int warningCount;
+
+        /// <summary>Warnings so far this exam. The HUD needs it to preview an S honestly.</summary>
+        public int WarningCount => warningCount;
         private int timesPeeked;
         private int closeCalls;
         private float peakSuspicion;
@@ -170,10 +173,9 @@ namespace ExamPanic.Gameplay
         private Transform bottleTr;
         private GameObject mirrorNoteHandProp;
 
-        private GameObject swappedOutNpc;
-        private Vector3 swappedNpcOrigPos;
-        private GameObject swappedOutB2Npc;
-        private Vector3 swappedB2OrigPos;
+        /// <summary>Every exam-hall NPC we relocated this run, with where to put it back.</summary>
+        private readonly List<KeyValuePair<GameObject, Vector3>> movedSeatNpcs =
+            new List<KeyValuePair<GameObject, Vector3>>();
 
         private void Awake()
         {
@@ -188,7 +190,13 @@ namespace ExamPanic.Gameplay
         public void BeginExam(string seatCode, ExamPaperDeal deal)
         {
             GameObject pObj = GameObject.FindWithTag("Player");
-            if (pObj == null) return;
+            if (pObj == null)
+            {
+                // Silently returning here leaves examRunning false, which kills every exam key at once.
+                Debug.LogError("[ExamPanic] BeginExam: nothing in the scene is tagged 'Player', so the exam " +
+                               "cannot start and no desk input will respond.");
+                return;
+            }
             playerTransform = pObj.transform;
             playerCC = pObj.GetComponent<CharacterController>();
             mainCam = pObj.GetComponentInChildren<Camera>();
@@ -200,7 +208,7 @@ namespace ExamPanic.Gameplay
             sittingNextToMaya = !isSeatA1;
             assignedDeskPos = StudentRegistry.GetDeskWorldPos(seatCode);
 
-            SwapSeatNpcForCode(seatCode);
+            ApplyExamHallSeating(seatCode);
 
             // Apply the Principal 25-mark head start as two whole blocks (2 x 12.5) if earned!
             CheatInventory inv = CheatInventory.Instance;
@@ -314,16 +322,10 @@ namespace ExamPanic.Gameplay
             if (examPaperTex != null) Destroy(examPaperTex);
             if (InvigilatorAI.Instance != null) InvigilatorAI.Instance.StopExamPatrol();
             SetWashroomNpcVisible(true);
-            if (swappedOutNpc != null)
-            {
-                swappedOutNpc.transform.position = swappedNpcOrigPos;
-                swappedOutNpc = null;
-            }
-            if (swappedOutB2Npc != null)
-            {
-                swappedOutB2Npc.transform.position = swappedB2OrigPos;
-                swappedOutB2Npc = null;
-            }
+            for (int i = 0; i < movedSeatNpcs.Count; i++)
+                if (movedSeatNpcs[i].Key != null)
+                    movedSeatNpcs[i].Key.transform.position = movedSeatNpcs[i].Value;
+            movedSeatNpcs.Clear();
             if (mainCam != null) mainCam.fieldOfView = 60f;
             if (playerCC != null) playerCC.enabled = true;
         }
@@ -346,7 +348,7 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
-            CompleteExam(passed: ExamScorePercent >= 60f, caught: false, caughtWithMirror: false, absentAtBell: false);
+            CompleteExam(passed: ExamPaperDeal.IsPassingScore(ExamScorePercent), caught: false, caughtWithMirror: false, absentAtBell: false);
         }
 
         private void Update()
@@ -497,8 +499,8 @@ namespace ExamPanic.Gameplay
             if (kb.tabKey.wasPressedThisFrame)
                 SelectNextIncompleteBlock(true);
 
-            // [ENTER] Explicit Hand-In once score >= 60!
-            if (kb.enterKey.wasPressedThisFrame && focusGuardTimer <= 0f && ExamScorePercent >= 60f)
+            // [ENTER] Explicit Hand-In once the paper is out of F territory!
+            if (kb.enterKey.wasPressedThisFrame && focusGuardTimer <= 0f && ExamPaperDeal.IsPassingScore(ExamScorePercent))
             {
                 if (GameFlowManager.Instance != null) GameFlowManager.Instance.Ledger.HandedInEarly = true;
                 CompleteExam(passed: true, caught: false, caughtWithMirror: false, absentAtBell: false);
@@ -2023,42 +2025,103 @@ namespace ExamPanic.Gameplay
             npc.GetComponent<AmbientNPCAnimator>()?.TriggerStudentReaction(pose, dur);
         }
 
-        private void SwapSeatNpcForCode(string seatCode)
+        /// <summary>The chair sits this far in front of its desk, matching the scene's NPC placement.</summary>
+        private const float SeatChairZOffset = 0.64f;
+
+        private static Vector3 SeatChairWorldPos(string seatCode) =>
+            StudentRegistry.GetDeskWorldPos(seatCode) + new Vector3(0f, 0f, -SeatChairZOffset);
+
+        /// <summary>
+        /// Every NPC_ExamStudent_* in the loaded scenes, keyed by the seat in its name.
+        ///
+        /// This walks the scene roots rather than calling GameObject.Find, because Find skips
+        /// inactive objects and returns null without a word — which is indistinguishable from
+        /// "the seating simply did not apply".
+        /// </summary>
+        private static Dictionary<string, GameObject> ResolveSeatNpcs()
         {
-            // A1 is natively empty in the scene; B2 holds Nadia (NPC_ExamStudent_B2) in the scene.
-            // - If player stays at B2: move NPC_ExamStudent_B2 -> A1 (matches StudentRegistry: A1=Nadia, B2=Player).
-            // - If player swaps to A1: keep NPC_ExamStudent_B2 at B2 (matches StudentRegistry: A1=Player, B2=Nadia).
-            // - If player swaps to another seat X: move NPC_ExamStudent_B2 -> A1, and move NPC_ExamStudent_X -> B2!
-            if (seatCode == "A1") return;
+            var map = new Dictionary<string, GameObject>();
+            const string prefix = "NPC_ExamStudent_";
 
-            GameObject b2Npc = GameObject.Find("NPC_ExamStudent_B2");
-            Vector3 a1Pos = new Vector3(-4.2f, 0f, 42.16f);
-
-            if (seatCode == "B2")
+            for (int s = 0; s < UnityEngine.SceneManagement.SceneManager.sceneCount; s++)
             {
-                if (b2Npc != null)
+                var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(s);
+                if (!scene.isLoaded) continue;
+
+                foreach (GameObject root in scene.GetRootGameObjects())
                 {
-                    swappedOutNpc = b2Npc;
-                    swappedNpcOrigPos = b2Npc.transform.position;
-                    b2Npc.transform.position = a1Pos;
+                    foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                    {
+                        string n = t.gameObject.name;
+                        if (!n.StartsWith(prefix)) continue;
+                        string code = n.Substring(prefix.Length);
+                        if (!map.ContainsKey(code)) map[code] = t.gameObject;
+                    }
                 }
+            }
+            return map;
+        }
+
+        /// <summary>
+        /// Seat the hall around wherever the player chose to sit on the Principal's laptop.
+        ///
+        /// There is one NPC fewer than there are desks, so exactly one chair is empty — the
+        /// player's. Everyone keeps their own desk except the student whose desk the player took,
+        /// and that one student moves into the chair the player vacated.
+        /// </summary>
+        private void ApplyExamHallSeating(string playerSeatCode)
+        {
+            Dictionary<string, GameObject> npcs = ResolveSeatNpcs();
+
+            // The seat no NPC is named for is the one the player sits in by default.
+            string naturallyEmptySeat = null;
+            foreach (string code in StudentRegistry.SeatCodes)
+                if (!npcs.ContainsKey(code)) { naturallyEmptySeat = code; break; }
+
+            if (npcs.Count == 0)
+            {
+                Debug.LogWarning("[ExamPanic] Seating: found no NPC_ExamStudent_* objects, so the hall " +
+                                 "cannot be re-seated. Re-run Exam Panic > Wire Complete Gameplay Systems into Scene.");
                 return;
             }
 
-            if (b2Npc != null)
+            if (naturallyEmptySeat == null)
             {
-                swappedOutB2Npc = b2Npc;
-                swappedB2OrigPos = b2Npc.transform.position;
-                b2Npc.transform.position = a1Pos;
+                Debug.LogWarning("[ExamPanic] Seating: every desk already has an NPC, so there is no chair " +
+                                 "free for the player. Check for a duplicate NPC_ExamStudent_* in the scene.");
+                return;
             }
 
-            GameObject occupant = GameObject.Find($"NPC_ExamStudent_{seatCode}");
-            if (occupant != null)
+            // Put everyone back on their own desk first, so a retry never inherits the last run's shuffle.
+            foreach (var kv in npcs)
             {
-                swappedOutNpc = occupant;
-                swappedNpcOrigPos = occupant.transform.position;
-                occupant.transform.position = swappedOutB2Npc != null ? swappedB2OrigPos : new Vector3(-1.4f, 0f, 39.76f);
+                Vector3 home = SeatChairWorldPos(kv.Key);
+                if ((kv.Value.transform.position - home).sqrMagnitude > 0.0001f)
+                {
+                    movedSeatNpcs.Add(new KeyValuePair<GameObject, Vector3>(kv.Value, kv.Value.transform.position));
+                    kv.Value.transform.position = home;
+                }
             }
+
+            if (playerSeatCode == naturallyEmptySeat)
+            {
+                Debug.Log($"[ExamPanic] Seating: player at {playerSeatCode} (the naturally empty desk) — " +
+                          $"all {npcs.Count} classmates stay put.");
+                return;
+            }
+
+            if (!npcs.TryGetValue(playerSeatCode, out GameObject displaced) || displaced == null)
+            {
+                Debug.LogWarning($"[ExamPanic] Seating: no NPC_ExamStudent_{playerSeatCode} in the scene, so the " +
+                                 $"desk the player took cannot be cleared. The player will sit inside a classmate.");
+                return;
+            }
+
+            movedSeatNpcs.Add(new KeyValuePair<GameObject, Vector3>(displaced, displaced.transform.position));
+            displaced.transform.position = SeatChairWorldPos(naturallyEmptySeat);
+
+            Debug.Log($"[ExamPanic] Seating: player at {playerSeatCode}; moved {displaced.name} " +
+                      $"to the free desk at {naturallyEmptySeat}.");
         }
 
         private void StartInvigilatorAI()

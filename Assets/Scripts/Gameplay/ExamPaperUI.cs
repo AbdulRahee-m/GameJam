@@ -27,6 +27,14 @@ namespace ExamPanic.Gameplay
 
         private float reopenGuard;
 
+        /// <summary>
+        /// The frame Open() ran. ExamPhaseController opens us from ITS Update, which the scene runs
+        /// before ours, and Keyboard.wasPressedThisFrame stays true for every reader that frame — so
+        /// without this we would see the very [P] that opened the paper and close it again before it
+        /// ever drew. reopenGuard only covers close-then-open; this covers open-then-close.
+        /// </summary>
+        private int openedFrame = -1;
+
         private Canvas canvas;
         private Text headerText;
         private Text theoryText;
@@ -60,6 +68,7 @@ namespace ExamPanic.Gameplay
         {
             if (reopenGuard > 0f) reopenGuard -= Time.unscaledDeltaTime;
             if (!IsOpen) return;
+            if (Time.frameCount == openedFrame) return; // Never act on the keypress that opened us.
 
             Keyboard kb = Keyboard.current;
             if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.pKey.wasPressedThisFrame))
@@ -70,6 +79,7 @@ namespace ExamPanic.Gameplay
         {
             if (!CanOpen) return;
             IsOpen = true;
+            openedFrame = Time.frameCount;
             Refresh();
             canvas.gameObject.SetActive(true);
             Cursor.lockState = CursorLockMode.None;

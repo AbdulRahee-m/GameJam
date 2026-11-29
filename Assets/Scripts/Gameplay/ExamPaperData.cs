@@ -240,6 +240,43 @@ namespace ExamPanic.Gameplay
         public const int BlockCount = 8;
         public const float MarksPerBlock = 100f / BlockCount; // 12.5
 
+        // ==================== GRADING ====================
+        // One home for the whole grade curve. The HUD preview, the report card and the Permanent
+        // Record all read these, so they cannot drift apart.
+        //
+        // Every boundary except the fail ceiling sits on a whole-question total, so the gap to the
+        // next grade always reads as "one more answer" rather than an arbitrary percentage:
+        //
+        //   3 of 8 = 37.5  F        6 of 8 = 75.0  B
+        //   4 of 8 = 50.0  C        7 of 8 = 87.5  A
+        //   5 of 8 = 62.5  B        8 of 8 = 100   S (clean) / A (with a warning)
+
+        /// <summary>This many marks or fewer is an F. You must beat it, not match it.</summary>
+        public const float FailCeilingMarks = 45f;
+
+        public const float GradeBMinMarks = 62.5f;  // 5 of 8
+        public const float GradeAMinMarks = 87.5f;  // 7 of 8
+        public const float GradeSMinMarks = 99.9f;  // all 8, and not a single warning
+
+        public static bool IsPassingScore(float marks) => marks > FailCeilingMarks;
+
+        /// <summary>
+        /// The letter for a score on its own terms. Getting caught, missing the bell or being absent
+        /// is an F regardless of marks, and those are decided by the caller.
+        /// </summary>
+        public static string GradeLetterForScore(float marks, int warnings)
+        {
+            if (!IsPassingScore(marks)) return "F";
+            if (marks >= GradeSMinMarks && warnings == 0) return "S";
+            if (marks >= GradeAMinMarks) return "A";
+            if (marks >= GradeBMinMarks) return "B";
+            return "C";
+        }
+
+        /// <summary>Marks still needed to climb out of an F. Always at least 1.</summary>
+        public static int MarksNeededToPass(float marks) =>
+            Mathf.Max(1, Mathf.FloorToInt(FailCeilingMarks - marks) + 1);
+
         public int Seed;
         public ExamScenarioKind Scenario;
         public ExamBlockState[] Blocks = new ExamBlockState[BlockCount];

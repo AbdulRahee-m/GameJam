@@ -72615,7 +72615,7 @@ MonoBehaviour:
   actionKind: 14
   promptLabel: Read Exam Hall Chalkboard
   speakerHeader: EXAM HALL RULES
-  primaryMessage: "PROCTOR MR. VICTOR STERLING: Pass Mark 60/100 \u2022 Eyes Forward
+  primaryMessage: "PROCTOR MR. VICTOR STERLING: Pass Above 45/100 \u2022 Eyes Forward
     \u2022 Raise Hand [H] for 30s Washroom Pass!"
   alternateMessage: 
 --- !u!1 &570863533

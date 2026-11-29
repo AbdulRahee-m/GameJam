@@ -134,7 +134,14 @@ namespace ExamPanic.Gameplay
             StudentRegistry reg = StudentRegistry.Instance;
             CheatInventory inv = CheatInventory.Instance;
             DailyRunConfig cfg = GameFlowManager.Instance != null ? GameFlowManager.Instance.TodayConfig : null;
-            if (reg == null || inv == null) return;
+            if (reg == null || inv == null)
+            {
+                // Returning quietly here looks exactly like a seat swap that worked but did nothing.
+                SetFeedback("Seating system is not loaded — re-run Exam Panic > Wire Complete Gameplay Systems into Scene.", true);
+                Debug.LogWarning($"[ExamPanic] Seat swap aborted: StudentRegistry={(reg == null ? "missing" : "ok")}, " +
+                                 $"CheatInventory={(inv == null ? "missing" : "ok")}.");
+                return;
+            }
 
             if (cfg != null && cfg.HasNotice(DailyNoticeKind.AssignedSeating))
             {
@@ -149,8 +156,10 @@ namespace ExamPanic.Gameplay
                 return;
             }
 
-            reg.MovePlayerToSeat(selectedSeatCode);
+            bool moved = reg.MovePlayerToSeat(selectedSeatCode);
             inv.SetAssignedSeat(selectedSeatCode);
+            Debug.Log($"[ExamPanic] Seat swap committed: registry={reg.PlayerSeatCode} (moved={moved}), " +
+                      $"inventory={inv.AssignedSeatCode}. The hall is re-seated when the exam begins.");
             inv.Unlock(CheatTool.SeatingChartSwapped);
             AudioManager.Instance?.PlayPickupSuccess();
             SetFeedback($"Seat swapped! You will now sit at Seat {selectedSeatCode} for the exam.", false);

@@ -331,15 +331,15 @@ namespace ExamPanic.Gameplay
 
             writtenFill.fillAmount = Mathf.Clamp01(written / 100f);
             writtenLabel.text = $"Written  {Mathf.RoundToInt(written)} / 100";
-            if (written < 60f)
+            if (!ExamPaperDeal.IsPassingScore(written))
             {
-                int need = Mathf.Max(1, Mathf.CeilToInt(60f - written));
+                int need = ExamPaperDeal.MarksNeededToPass(written);
                 writtenSubLabel.text = $"{need} marks to pass";
                 writtenSubLabel.color = th.sage;
             }
             else
             {
-                string g = written >= 99.9f ? "S" : written >= 90f ? "A" : written >= 75f ? "B" : "C";
+                string g = ExamPaperDeal.GradeLetterForScore(written, ex.WarningCount);
                 writtenSubLabel.text = $"Passing ({g})";
                 writtenSubLabel.color = th.lightTeal;
             }
@@ -412,9 +412,9 @@ namespace ExamPanic.Gameplay
                 SetActionPrompt("S · Cover paper", th.lightRed);
                 return;
             }
-            if (ex.ExamScorePercent >= 60f)
+            if (ExamPaperDeal.IsPassingScore(ex.ExamScorePercent))
             {
-                string g = ex.ExamScorePercent >= 90f ? "A" : ex.ExamScorePercent >= 75f ? "B" : "C";
+                string g = ExamPaperDeal.GradeLetterForScore(ex.ExamScorePercent, ex.WarningCount);
                 SetActionPrompt($"Enter · Hand in for a {g}", th.lightTeal);
                 return;
             }
