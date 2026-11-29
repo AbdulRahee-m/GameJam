@@ -97,6 +97,9 @@ namespace ExamPanic.Gameplay
         public bool IsSchoolRunMode { get; private set; }
         public bool IsClockPaused { get; private set; }
         public int CurrentSeed { get; private set; } = 1042;
+
+        /// <summary>The subject set today. Fixed for the whole exam day, Retry included.</summary>
+        public string CurrentTheoryId { get; private set; } = "";
         public ExamScenarioKind CurrentScenario { get; private set; } = ExamScenarioKind.MixedPapers;
         public DailyRunConfig TodayConfig { get; private set; }
         public float PrepSecondsUnused { get; private set; }
@@ -221,7 +224,12 @@ namespace ExamPanic.Gameplay
                 ? ExamScenarioKind.SilentHall
                 : ExamScenarioKind.MixedPapers;
 
-            CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false);
+            // One pick per exam day, never a subject already sat this playthrough. Every later
+            // deal for this day is pinned to it, so a Retry re-deals the identical paper.
+            CurrentTheoryId = PickTheoryForToday();
+            PermanentRecord.NoteTheorySat(CurrentTheoryId);
+
+            CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false, CurrentTheoryId);
             Ledger = new ExamEventLedger { IsSchoolRun = true, RunSeed = CurrentSeed, Scenario = CurrentScenario };
             CheatInventory.Instance.ResetAll("B2");
             ExamDeskMirrors.ClearAll();
@@ -430,9 +438,9 @@ namespace ExamPanic.Gameplay
 
             bool isA1 = CheatInventory.Instance != null && CheatInventory.Instance.AssignedSeatCode == "A1";
             if (CurrentDeal == null)
-                CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, isA1);
+                CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, isA1, CurrentTheoryId);
             else
-                CurrentDeal = ExamPaperDeal.Generate(CurrentDeal.Seed, CurrentDeal.Scenario, isA1);
+                CurrentDeal = ExamPaperDeal.Generate(CurrentDeal.Seed, CurrentDeal.Scenario, isA1, CurrentTheoryId);
 
             foreach (var d in examHallDoors)
                 if (d != null && d.IsOpen) d.ForceClose();
@@ -571,6 +579,28 @@ namespace ExamPanic.Gameplay
             });
         }
 
+        /// <summary>
+        /// Today's subject, chosen from the theories this playthrough has not used yet. Three exam
+        /// days against five theories means a repeat is always avoidable; if somebody gets past
+        /// five days the pool reopens rather than failing to deal a paper.
+        /// </summary>
+        private string PickTheoryForToday()
+        {
+            var bank = ExamTheoryBank.All;
+
+            List<string> fresh = new List<string>();
+            foreach (ExamTheory t in bank)
+                if (!PermanentRecord.HasSatTheory(t.id)) fresh.Add(t.id);
+
+            List<string> pool = fresh.Count > 0 ? fresh : new List<string>();
+            if (pool.Count == 0)
+                foreach (ExamTheory t in bank) pool.Add(t.id);
+
+            // Seeded off the run so the choice is still reproducible from a paper code.
+            System.Random rng = new System.Random(CurrentSeed ^ 0x7E57);
+            return pool[rng.Next(0, pool.Count)];
+        }
+
         /// <summary>A fresh paper code. Retry deliberately does not call this, so it re-deals the same paper.</summary>
         public void RollNewSeed()
         {
@@ -591,7 +621,7 @@ namespace ExamPanic.Gameplay
             DialogueUI.Instance?.HideImmediate();
             CutsceneManager.Instance?.HideImmediate();
             IsSchoolRunMode = true;
-            CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false);
+            CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false, CurrentTheoryId);
             Ledger = new ExamEventLedger { IsSchoolRun = true, RunSeed = CurrentSeed, Scenario = CurrentScenario };
             CheatInventory.Instance.ResetAll("B2");
             ExamDeskMirrors.ClearAll();
@@ -609,7 +639,7 @@ namespace ExamPanic.Gameplay
             DialogueUI.Instance?.HideImmediate();
             CutsceneManager.Instance?.HideImmediate();
             PrepPuzzleUI.Instance?.Close();
-            CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false);
+            CurrentDeal = ExamPaperDeal.Generate(CurrentSeed, CurrentScenario, false, CurrentTheoryId);
             Ledger = new ExamEventLedger { IsSchoolRun = true, RunSeed = CurrentSeed, Scenario = CurrentScenario };
             CheatInventory.Instance.ResetAll("B2");
             ExamDeskMirrors.ClearAll();

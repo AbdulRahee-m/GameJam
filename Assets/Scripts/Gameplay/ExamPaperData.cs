@@ -307,11 +307,23 @@ namespace ExamPanic.Gameplay
 
         public string ScenarioDisplayName => Scenario == ExamScenarioKind.MixedPapers ? "MIXED PAPERS" : "SILENT HALL";
 
-        public static ExamPaperDeal Generate(int seed, ExamScenarioKind scenario, bool isSeatA1)
+        /// <summary>
+        /// Deal a paper. <paramref name="forceTheoryId"/> pins the theory when the caller has
+        /// already decided it — the run picks once per exam day so that re-dealing the same seed
+        /// (a Retry, or the regeneration at the bell) always reproduces the same paper.
+        /// </summary>
+        public static ExamPaperDeal Generate(int seed, ExamScenarioKind scenario, bool isSeatA1,
+                                             string forceTheoryId = null)
         {
             System.Random rng = new System.Random(seed);
 
+            // Drawn either way, so pinning the theory never shifts the question shuffle below it.
             ExamTheory theory = ExamTheoryBank.All[rng.Next(0, ExamTheoryBank.All.Count)];
+            if (!string.IsNullOrEmpty(forceTheoryId))
+            {
+                ExamTheory forced = ExamTheoryBank.ById(forceTheoryId);
+                if (forced != null) theory = forced;
+            }
 
             ExamPaperDeal deal = new ExamPaperDeal
             {

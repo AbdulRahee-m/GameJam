@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ExamPanic.Gameplay
@@ -42,6 +43,25 @@ namespace ExamPanic.Gameplay
         public static void ResetSessionDay()
         {
             sessionExamDay = 1;
+            sessionTheories.Clear();
+        }
+
+        // ===================== THEORIES SAT THIS SESSION =====================
+        // A playthrough is three exam days. Drawing the same absurd subject twice in three days
+        // wastes a fifth of the content and makes day two read as a repeat of day one, so a theory
+        // is retired for the rest of the session once it has been set.
+
+        private static readonly List<string> sessionTheories = new List<string>();
+
+        public static IReadOnlyList<string> TheoriesSatThisSession => sessionTheories;
+
+        public static bool HasSatTheory(string theoryId) =>
+            !string.IsNullOrEmpty(theoryId) && sessionTheories.Contains(theoryId);
+
+        public static void NoteTheorySat(string theoryId)
+        {
+            if (!string.IsNullOrEmpty(theoryId) && !sessionTheories.Contains(theoryId))
+                sessionTheories.Add(theoryId);
         }
 
         public static void AdvanceToNextExamDay()
