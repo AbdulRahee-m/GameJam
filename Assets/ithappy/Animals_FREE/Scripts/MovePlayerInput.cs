@@ -5,6 +5,7 @@ namespace ithappy.Animals_FREE
     [RequireComponent(typeof(CreatureMover))]
     public class MovePlayerInput : MonoBehaviour
     {
+#pragma warning disable 0414
         [Header("Character")]
         [SerializeField]
         private string m_HorizontalAxis = "Horizontal";
@@ -48,6 +49,7 @@ namespace ithappy.Animals_FREE
 
         public void GatherInput()
         {
+#if ENABLE_LEGACY_INPUT_MANAGER
             m_Axis = new Vector2(Input.GetAxis(m_HorizontalAxis), Input.GetAxis(m_VerticalAxis));
             m_IsRun = Input.GetKey(m_RunKey);
             m_IsJump = Input.GetButton(m_JumpButton);
@@ -55,6 +57,15 @@ namespace ithappy.Animals_FREE
             m_Target = (m_Camera == null) ? Vector3.zero : m_Camera.Target;
             m_MouseDelta = new Vector2(Input.GetAxis(m_MouseX), Input.GetAxis(m_MouseY));
             m_Scroll = Input.GetAxis(m_MouseScroll);
+#else
+            m_Axis = Vector2.zero;
+            m_IsRun = false;
+            m_IsJump = false;
+            m_Target = Vector3.zero;
+            m_MouseDelta = Vector2.zero;
+            m_Scroll = 0f;
+            enabled = false;
+#endif
         }
 
         public void BindMover(CreatureMover mover)

@@ -96,9 +96,16 @@
   <div id="unity-container">
     <canvas id="unity-canvas" tabindex="-1"></canvas>
     <div id="loading-overlay">
+      <svg width="64" height="72" viewBox="0 0 64 72" fill="none" aria-hidden="true">
+        <path d="M6 8H58V40C58 55 44 65 32 69C20 65 6 55 6 40V8Z" fill="#162B47" stroke="#D6A84E" stroke-width="3"/>
+        <path d="M12 14H52V39C52 50.5 41 59 32 62.5C23 59 12 50.5 12 39V14Z" fill="#1F3D66" stroke="rgba(246,206,85,0.45)" stroke-width="1.5"/>
+        <path d="M20 26C24 24 28 24.5 32 27.5C36 24.5 40 24 44 26V44C40 42 36 42.5 32 45C28 42.5 24 42 20 44V26Z" fill="#F6CE55" stroke="#162B47" stroke-width="1.5"/>
+        <line x1="32" y1="27.5" x2="32" y2="45" stroke="#162B47" stroke-width="1.8"/>
+      </svg>
       <div id="loading-title">{{{ PRODUCT_NAME }}}</div>
+      <div style="font-size:12px;letter-spacing:2.4px;text-transform:uppercase;color:#D6A84E;margin-top:-10px;">Westwood Academy</div>
       <div id="loading-bar-bg"><div id="loading-bar-fill"></div></div>
-      <div id="loading-status">Loading school map...</div>
+      <div id="loading-status">Loading Westwood Academy...</div>
     </div>
     <button id="fullscreen-btn" title="Toggle Fullscreen">Fullscreen</button>
   </div>
@@ -118,6 +125,14 @@
       }
     }, { passive: false });
     canvas.addEventListener("pointerdown", () => { canvas.focus(); });
+
+    // Hide the fullscreen pill while pointer lock is active so it never distracts during FPS look
+    document.addEventListener("pointerlockchange", () => {
+      fsBtn.style.display = document.pointerLockElement ? "none" : "block";
+    });
+    document.addEventListener("fullscreenchange", () => {
+      fsBtn.textContent = document.fullscreenElement ? "Exit Fullscreen" : "Fullscreen";
+    });
 
     const config = {
       dataUrl: "Build/{{{ DATA_FILENAME }}}",
@@ -139,11 +154,17 @@
     createUnityInstance(canvas, config, (progress) => {
       const pct = Math.round(progress * 100);
       barFill.style.width = pct + "%";
-      statusTxt.textContent = pct < 95 ? ("Loading school map... " + pct + "%") : "Initializing WebGL...";
+      statusTxt.textContent = pct < 95 ? ("Loading Westwood Academy... " + pct + "%") : "Initializing WebGL...";
     }).then((unityInstance) => {
       overlay.style.opacity = "0";
       setTimeout(() => { overlay.style.display = "none"; }, 360);
-      fsBtn.addEventListener("click", () => unityInstance.SetFullscreen(1));
+      fsBtn.addEventListener("click", () => {
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else {
+          unityInstance.SetFullscreen(1);
+        }
+      });
     }).catch((err) => {
       statusTxt.textContent = "Failed to load WebGL: " + err;
       statusTxt.style.color = "#E08072";
