@@ -186,8 +186,20 @@ namespace ExamPanic.Gameplay
         /// Mandatory Main Game Flow: Cutscene -> Opening Dialogue -> 300s Prep Phase -> 35s Bell Rush -> 160s Exam -> Report Card.
         /// Rolls Freshness Engine (Daily Notice, Facility Closures, Student Roster, Phone Location) every Exam Day!
         /// </summary>
-        public void StartSchoolRun()
+        public void StartSchoolRun() => StartSchoolRun(rollFreshSeed: true);
+
+        /// <summary>
+        /// Starts a school run, rolling a new seed first unless the caller already picked one.
+        ///
+        /// The roll has to happen here. CurrentSeed's field initialiser is a fixed number, and the
+        /// only other place that re-rolled it was "Next Exam Day" — so launching the game, playing,
+        /// quitting and launching again dealt the identical theory, Daily Notice and phone spot
+        /// every single time. Everything downstream derives from this one integer.
+        /// </summary>
+        public void StartSchoolRun(bool rollFreshSeed)
         {
+            if (rollFreshSeed) RollNewSeed();
+
             StartMenuUI.Instance?.Hide();
             IsSchoolRunMode = true;
             PrepSecondsUnused = 0f;
@@ -513,8 +525,14 @@ namespace ExamPanic.Gameplay
             ResultsReportCardUI.Instance?.Hide();
             ExamPhaseController.Instance?.CleanupExamState();
             PermanentRecord.AdvanceToNextExamDay();
+            StartSchoolRun(rollFreshSeed: true);
+        }
+
+        /// <summary>A fresh paper code. Retry deliberately does not call this, so it re-deals the same paper.</summary>
+        public void RollNewSeed()
+        {
             CurrentSeed = UnityEngine.Random.Range(1000, 99999);
-            StartSchoolRun();
+            Debug.Log($"[ExamPanic] New run seed {CurrentSeed} (Exam Day {PermanentRecord.ExamDayNumber}).");
         }
 
         public void RestartFullRun()
